@@ -74,6 +74,7 @@ preflight returned HTTP 200 with the DIT video.
 | DIT recommendations, first trial | Discovery returned usage. The run recorded an error before sending candidates to YouTube or to the judge between 07:26:28 and 07:26:33 KST. | 531 | 1,012 | 2.3935875 |
 | DIT recommendations, retry | The diagnostic build at `2564e06` recorded seven Google redirect links in the reply text and absent grounding metadata. The existing guard stopped the run before verification between 07:32:12 and 07:32:16 KST. | 531 | 1,273 | 2.9612625 |
 | DIT recommendations, corrected trial | Build `37881b4` resolved inline links and completed verification and judging between 07:37:25 and 07:37:32 KST. It reused the single saved summary. | 2,458 | 1,332 | 3.788125 |
+| DIT recommendations, broader prompt | Build `5d7af2a` reused the summary and returned 24 direct YouTube links in its text between 07:47:40 and 07:47:45 KST. The run stopped before verification because it had neither grounding metadata nor a grounding redirect. | 585 | 1,298 | 3.0352125 |
 
 Before the second summary call, the trial copy received the table definitions
 from the current sync schema. A second copy opened with the loopback stand-ins
@@ -85,6 +86,7 @@ and recorded usage. The installed library was opened read-only for backup.
 | DIT, first trial | 0 | 0 | 0 | 0 | 0 | None reported |
 | DIT, retry | 0 | 0 | 0 | 0 | 0 | None reported |
 | DIT, corrected trial | 7 | 3 | 1 | 1 | 0 | None reported |
+| DIT, broader prompt | 0 | 0 | 0 | 0 | 0 | None reported |
 
 The first two trials stopped before resolving
 links, verifying candidates or judging them. The retry trace recorded one
@@ -112,9 +114,15 @@ The render used loopback stand-ins for key setup and made no paid calls.
 | --- | --- |
 | ![](shots/dit-1280x720.png) | ![](shots/dit-384x854.png) |
 
-The evaluation stopped after DIT verified three candidates, below the agreed
-threshold of ten. The person rated the recommendation a useful follow-up
-and chose to spend the remaining normal trial on broader Gemini searches for DIT.
+The corrected trial verified three candidates, below the agreed threshold of
+ten. The person rated its recommendation a useful follow-up and chose to spend
+the remaining normal trial on a broader DIT search. The trial prompt asked for
+separate queries on foundational lectures, implementation tutorials, research
+talks, and closely related applications. The 24 links were observed in text
+before the grounding check. They were not verified. The app restored the prompt
+from the corrected trial after this experiment. The broader trial's estimated
+cost reflects all reported tokens and zero reported search queries.
+
 The second playlist and held-out rank are pending. Raw receipts are in the ignored
 `artifacts/playlist-recommendations/live-evaluation-e9f2f41/` folder.
 

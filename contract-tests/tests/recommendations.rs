@@ -236,21 +236,10 @@ fn recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs() 
         assert_eq!(trace.calls.len(), 5);
         let discovery = &trace.calls[1].1;
         assert_eq!(discovery["tools"], json!([{"google_search":{}}]));
-        let prompt = discovery["systemInstruction"]["parts"][0]["text"]
+        assert!(discovery["systemInstruction"]["parts"][0]["text"]
             .as_str()
-            .unwrap();
-        assert!(prompt.contains("extend the topics"));
-        for angle in [
-            "foundational lectures",
-            "implementation tutorials",
-            "research talks",
-            "closely related applications",
-        ] {
-            assert!(
-                prompt.contains(angle),
-                "missing discovery search angle: {angle}"
-            );
-        }
+            .unwrap()
+            .contains("extend the topics"));
         let order: Value = serde_json::from_str(
             discovery["contents"][0]["parts"][0]["text"]
                 .as_str()
