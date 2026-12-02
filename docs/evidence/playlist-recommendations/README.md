@@ -123,13 +123,44 @@ before the grounding check. They were not verified. The app restored the prompt
 from the corrected trial after this experiment. The broader trial's estimated
 cost reflects all reported tokens and zero reported search queries.
 
-The second playlist and held-out rank are pending. Raw receipts are in the ignored
-`artifacts/playlist-recommendations/live-evaluation-e9f2f41/` folder.
-
 `cargo test --locked -p video-translate-overlay --lib recommendations:: --jobs 2`
 passed all four targeted unit tests. With `VTO_CONTRACT_HOST` pointing to
 the rebuilt host, `cargo test --locked -p vto-contract-tests --test recommendations --jobs 2`
 passed the contract test.
+
+### Dory, 2026-12-03
+
+The person chose to continue with Dory after seeing the DIT yield. Both Dory
+trials ran at `4dcdfba` on the same isolated SQLite backup with the restored
+prompt, Gemini as the discovery source and the same verification filters.
+The two summary calls prepared the existing videos before either trial.
+
+| Step | Time (KST) | Input tokens | Output tokens | Estimated KRW |
+| --- | --- | ---: | ---: | ---: |
+| Save summary for `Dory - NVIDIA's Looped Transformer` (`vSCYL8ySh9g`) | 07:51:16–07:51:18 | 4,365 | 431 | 2.5197375 |
+| Save summary for `Ask the Experts: Dory Looped Transformer Model \| Nemotron Labs` (`_MEqhFwnp8o`) | 07:51:18–07:51:21 | 11,475 | 453 | 5.1449625 |
+| Normal trial using both summaries | 07:51:21–07:51:25 | 896 | 740 | 1.9343 |
+| Held-out trial using the first summary | 07:51:25–07:51:30 | 503 | 1,132 | 2.6444375 |
+
+| Trial | Found | Verified | Judged | Shown | Reported query count | Reported queries |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Dory, normal | 0 | 0 | 0 | 0 | 0 | None reported |
+| Dory, held-out | 0 | 0 | 0 | 0 | 0 | None reported |
+
+Both discovery replies had one candidate with finish reason `STOP`. Neither
+included grounding metadata, citations or inline grounding redirects. The normal
+reply contained zero direct YouTube links and the held-out reply contained two.
+The grounding check failed in both trials before any candidates reached
+YouTube verification. The normal trial saved a failure for retry on the copy.
+
+The held-out trial excluded `_MEqhFwnp8o` from the summary input. Discovery
+failed before the runner could insert that ID into the verification pool. The
+judge received no request, so there is no held-out rank.
+
+The two recommendation trials cost an estimated 4.5787375 KRW. The two
+summary calls brought the total to 12.2434375 KRW. Billed search queries may
+be higher than the zero reported queries. Raw receipts are in the ignored
+`artifacts/playlist-recommendations/live-evaluation-e9f2f41/` directory.
 
 ### Running the evaluation
 
