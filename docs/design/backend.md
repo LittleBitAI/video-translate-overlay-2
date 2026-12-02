@@ -188,7 +188,9 @@ the `google_search` tool. Titles, descriptions, channel names and durations
 for verified candidates go to a separate Gemini judge request with the same
 summaries. The app sends YouTube only the verification key and batches of
 video IDs and channel IDs. The app follows Google Search grounding redirects
-without forwarding either key.
+from the reply text or citations without forwarding either key. When Gemini
+omits the grounding metadata, a successfully resolved grounding redirect
+still allows the candidate IDs to go to YouTube verification.
 
 `videos.list` checks availability, privacy, live status and a duration of
 at least five minutes. `channels.list` supplies the disclosed subscriber

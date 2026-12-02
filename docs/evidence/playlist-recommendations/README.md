@@ -63,15 +63,16 @@ The repository gate and final verification are server-owned and pending.
 
 The person selected DIT for the first live trial. It contained one ready
 video, `Diffusion Transformers (ViT, DiT, MMDiT)` (`jNPmSjrxGtY`).
-The trials used the installed account library's SQLite backup and the
-unchanged application code at `e9f2f41`. A read-only `videos.list`
+The trials used the installed account library's SQLite backup. The first
+trial ran the application code at `e9f2f41`. A read-only `videos.list`
 preflight returned HTTP 200 with the DIT video.
 
 | Step | Result | Input tokens | Output tokens | Estimated KRW |
 | --- | --- | ---: | ---: | ---: |
 | Prepare DIT summary, first call | Gemini's reply passed validation. The copy could not save it because its older account journal lacked `sync_summary_record`. | 4,587 | 433 | 2.6045625 |
 | Prepare DIT summary, second call | Saved the summary on the isolated copy between 07:26:26 and 07:26:28 KST. | 4,587 | 464 | 2.6719875 |
-| DIT recommendations | Discovery returned usage. The run recorded an error before sending candidates to YouTube or to the judge between 07:26:28 and 07:26:33 KST. | 531 | 1,012 | 2.3935875 |
+| DIT recommendations, first trial | Discovery returned usage. The run recorded an error before sending candidates to YouTube or to the judge between 07:26:28 and 07:26:33 KST. | 531 | 1,012 | 2.3935875 |
+| DIT recommendations, retry | The diagnostic build at `2564e06` recorded seven Google redirect links in the reply text and absent grounding metadata. The existing guard stopped the run before verification between 07:32:12 and 07:32:16 KST. | 531 | 1,273 | 2.9612625 |
 
 Before the second summary call, the trial copy received the table definitions
 from the current sync schema. A second copy opened with the loopback stand-ins
@@ -80,19 +81,28 @@ and recorded usage. The installed library was opened read-only for backup.
 
 | Playlist | Found | Verified | Judged | Shown | Reported query count | Reported queries |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| DIT | 0 | 0 | 0 | 0 | 0 | None reported |
+| DIT, first trial | 0 | 0 | 0 | 0 | 0 | None reported |
+| DIT, retry | 0 | 0 | 0 | 0 | 0 | None reported |
 
-The zero stage values are the counters from a failed run. Verification and
-judging were skipped. The discovery guard requires either citation sources
-or nonempty reply text with reported queries. The persisted evidence records
-the guard's failure and the query count. It cannot tell whether Gemini
-executed an unreported search. Billed queries may be higher, so the figures
-above are estimates. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
+The stage counters stayed at zero because both runs stopped before resolving
+links, verifying candidates or judging them. The retry trace recorded one
+candidate, finish reason `STOP` and 2,520 characters of text. `groundingMetadata`,
+`citationSources` and `toolUsePromptTokenCount` were absent. Billed queries may be
+higher than those reported in the response. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
 
-The evaluation stopped after the DIT failure. The second playlist, held-out
-rank and usefulness decision are pending. The raw receipts are in the
-ignored `artifacts/playlist-recommendations/live-evaluation-e9f2f41/`
-folder.
+The fix resolves links before deciding whether the response is grounded.
+A resolvable link from a Google grounding redirect host permits verification
+when metadata is absent. An ordinary YouTube URL, a general Google redirect
+and an unresolved grounding redirect each fail that check in the focused
+test. The two approved normal trials have been used. Live verification of
+the fix, the second playlist, the held-out rank and the usefulness decision
+are pending. Raw receipts are in the ignored
+`artifacts/playlist-recommendations/live-evaluation-e9f2f41/` folder.
+
+`cargo test --locked -p video-translate-overlay --lib recommendations:: --jobs 2`
+passed all four targeted unit tests. With `VTO_CONTRACT_HOST` pointing to
+the rebuilt host, `cargo test --locked -p vto-contract-tests --test recommendations --jobs 2`
+passed the contract test.
 
 ### Running the evaluation
 
@@ -101,6 +111,9 @@ The tool opens the library without a translation worker. It reads the
 installed Windows key slots or the session's `GEMINI_API_KEY` and
 `YOUTUBE_DATA_API_KEY` environment values. Keep its raw JSON in the
 ignored evidence directory.
+
+With `VTO_RECOMMENDATION_TRACE=1`, the tool emits discovery response shape
+and counts to stderr. It excludes reply text, URL values and credential values.
 
 ```sh
 cargo build --locked -p video-translate-overlay --example recommend_saved --jobs 2

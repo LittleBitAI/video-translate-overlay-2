@@ -33,18 +33,40 @@ fn discovery_collects_bare_ids_and_resolved_citations_and_checks_the_named_sourc
         {"video_id":"bareTest001","credential_note":"컴퓨터과학 교수입니다.", "credential_source":cited},
         {"video_id":"bareTest002","credential_note":"컴퓨터과학 교수입니다.", "credential_source":"https://university.example/other"},
     ],"other":"See https://youtu.be/directId001?t=7 for another lecture"}).to_string();
-    let found = discover(&text, &metadata, |link| {
+    let found = discover(&text, &metadata, false, |link| {
         if google_redirect(&link) {
             Url::parse("https://www.youtube.com/watch?v=fromCite001").ok()
         } else {
             Some(link)
         }
-    });
+    })
+    .unwrap();
     assert!(["bareTest001", "bareTest002", "directId001", "fromCite001"]
         .iter()
         .all(|id| found.ids.contains(*id)));
     assert_eq!(found.credentials.len(), 1);
     assert_eq!(found.credentials["bareTest001"].url, cited);
+}
+
+#[test]
+fn discovery_accepts_resolved_grounding_redirect_in_text_when_metadata_is_absent() {
+    let candidate = json!({});
+    let url = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture";
+    let text = format!("See [lecture]({url}) and bareTest001");
+    let target = Url::parse("https://youtu.be/fromCite001").unwrap();
+    let discovery = discover(&text, &candidate, false, |link| {
+        assert_eq!(link.as_str(), url);
+        Some(target.clone())
+    })
+    .unwrap();
+    assert!(discovery.ids.contains("bareTest001"));
+    assert!(discovery.ids.contains("fromCite001"));
+    assert!(discovery.credentials.is_empty());
+
+    assert!(discover(&text, &candidate, false, |_| None).is_err());
+    let generic = "https://www.google.com/url?q=https%3A%2F%2Fyoutu.be%2FfromCite001";
+    assert!(discover(generic, &candidate, false, |_| Some(target.clone())).is_err());
+    assert!(discover(target.as_str(), &candidate, false, Some).is_err());
 }
 
 #[test]

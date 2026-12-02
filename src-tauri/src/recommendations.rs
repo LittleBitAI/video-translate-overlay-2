@@ -259,21 +259,7 @@ fn recommend(
             discovery_shape(&reply, &text)
         ));
     }
-    let has_citations = [
-        &metadata["groundingChunks"],
-        &candidate["citationMetadata"]["citationSources"],
-    ]
-    .iter()
-    .any(|value| {
-        value
-            .as_array()
-            .is_some_and(|citations| !citations.is_empty())
-    });
-    if !has_citations && (text.trim().is_empty() || meter.queries.is_empty()) {
-        return Err(bad_reply());
-    }
-
-    let mut discovery = discover(&text, candidate, resolve);
+    let mut discovery = discover(&text, candidate, !meter.queries.is_empty(), resolve)?;
     stages["found"] = json!(discovery.ids.len());
     if let Some(id) = holdout {
         stages["held_out"] = json!({"video_id":id,"rank":null});
@@ -408,14 +394,16 @@ fn https_url(raw: &str) -> Option<Url> {
     .then_some(url)
 }
 
+fn grounding_redirect(url: &Url) -> bool {
+    matches!(
+        url.host_str(),
+        Some("vertexaisearch.cloud.google.com" | "grounding-api-redirect.google.com")
+    ) && url.path().starts_with("/grounding-api-redirect/")
+}
+
 fn google_redirect(url: &Url) -> bool {
-    match url.host_str() {
-        Some("vertexaisearch.cloud.google.com" | "grounding-api-redirect.google.com") => {
-            url.path().starts_with("/grounding-api-redirect/")
-        }
-        Some("google.com" | "www.google.com") => url.path() == "/url",
-        _ => false,
-    }
+    grounding_redirect(url)
+        || matches!(url.host_str(), Some("google.com" | "www.google.com")) && url.path() == "/url"
 }
 
 /// Only the provider's redirectors are contacted. The destination is used as a link.
@@ -456,7 +444,12 @@ fn links(text: &str) -> impl Iterator<Item = Url> + '_ {
     })
 }
 
-fn discover(text: &str, candidate: &Value, resolve: impl Fn(Url) -> Option<Url>) -> Discovery {
+fn discover(
+    text: &str,
+    candidate: &Value,
+    reported_queries: bool,
+    resolve: impl Fn(Url) -> Option<Url>,
+) -> Result<Discovery, ApiError> {
     let raw = text.trim();
     let raw = raw
         .strip_prefix("```json")
@@ -489,6 +482,14 @@ fn discover(text: &str, candidate: &Value, resolve: impl Fn(Url) -> Option<Url>)
             (url, target)
         })
         .collect();
+
+    // Gemini can put grounding redirects directly in the text and omit its metadata.
+    let followed_grounding = resolved
+        .iter()
+        .any(|(source, target)| grounding_redirect(source) && target.is_some());
+    if cites.is_empty() && (text.trim().is_empty() || (!reported_queries && !followed_grounding)) {
+        return Err(bad_reply());
+    }
 
     let mut ids: BTreeSet<_> = text
         .split(|c| !id_char(c))
@@ -532,7 +533,7 @@ fn discover(text: &str, candidate: &Value, resolve: impl Fn(Url) -> Option<Url>)
             },
         );
     }
-    Discovery { ids, credentials }
+    Ok(Discovery { ids, credentials })
 }
 
 fn korean(text: &str) -> bool {
