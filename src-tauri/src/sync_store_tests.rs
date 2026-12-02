@@ -55,6 +55,103 @@ fn send(from: &Journal, to: &Journal) {
     to.receive(from.replica(), &page).unwrap();
 }
 
+fn summary_body(gist: &str) -> String {
+    serde_json::json!({
+        "gist": gist,
+        "key_points": ["핵심 원리를 설명합니다."],
+        "topics": ["attention"],
+        "level": "beginner",
+        "prerequisites": [],
+        "next_topics": [],
+    }).to_string()
+}
+
+fn save_summary(store: &Store, key: &str, gist: &str, cost: f64) {
+    let entry = store.summary_entry(key).unwrap().unwrap();
+    assert!(store.open_summary_call(key, "call", &entry).unwrap());
+    assert!(store.record_summary(key, "call", 16_201, 380, cost, Some(&summary_body(gist)), None).unwrap());
+}
+
+#[test]
+fn summaries_converge_with_exact_cost_across_replay_restart_remake_and_deletion() {
+    let windows = Profile::new();
+    let android = Profile::new();
+    let first = windows.journal();
+    let second = android.journal();
+    let key = video_key();
+    let original_cost = 6.6993625_f64;
+    first.write(translation(), Deletions::new()).unwrap();
+    save_summary(&first.library().unwrap(), &key, "처음 요약입니다.", original_cost);
+    let initial = Page::decode(&first.page(0).unwrap().encode().unwrap()).unwrap();
+    assert!(second.receive(first.replica(), &initial).unwrap());
+    drop(second);
+    let second = android.journal();
+    assert!(!second.receive(first.replica(), &initial).unwrap());
+    let received = second.library().unwrap().summary(&key).unwrap().unwrap();
+    assert_eq!(received.body, Some(summary_body("처음 요약입니다.")));
+    assert_eq!((received.input, received.output), (16_201, 380));
+    assert_eq!(received.cost_krw.to_bits(), original_cost.to_bits());
+
+    // Each device can remake offline. The Lamport tie breaks by replica, while both charges survive.
+    save_summary(&first.library().unwrap(), &key, "윈도우에서 다시 요약했습니다.", 2.0);
+    save_summary(&second.library().unwrap(), &key, "안드로이드에서 다시 요약했습니다.", 3.0);
+    send(&second, &first);
+    send(&first, &second);
+    let newer = if first.replica() > second.replica() {
+        "윈도우에서 다시 요약했습니다."
+    } else {
+        "안드로이드에서 다시 요약했습니다."
+    };
+    for journal in [&first, &second] {
+        let saved = journal.library().unwrap().summary(&key).unwrap().unwrap();
+        assert_eq!(saved.body, Some(summary_body(newer)));
+        assert_eq!((saved.input, saved.output), (48_603, 1_140));
+        assert_eq!(saved.cost_krw.to_bits(), (original_cost + 5.0).to_bits());
+    }
+
+    let store = first.library().unwrap();
+    let entry = store.summary_entry(&key).unwrap().unwrap();
+    assert!(store.open_summary_call(&key, "pending", &entry).unwrap());
+    second.write(Change::DeleteVideo { key: key.clone() }, Deletions::new()).unwrap();
+    send(&second, &first);
+    assert!(!store.record_summary(&key, "pending", 1, 1, 0.5, Some(&summary_body("늦은 답변입니다.")), None).unwrap());
+    for journal in [&first, &second] {
+        let store = journal.library().unwrap();
+        store.finish_delete(&key, None).unwrap();
+        assert!(store.summary(&key).unwrap().is_none());
+        assert!(journal.records().unwrap().iter().all(|record| !matches!(record.change, Change::Summary { .. })));
+    }
+    first.write(translation(), first.deletions(&key).unwrap()).unwrap();
+    send(&first, &second);
+    assert!(second.library().unwrap().summary(&key).unwrap().is_none());
+}
+
+#[test]
+fn opening_a_pre_sync_account_publishes_its_existing_summary_once() {
+    let profile = Profile::new();
+    let peer = Profile::new();
+    let first = profile.journal();
+    let key = video_key();
+    first.write(translation(), Deletions::new()).unwrap();
+    let store = first.library().unwrap();
+    let entry = store.summary_entry(&key).unwrap().unwrap();
+    Db::open(store.path()).unwrap().execute(
+        "INSERT INTO summary(video_key,body,input_amount,output_amount,cost_krw,updated_at,video_entry)
+         VALUES (?,?,?,?,?,'before-sync',?)",
+        p![&key, summary_body("기존 계정 요약입니다."), 16_201i64, 380i64, 6.6993625, entry],
+    ).unwrap();
+    let before = store.summary(&key).unwrap();
+    drop(store);
+    drop(first);
+    let second = peer.journal();
+    for _ in 0..2 {
+        let first = profile.journal();
+        send(&first, &second);
+        assert_eq!(second.library().unwrap().summary(&key).unwrap(), before);
+        assert_eq!(first.records().unwrap().iter().filter(|record| matches!(record.change, Change::Summary { .. })).count(), 1);
+    }
+}
+
 #[test]
 fn silent_cue_repair_is_atomic_retains_versions_cost_and_sync_selection() {
     let a = Profile::new();
@@ -356,6 +453,7 @@ fn legacy_import_is_a_copy_is_idempotent_and_cannot_assign_another_accounts_stor
     )
     .unwrap();
     store.create_playlist("topic", "Device topic").unwrap();
+    save_summary(&store, &t.video.key, "보관함에서 읽은 요약입니다.", 6.6993625);
     store.save_playback(&t.video.key, 2345, 5000).unwrap();
     store
         .add_entry(
@@ -379,6 +477,12 @@ fn legacy_import_is_a_copy_is_idempotent_and_cannot_assign_another_accounts_stor
     assert_eq!(journal.import_legacy(&store).unwrap(), 0);
     let copied = journal.library().unwrap();
     assert_eq!(copied.playback(&t.video.key).unwrap(), Some(2345));
+    assert_eq!(copied.summary(&t.video.key).unwrap(), store.summary(&t.video.key).unwrap());
+    save_summary(&store, &t.video.key, "기기에서 다시 요약했습니다.", 2.0);
+    assert!(journal.has_legacy_changes(&store).unwrap());
+    assert_eq!(journal.import_legacy(&store).unwrap(), 1);
+    assert_eq!(copied.summary(&t.video.key).unwrap(), store.summary(&t.video.key).unwrap());
+    assert!(!journal.has_legacy_changes(&store).unwrap());
     assert_eq!(
         copied.ready_job(&t.video.key).unwrap().unwrap().cost_krw,
         12.5

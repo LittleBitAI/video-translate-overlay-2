@@ -70,6 +70,10 @@ pub enum Change {
     Translation {
         translation: Translation,
     },
+    Summary {
+        key: String,
+        summary: Summary,
+    },
     DeleteVideo {
         key: String,
     },
@@ -98,6 +102,44 @@ pub enum Change {
         key: String,
         position_ms: i64,
     },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Summary {
+    pub body: Option<SummaryBody>,
+    pub input: i64,
+    pub output: i64,
+    pub cost_krw: f64,
+    // A whole pre-sync summary can be copied again as its device library changes.
+    pub legacy_entry: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SummaryBody {
+    gist: String,
+    key_points: Vec<String>,
+    topics: Vec<String>,
+    level: String,
+    prerequisites: Vec<String>,
+    next_topics: Vec<String>,
+}
+
+impl SummaryBody {
+    pub(crate) fn parse(body: Option<&str>) -> Result<Option<Self>> {
+        body.map(|body| serde_json::from_str(body).map_err(|_| "invalid saved summary".into())).transpose()
+    }
+
+    fn valid(&self) -> bool {
+        let line = |s: &str| text(s, MAX_RECORD_BYTES) && !s.contains(['\r', '\n']);
+        line(&self.gist)
+            && !self.key_points.is_empty()
+            && !self.topics.is_empty()
+            && crate::summary::LEVELS.iter().any(|(level, _)| *level == self.level)
+            && [&self.key_points, &self.topics, &self.prerequisites, &self.next_topics]
+                .into_iter().flatten().all(|s| line(s))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -172,7 +214,8 @@ impl Change {
         match self {
             Self::Video { video } => Some(&video.key),
             Self::Translation { translation } => Some(&translation.video.key),
-            Self::DeleteVideo { key }
+            Self::Summary { key, .. }
+            | Self::DeleteVideo { key }
             | Self::EntryPresence { key, .. }
             | Self::EntryOrder { key, .. }
             | Self::Playback { key, .. } => Some(key),
@@ -227,6 +270,12 @@ impl Change {
                 })
             }
             Self::PlaylistName { name, .. } => text(name, 800) && name.chars().count() <= 200,
+            Self::Summary { summary, .. } => {
+                summary.input >= 0 && summary.output >= 0
+                    && (0.0..=1_000_000_000.0).contains(&summary.cost_krw)
+                    && summary.legacy_entry.as_ref().is_none_or(|entry| hex(entry, 32))
+                    && summary.body.as_ref().is_none_or(SummaryBody::valid)
+            }
             Self::PlaylistOrder { position, .. } | Self::EntryOrder { position, .. } => {
                 (0..=1_000_000).contains(position)
             }
@@ -245,6 +294,10 @@ impl Record {
                 translation.video.key,
                 digest(&serde_json::to_vec(translation).unwrap())
             ),
+            Change::Summary { key, summary } => match &summary.legacy_entry {
+                Some(entry) => format!("s/{key}/legacy/{entry}"),
+                None => format!("s/{key}/{}/{:019}", self.stamp.replica, self.stamp.clock),
+            },
             Change::DeleteVideo { key } => format!("d/{key}/{}", self.stamp.replica),
             Change::PlaylistName { id, .. } => format!("pn/{id}"),
             Change::PlaylistOrder { id, .. } => format!("po/{id}"),
@@ -377,6 +430,7 @@ impl Journal {
             .query_one("SELECT replica FROM sync_meta WHERE id=1", &[])?
             .ok_or("missing sync metadata")?[0]
             .text();
+        library::publish_existing_summaries(&db)?;
         db.exec("COMMIT")?;
         Ok(Self {
             path,

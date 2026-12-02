@@ -106,7 +106,11 @@ fn visit_legacy(db: &Db, mut visit: impl FnMut(Change) -> Result<bool>) -> Resul
         let cues = db.query("SELECT start_ms,end_ms,source_text,text_ko FROM cue WHERE video_key=? ORDER BY seq", p![&video.key])?
             .iter().map(|r| Ok(Cue { start_ms:r[0].int(), end_ms:r[1].int(), source_text:r[2].text(), text_ko:r[3].opt_text().ok_or("incomplete legacy translation")? })).collect::<Result<Vec<_>>>()?;
         let terms = row[5].opt_text().map(|s| serde_json::from_str::<Vec<Term>>(&s).map_err(|_| "invalid legacy glossary".to_string())).transpose()?.unwrap_or_default();
+        let key = video.key.clone();
         if !visit(Change::Translation { translation: Translation { video, duration_ms:row[3].int(), source_language:row[4].opt_text(), terms, model:job[0].text(), cost_krw:job[1].real(), cues } })? { return Ok(()); }
+        if let Some(summary) = saved_summary(db, &key)? {
+            if !visit(Change::Summary { key, summary })? { return Ok(()); }
+        }
     }
     for (position, row) in db
         .query("SELECT id,name FROM playlist ORDER BY position,rowid", &[])?
@@ -131,10 +135,44 @@ fn visit_legacy(db: &Db, mut visit: impl FnMut(Change) -> Result<bool>) -> Resul
     Ok(())
 }
 
+fn saved_summary(db: &Db, key: &str) -> Result<Option<Summary>> {
+    db.query_one(
+        "SELECT s.body,s.input_amount,s.output_amount,s.cost_krw,s.video_entry
+         FROM summary s JOIN video v ON v.video_key=s.video_key AND v.entry=s.video_entry
+         WHERE s.video_key=? AND (s.body IS NOT NULL OR s.input_amount>0 OR s.output_amount>0 OR s.cost_krw>0)",
+        p![key],
+    )?.map(|row| Ok(Summary {
+        body: SummaryBody::parse(row[0].opt_text().as_deref())?,
+        input: row[1].int(),
+        output: row[2].int(),
+        cost_krw: row[3].real(),
+        legacy_entry: Some(row[4].text()),
+    })).transpose()
+}
+
+pub(super) fn publish_existing_summaries(db: &Db) -> Result<()> {
+    for row in db.query(
+        "SELECT s.video_key FROM summary s WHERE NOT EXISTS(
+            SELECT 1 FROM sync_record r WHERE r.video_key=s.video_key AND r.identity LIKE 's/%'
+         ) AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=s.video_key)
+           AND EXISTS(SELECT 1 FROM sync_selected_translation t WHERE t.video_key=s.video_key)",
+        &[],
+    )? {
+        let key = row[0].text();
+        if local::deletions_cleaned(db, &key)? {
+            if let Some(summary) = saved_summary(db, &key)? {
+                local::write(db, Change::Summary { key, summary })?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn dirty(db: &Db, record: &Record) -> Result<()> {
     let (kind, key) = match &record.change {
         Change::Video { video } => ("video", video.key.clone()),
         Change::Translation { translation } => ("video", translation.video.key.clone()),
+        Change::Summary { key, .. } => ("summary", key.clone()),
         Change::DeleteVideo { key } => ("video", key.clone()),
         Change::PlaylistName { id, .. }
         | Change::PlaylistOrder { id, .. }
@@ -177,6 +215,7 @@ pub(super) fn project(db: &Db, limit: i64) -> Result<usize> {
         let key = row[1].text();
         let done = match kind.as_str() {
             "video" => video(db, &key)?,
+            "summary" => project_summary(db, &key)?,
             "playlist" => playlist(db, &key)?,
             "entry" => entry(db, &key)?,
             "playback" => {
@@ -208,6 +247,55 @@ pub(super) fn project(db: &Db, limit: i64) -> Result<usize> {
         }
     }
     Ok(completed)
+}
+
+pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
+    let prefix = format!("s/{key}/");
+    let end = format!("{prefix}~");
+    let mut after = prefix.clone();
+    let mut latest = None;
+    let mut cost = 0.0;
+    let mut input = 0i64;
+    let mut output = 0i64;
+    while let Some(row) = db.query_one(
+        "SELECT identity,body FROM sync_record WHERE identity>? AND identity<? ORDER BY identity LIMIT 1",
+        p![&after, &end],
+    )? {
+        after = row[0].text();
+        let Record { stamp, change: Change::Summary { summary, .. }, .. } = decode(&row[1].text())? else {
+            return Err("invalid summary projection".into());
+        };
+        input = input.saturating_add(summary.input);
+        output = output.saturating_add(summary.output);
+        cost += summary.cost_krw;
+        if let Some(body) = summary.body {
+            if latest.as_ref().is_none_or(|(previous, _)| stamp > *previous) {
+                latest = Some((stamp, body));
+            }
+        }
+    }
+    if after == prefix { return Ok(true); }
+    if !local::deletions_cleaned(db, key)? { return Ok(false); }
+    if db.query_one(
+        "SELECT 1 FROM video v WHERE v.video_key=? AND EXISTS(
+            SELECT 1 FROM sync_selected_translation t WHERE t.video_key=v.video_key
+         ) AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=v.video_key AND d.complete=0)",
+        p![key],
+    )?.is_none() { return Ok(false); }
+    let body = latest.map(|(_, body)| serde_json::to_value(body).map(|value| value.to_string()))
+        .transpose().map_err(|_| "invalid summary projection")?;
+    db.execute("UPDATE video SET entry=lower(hex(randomblob(16))) WHERE video_key=? AND entry IS NULL", p![key])?;
+    db.execute(
+        "INSERT INTO summary(video_key,body,input_amount,output_amount,cost_krw,updated_at,video_entry)
+         SELECT ?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),entry FROM video WHERE video_key=?
+         ON CONFLICT(video_key) DO UPDATE SET
+            body=excluded.body,input_amount=excluded.input_amount,output_amount=excluded.output_amount,
+            cost_krw=excluded.cost_krw,updated_at=excluded.updated_at,video_entry=excluded.video_entry,
+            failure=CASE WHEN summary.body IS excluded.body AND summary.video_entry IS excluded.video_entry THEN summary.failure END,
+            call=CASE WHEN summary.video_entry IS excluded.video_entry THEN summary.call END",
+        p![key,body,input,output,cost,key],
+    )?;
+    Ok(true)
 }
 
 pub(super) fn video(db: &Db, key: &str) -> Result<bool> {

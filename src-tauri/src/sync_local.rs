@@ -51,6 +51,18 @@ pub(crate) fn video(db: &Db, key: &str) -> Result<()> {
     )
 }
 
+pub(crate) fn summary(db: &Db, key: &str, body: Option<&str>, input: i64, output: i64, cost_krw: f64) -> Result<()> {
+    write(db, Change::Summary {
+        key: key.into(),
+        summary: Summary { body: SummaryBody::parse(body)?, input, output, cost_krw, legacy_entry: None },
+    })?;
+    if !super::library::project_summary(db, key)? {
+        return Err("missing saved translation for summary".into());
+    }
+    db.execute("DELETE FROM sync_dirty WHERE kind='summary' AND key=?", p![key])?;
+    Ok(())
+}
+
 fn append(
     db: &Db,
     change: Change,

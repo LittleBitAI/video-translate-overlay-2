@@ -16,9 +16,10 @@ and the fixed thirty-day expiry are covered offline; no thirty-day elapsed-time
 device run is claimed.
 
 The production goal remains automatic bidirectional synchronization of completed
-translations, library entries, playlists, and playback position between Windows
-and Android on a shared reachable network. Google verifies account identity;
-the running Windows app is the local peer. There is no hosted sync service.
+translations, lecture summaries, library entries, playlists, and playback
+position between Windows and Android on a shared reachable network. Google
+verifies account identity. The running Windows app is the local peer. There
+is no hosted sync service.
 
 This document records the implementation boundaries. A storage component or
 passing offline test is not evidence of working native synchronization. Google
@@ -211,7 +212,9 @@ Incoming records, receive cursors and durable pending projection work commit in
 one SQLite transaction. The pre-account device database remains separate and
 unchanged; copying its completed data requires the selected import confirmation.
 Unfinished jobs are never imported. Original cues, glossaries and costs are
-copied into ready local rows without transcription or Gemini requests.
+copied into ready local rows without transcription or Gemini requests. Saved
+summaries and their recorded usage and cost are copied with completed
+translations.
 
 Projection defers changes to a video while its local job is active. Confirmed
 deletion hides saved data before managed file cleanup, retaining the existing
@@ -313,6 +316,22 @@ Reusing that stamp for different data fails the transaction. They do not retain
 the deleted transcript. The session owns one journal and its WAL connection;
 each operation opens a separate connection and transaction so concurrent writes
 cannot share a transaction. Dropping the journal closes its WAL connection.
+
+### Summary records
+
+A summary belongs to the video entry, as in the local summary API. The
+account journal records each metered call's usage and cost, with the checked
+body when the call returns one. Projection uses the greatest
+`(clock, replica)` among records with a body and totals the charges for the
+video. A re-made summary supersedes the previous body. When devices re-make
+offline, the replica ID breaks clock ties and both charges count. The summary
+projects once the completed translation is present. Call tokens and failure
+messages stay on the device that made the call.
+
+Video deletion suppresses older summary records along with the translation
+and removes the projected summary during cleanup. Restoring a video gives
+it a fresh summary state. Opening a received summary reads the stored body
+and cost through P19 and renders it locally.
 
 ## Native ownership and screen integration
 
