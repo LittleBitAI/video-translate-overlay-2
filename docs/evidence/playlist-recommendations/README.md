@@ -16,6 +16,9 @@ request was still out.
 | Fewer than ten | ![](shots/1280x720-fewer-than-ten.png) | ![](shots/384x854-fewer-than-ten.png) |
 | Missing key | ![](shots/1280x720-missing-key.png) | ![](shots/384x854-missing-key.png) |
 
+The person approved all five captured states at both sizes on 2026-12-03.
+They also rated the live DIT recommendation a useful follow-up.
+
 The browser script measured a recommendation button of at least 44 px
 high and no horizontal overflow in all ten captures. It made a second run
 after dismissing eight of the first ten candidates.
@@ -156,6 +159,10 @@ YouTube verification. The normal trial saved a failure for retry on the copy.
 The held-out trial excluded `_MEqhFwnp8o` from the summary input. Discovery
 failed before the runner could insert that ID into the verification pool. The
 judge received no request, so there is no held-out rank.
+The person chose to wait for the spec author's guidance before another paid
+trial. The successful DIT receipt contains one displayed card and stage
+counts. Reconstructing the full verified candidate pool requires evidence
+that the receipt does not contain.
 
 The two recommendation trials cost an estimated 4.5787375 KRW. The two
 summary calls brought the total to 12.2434375 KRW. Billed search queries may
