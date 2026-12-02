@@ -494,10 +494,14 @@ pub struct FakeGemini {
 
 impl FakeGemini {
     pub fn start(opts: GeminiOptions) -> Self {
+        Self::with_routes(opts, |_| None)
+    }
+
+    pub fn with_routes(opts: GeminiOptions, route: impl Fn(&HttpRequest) -> Option<HttpResponse> + Send + Sync + 'static) -> Self {
         let calls: Arc<Mutex<Vec<GeminiCall>>> = Arc::default();
         let log = calls.clone();
         let server = HttpServer::start(Arc::new(move |req: &HttpRequest| {
-            let resp = gemini_reply(req, opts, &log);
+            let resp = route(req).unwrap_or_else(|| gemini_reply(req, opts, &log));
             if opts.delay_ms > 0 {
                 sleep_ms(opts.delay_ms);
             }

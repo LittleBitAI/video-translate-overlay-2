@@ -127,8 +127,12 @@ Google 계정과 근거리 네트워크 데이터를 어떻게 다루는지는 [
 - 번역은 한 문장씩 요청합니다. 자막 두 줄을 넘는 긴 문장은 여러 자막으로 나뉘는데, 이때도 그 문장의 모든 조각을 한 요청에 담아 보내고 한국어를 같은 수의 조각으로 돌려받습니다. 조각이 빠지거나 더해지거나 겹친 응답은 저장하지 않습니다. 앞 문장은 문법과 부정을 해석하는 참고로만 보내고, 뒤 문장은 보내지 않습니다. 여러 문장을 묶어 번역하면 뒤 문장의 내용이 앞 시각에 들어가는 문제가 있어서입니다. 그만큼 요청 수가 늘어 번역 시간과 비용이 조금 늘 수 있습니다. 모든 요청에 같은 용어표와 잘못 알아들은 것으로 보이는 용어 목록을 싣습니다.
 - 자막이 다 만들어진 영상에서 영상 아래 `요약` 버튼을 누를 때만 강의 요약을 만듭니다. 영상 제목, 원문 자막 전체, 용어표를 Gemini에 한 번 보내고(한국어 자막, 시각, 오디오는 보내지 않습니다), 정해진 형식의 답을 받아 저장합니다. 비용은 번역과 같은 단가와 환율로 셈해 그 영상의 `든 비용`에 더해지고, 형식에 맞지 않아 저장하지 않은 답도 청구되므로 비용에 들어갑니다. 1시간 강의 하나에 7원쯤 들었습니다. 저장된 요약은 다시 눌러도 Gemini를 부르지 않고, `다시 요약`을 눌러야 새로 만듭니다.
 
+- Playlist `추천` shows a separate estimate. It uses the reported Gemini token usage for discovery and judging and adds $14 per 1,000 search queries reported by Gemini. The billed query count can be higher than the reported count.
+
 ### 개인키와 기기 간 공유
 
+- Playlist `추천` uses your Gemini key and a YouTube Data API key that you can check, save and remove in `설정`. Each key has its own entry in Android Keystore-backed storage or Windows Credential Manager. Key values stay on the device apart from authentication to the corresponding service. Keys, recommendation results, and hidden-video IDs stay out of device sync.
+- Gemini receives the playlist's stored summary objects and their video titles and IDs. For grading it also receives the candidate titles, descriptions, channel names and durations returned by YouTube. YouTube receives the verification key and the IDs of candidate videos and their channels. Gemini's Google Search grounding retains prompts, context and outputs for 30 days. [Google Search grounding data practices](https://aistudio.google.com/docs/terms#grounding-with-google-search)
 - Gemini API 키는 Android에서는 Android Keystore로 암호화해, Windows에서는 자격 증명 관리자에 저장합니다. 설정 화면에는 끝 네 글자만 보이고, 지울 수도 있습니다.
 - API 키, 유튜브 쿠키, 진행 중인 작업은 기기마다 따로 두고 다른 기기로 옮기지 않습니다. 같은 Google 계정으로 로그인한 기기끼리는 완성된 자막, 재생목록, 재생 위치만 같은 네트워크에서 직접 주고받습니다.
 

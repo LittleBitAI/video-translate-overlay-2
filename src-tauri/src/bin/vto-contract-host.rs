@@ -24,6 +24,7 @@ use vto::{commands, gemini, http, AudioExtractor, Browser, Config, Core, KeyStor
 struct FileKeyStore(PathBuf);
 
 impl KeyStore for FileKeyStore {
+    fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(FileKeyStore(self.0.with_extension("youtube")))) }
     fn get(&self) -> Result<Option<String>, String> {
         Ok(std::fs::read_to_string(&self.0).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
     }

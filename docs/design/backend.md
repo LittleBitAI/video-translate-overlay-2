@@ -168,7 +168,50 @@ erDiagram
 | P7 | GET | `/jobs` | 주소로 찾은 영상의 가장 최근 작업이 어디까지 왔는지 진행 상태를 준다. 어느 단계인지, 그 단계가 몇 퍼센트 됐는지, 실패했다면 그 까닭, 번역 모듈에 쓴 양으로 셈한 비용이 들어 있다. 앱을 껐다 켠 뒤에도 같은 주소로 물으면 이어진 작업이 나온다. |
 | P8 | GET | `/videos/{video_key}/subtitles` | 작업이 끝난 영상의 자막을 통째로 준다. 조각마다 본편 처음부터 잰 시작 시각과 끝 시각이 붙어 있어 오버레이가 재생 위치에 맞는 조각을 고른다. 광고를 가려낼 때 쓸 본편 길이도 함께 준다. 작업이 끝나기 전에는 자막을 주지 않는다. |
 | P9 | GET | `/browser` | P1이 마지막으로 연 주소와 해당 영상의 작업. Google 로그인에서 원래 영상으로 돌아오면 영상 주소로 갱신한다. 늦은 로그인 결과는 새로 연 주소를 덮지 않는다. 작업이 없으면 null. |
+| P20–P21 | PUT, DELETE | `/settings/youtube-key` | Check and store or remove the device's verification key. Local screens only. |
+| P22 | GET, POST | `/library/recommendations` | Read a playlist's recommendation state, run recommendations or dismiss a candidate. Local screens only. |
 | P19 | GET, POST | `/videos/{video_key}/summary` | The 요약 button: the stored summary (GET), or a summary of a video whose subtitles are ready (POST; `again` asks Gemini even when one is stored). Local app screens only. See [Video summary](#video-summary-p19). |
+
+### Playlist recommendations (P20–P22)
+
+P20 checks the YouTube Data API key with a read-only `videos.list` call. P21
+removes it. Windows Credential Manager and Android Keystore use a separate
+slot from the Gemini key. P3 sends the stored flag and masked value for each
+key. Both credentials remain on the device outside the library and sync
+journal. Recommendation requests never log either key.
+
+P22 reads the selected account's playlist and the summary rows for its
+current videos. A run requires both keys and at least one stored summary.
+The first `gemini-3.1-flash-lite` request sends the stored summary
+objects, titles and library video keys with the recommendation prompt and
+the `google_search` tool. Titles, descriptions, channel names and durations
+for verified candidates go to a separate Gemini judge request with the same
+summaries. The app sends YouTube only the verification key and batches of
+video IDs and channel IDs. The app follows Google Search grounding redirects
+without forwarding either key.
+
+`videos.list` checks availability, privacy, live status and a duration of
+at least five minutes. `channels.list` supplies the disclosed subscriber
+count, which must be at least 10,000. Existing library videos and dismissals
+are excluded. The judge uses a `video_id` enum of eligible candidates.
+The backend keeps grades A and B only, requires a Korean reason and a
+reference to an input summary, and checks that the quoted evidence occurs
+in the YouTube title or description. A credential note carries the named
+citation link when discovery returned that link in its citations. Result
+order follows grade, then the judge's order within the grade, capped at two
+videos per channel and ten overall.
+
+One run per playlist and local library may be in flight. It saves its result
+or failure in the library it started in, even if the view has closed. The
+SQLite recommendation and dismissal tables are device-local and have no sync
+records. Adding a card uses P11 to save an ordinary untranslated link. It
+creates no job.
+
+The run's estimate is separate from translation and summary cost. It
+combines both Gemini calls' reported prompt, output and thinking tokens at
+the existing prices and exchange rate with $14 per 1,000 distinct nonempty
+queries reported in `groundingMetadata.webSearchQueries`. Google may bill
+queries that it omits from those results.
 
 ### Video summary (P19)
 

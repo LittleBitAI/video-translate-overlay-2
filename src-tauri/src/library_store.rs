@@ -328,6 +328,51 @@ impl Store {
         })
     }
 
+    pub(crate) fn recommendation_summaries(&self, playlist: &str) -> R<(Vec<Value>, usize)> {
+        let rows = self.db.query(
+            "SELECT v.video_key, v.title, s.body
+             FROM playlist_entry e LEFT JOIN video v ON v.video_key=e.video_key
+             LEFT JOIN summary s ON s.video_key=v.video_key AND s.video_entry=v.entry
+                AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=v.video_key)
+             WHERE e.playlist_id=?
+             ORDER BY e.position, e.video_key",
+            p![playlist],
+        )?;
+        let summaries: Vec<_> = rows.iter().filter_map(|row| {
+            let summary = serde_json::from_str::<Value>(&row[2].text()).ok()?;
+            summary.is_object().then(|| json!({"video_key":row[0].text(),"title":row[1].text(),"summary":summary}))
+        }).collect();
+        let left_out = rows.len() - summaries.len();
+        Ok((summaries, left_out))
+    }
+
+    pub(crate) fn recommendation_exclusions(&self) -> R<std::collections::BTreeSet<String>> {
+        Ok(self.db.query("SELECT video_key FROM video UNION SELECT video_id FROM recommendation_dismissal", &[])?
+            .iter().map(|row| row[0].text()).collect())
+    }
+
+    pub(crate) fn recommendation(&self, id: &str) -> R<Value> {
+        let row = self.db.query_one("SELECT body FROM playlist_recommendation WHERE playlist_id=?", p![id])?;
+        row.map(|row| serde_json::from_str(&row[0].text()).map_err(|_| "invalid stored recommendation".into()))
+            .unwrap_or(Ok(Value::Null))
+    }
+
+    pub(crate) fn save_recommendation(&self, id: &str, value: &Value) -> R<()> {
+        self.library_write(|db| {
+            db.execute("INSERT INTO playlist_recommendation (playlist_id,body)
+                SELECT id,? FROM playlist WHERE id=?
+                ON CONFLICT(playlist_id) DO UPDATE SET body=excluded.body", p![value.to_string(),id])?;
+            Ok(())
+        })
+    }
+
+    pub(crate) fn dismiss_recommendation(&self, video_id: &str) -> R<()> {
+        self.library_write(|db| {
+            db.execute("INSERT OR IGNORE INTO recommendation_dismissal (video_id) VALUES (?)", p![video_id])?;
+            Ok(())
+        })
+    }
+
     pub fn playlist_exists(&self, id: &str) -> R<bool> {
         Ok(self.db.query_one("SELECT id FROM playlist WHERE id=?", p![id])?.is_some())
     }
@@ -355,6 +400,7 @@ impl Store {
         self.library_write(|db| {
             local::write(db, Change::DeletePlaylist { id:id.into() })?;
             db.execute("DELETE FROM playlist_entry WHERE playlist_id=?", p![id])?;
+            db.execute("DELETE FROM playlist_recommendation WHERE playlist_id=?", p![id])?;
             db.execute("DELETE FROM playlist WHERE id=?", p![id])?;
             Ok(())
         })

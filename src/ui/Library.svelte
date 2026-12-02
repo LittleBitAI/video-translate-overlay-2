@@ -9,6 +9,7 @@
   import { go } from './router.svelte';
   import Nav from './Nav.svelte';
   import Thumb, { host } from './Thumb.svelte';
+  import Recommendations from './Recommendations.svelte';
 
   type Video = { video_key: string; title: string; page_url: string; duration_ms?: number; saved: boolean; active: boolean; deleting: boolean; versions?: {id:string; selected:boolean}[] };
   type Playlist = { id: string; name: string; entries: string[] };
@@ -31,7 +32,7 @@
   let generation = 0;
   let channel: BroadcastChannel;
   let retired = false;
-  let owner: number | undefined;
+  let owner = $state<number>();
   let legacyAvailable = $state(false);
   let importing = $state(false);
   let accountEmail = $state<string | null>(null);
@@ -212,6 +213,14 @@
 
 {#snippet rowLabel(title: string, count: number)}
   <span class="min-w-0 flex-1"><span class="line-clamp-2 break-words text-base">{title}</span> <span class="block text-sm font-normal text-ink/70">영상 {count}개</span></span>
+{/snippet}
+
+{#snippet recommendations()}
+  {#if playlist && !editing}
+    {#key playlist.id}
+      <Recommendations playlistId={playlist.id} {owner} locked={busy} onadded={() => load()} />
+    {/key}
+  {/if}
 {/snippet}
 
 {#snippet toolbar()}
@@ -406,6 +415,7 @@
         {@render notices()}
         {#if adding}{@render addPanel()}{/if}
         {#if editing && playlist}{@render playlistEdit(playlist)}{/if}
+        {@render recommendations()}
         {@render videoList()}
       </section>
     </div>
@@ -438,6 +448,7 @@
               <div class="space-y-2 pt-2">
                 {#if adding && playlist}{@render addPanel()}{/if}
                 {#if editing && playlist}{@render playlistEdit(playlist)}{/if}
+                {@render recommendations()}
                 {@render videoList()}
               </div>
             {/if}

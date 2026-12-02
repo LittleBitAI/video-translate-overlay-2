@@ -75,6 +75,13 @@ CREATE TABLE IF NOT EXISTS browser (
 CREATE TABLE IF NOT EXISTS playback (
   video_key TEXT PRIMARY KEY, position_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS playlist_recommendation (
+  playlist_id TEXT PRIMARY KEY REFERENCES playlist(id),
+  body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recommendation_dismissal (
+  video_id TEXT PRIMARY KEY
+);
 -- The 요약 button's checked JSON (NULL until one reply passed), and every summary call's usage and cost.
 CREATE TABLE IF NOT EXISTS summary (
   video_key TEXT PRIMARY KEY,

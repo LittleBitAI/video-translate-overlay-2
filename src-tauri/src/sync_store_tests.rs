@@ -55,6 +55,31 @@ fn send(from: &Journal, to: &Journal) {
     to.receive(from.replica(), &page).unwrap();
 }
 
+#[test]
+fn recommendations_and_dismissals_stay_local_through_playlist_sync_and_deletion() {
+    let first_profile = Profile::new();
+    let second_profile = Profile::new();
+    let first = first_profile.journal();
+    let second = second_profile.journal();
+    let source = first.library().unwrap();
+    source.create_playlist("topic", "Attention").unwrap();
+    source.save_recommendation("topic", &serde_json::json!({"cards":[{"video_id":"sample00001"}]})).unwrap();
+    source.dismiss_recommendation("hidden00001").unwrap();
+
+    send(&first, &second);
+    let destination = second.library().unwrap();
+    assert!(destination.playlist_exists("topic").unwrap());
+    assert!(destination.recommendation("topic").unwrap().is_null());
+    assert!(!destination.recommendation_exclusions().unwrap().contains("hidden00001"));
+    assert!(source.recommendation("topic").unwrap().is_object());
+
+    destination.delete_playlist("topic").unwrap();
+    send(&second, &first);
+    assert!(!source.playlist_exists("topic").unwrap());
+    assert!(source.recommendation("topic").unwrap().is_null());
+    assert!(source.recommendation_exclusions().unwrap().contains("hidden00001"));
+}
+
 fn summary_body(gist: &str) -> String {
     serde_json::json!({
         "gist": gist,

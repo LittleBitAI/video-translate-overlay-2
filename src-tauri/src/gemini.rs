@@ -107,6 +107,15 @@ impl Client {
         if let Some(schema) = schema {
             body["generationConfig"]["responseJsonSchema"] = schema.clone();
         }
+        let (reply, usage) = self.generate(&body)?;
+        let text = reply_text(&reply);
+        match parse_json_object(&text) {
+            Some(obj) => Ok((obj, usage)),
+            None => Err(Error::Reply(format!("reply text is not a JSON object: {:.80}", text), usage)),
+        }
+    }
+
+    pub(crate) fn generate(&self, body: &Value) -> Result<(Value, Usage), Error> {
         let body = body.to_string();
         let r = http::send(Request::post(&self.url(":generateContent"), body.as_bytes()).header("x-goog-api-key", &self.key).header("Content-Type", "application/json"))
             .map_err(|e| Error::Transient(e.0))?;
@@ -122,15 +131,15 @@ impl Client {
         let u = &v["usageMetadata"];
         let n = |k: &str| u[k].as_i64().unwrap_or(0);
         let usage = Usage { input: n("promptTokenCount"), output: n("candidatesTokenCount") + n("thoughtsTokenCount") };
-        let text: String = v["candidates"][0]["content"]["parts"]
-            .as_array()
-            .map(|ps| ps.iter().filter(|p| p["thought"] != true).filter_map(|p| p["text"].as_str()).collect())
-            .unwrap_or_default();
-        match parse_json_object(&text) {
-            Some(obj) => Ok((obj, usage)),
-            None => Err(Error::Reply(format!("reply text is not a JSON object: {:.80}", text), usage)),
-        }
+        Ok((v, usage))
     }
+}
+
+pub(crate) fn reply_text(reply: &Value) -> String {
+    reply["candidates"][0]["content"]["parts"]
+        .as_array()
+        .map(|parts| parts.iter().filter(|p| p["thought"] != true).filter_map(|p| p["text"].as_str()).collect())
+        .unwrap_or_default()
 }
 
 /// Whether a 400 answer is Google refusing the key: an invalid or expired key

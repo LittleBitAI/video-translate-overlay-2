@@ -13,9 +13,9 @@ use tauri::ipc::RuntimeAuthority;
 use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved, APP_ACL_KEY};
 use tauri::{Runtime, State};
 
-/// Every registered command, P1 to P19.
-pub const COMMANDS: [&str; 19] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary"];
+/// Every registered command, P1 to P22.
+pub const COMMANDS: [&str; 22] =
+    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation"];
 
 /// The commands a site page (the overlay) may call.
 pub const OVERLAY_COMMANDS: [&str; 3] = ["create_job", "get_job", "get_subtitles"];
@@ -199,6 +199,28 @@ pub async fn get_subtitles(core: Shared<'_>, video_key: String, account_generati
     blocking(move || api::library_request(&core, account_generation, "get_subtitles", &json!({"video_key":video_key}))).await
 }
 
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn put_youtube_key(core: Shared<'_>, api_key: String) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || crate::youtube_data::settings(&core, Some(&api_key))).await
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn delete_youtube_key(core: Shared<'_>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || crate::youtube_data::settings(&core, None)).await
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn playlist_recommendation(
+    core: Shared<'_>, account_generation: Option<u64>, playlist_id: String, recommendation_action: String, video_id: Option<String>,
+) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "playlist_recommendation", &json!({
+        "playlist_id":playlist_id,"recommendation_action":recommendation_action,"video_id":video_id,
+    }))).await
+}
+
 /// P19: a ready video's summary (`summary_action`: `get`, `make` or `again`). Local screens only: it spends the key.
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn video_summary(core: Shared<'_>, video_key: String, summary_action: String, account_generation: Option<u64>) -> ApiResult {
@@ -238,7 +260,10 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         check_updates,
         dismiss_update,
         open_update,
-        video_summary
+        video_summary,
+        put_youtube_key,
+        delete_youtube_key,
+        playlist_recommendation
     ])
 }
 
@@ -261,6 +286,13 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("GET", "/settings") => "get_settings",
         ("PUT", "/settings/api-key") => "put_api_key",
         ("DELETE", "/settings/api-key") => "delete_api_key",
+        ("PUT", "/settings/youtube-key") => "put_youtube_key",
+        ("DELETE", "/settings/youtube-key") => "delete_youtube_key",
+        ("GET", "/library/recommendations") => {
+            args["recommendation_action"] = json!("get");
+            "playlist_recommendation"
+        }
+        ("POST", "/library/recommendations") => "playlist_recommendation",
         ("POST", "/jobs") => "create_job",
         ("GET", "/jobs") => "get_job",
         ("GET", "/playback") => { args["playback_action"] = json!("get"); "get_job" },
@@ -344,6 +376,9 @@ mod tests {
             ("GET", "/settings"),
             ("PUT", "/settings/api-key"),
             ("DELETE", "/settings/api-key"),
+            ("PUT", "/settings/youtube-key"),
+            ("DELETE", "/settings/youtube-key"),
+            ("GET", "/library/recommendations"),
             ("POST", "/jobs"),
             ("GET", "/jobs"),
             ("GET", "/videos/yt-abc/subtitles"),

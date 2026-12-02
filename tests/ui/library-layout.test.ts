@@ -77,7 +77,7 @@ test('at 384 px a tapped row expands its videos directly under it, one row at a 
   row(root, 'Deep learning').click();
   await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-expanded')).toBe('true'));
   const head = row(root, 'Deep learning').parentElement!;
-  const list = head.nextElementSibling!.firstElementChild!;
+  const list = head.nextElementSibling!.querySelector('ol')!;
   expect(list.tagName).toBe('OL');
   expect(list.querySelector('li[data-video-key]')!.getAttribute('data-video-key')).toBe(many[0].video_key);
   expect(cards(root)).toHaveLength(10);
@@ -138,7 +138,7 @@ test('cards show a YouTube thumbnail or a host placeholder, duration, clamped ti
   expect(calls.some(c => c.path === '/jobs')).toBe(false);
 });
 
-test('the default view has only search, 추가 and 편집; edit mode holds every management control and reorders by buttons, keyboard and drag', async () => {
+test('the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag', async () => {
   await page.viewport(1280, 720);
   serve();
   const root = open('/library');
@@ -147,7 +147,7 @@ test('the default view has only search, 추가 and 편집; edit mode holds every
   await vi.waitFor(() => expect(cards(root)).toHaveLength(10));
   const pane = $(root, 'section[aria-label="영상 목록"]')!;
   expect($$(root, 'form')).toHaveLength(0);
-  expect($$(root, 'main button').filter(b => !b.closest('li')).map(b => text(b))).toEqual(['추가', '편집']);
+  expect($$(root, 'main button').filter(b => !b.closest('li')).map(b => text(b))).toEqual(['추가', '편집', '추천']);
   expect($(pane, 'input[type="search"]')).not.toBeNull();
   for (const label of ['위로', '아래로', '목록에서 빼기', '영상 삭제', '재생목록 삭제', '이름 바꾸기']) expect(text(root)).not.toContain(label);
   expect($(root, '[title="끌어서 옮기기"]')).toBeNull();
@@ -207,13 +207,13 @@ test('추가 offers saved videos with thumbnails, a link with an optional name a
   expect(text(panel)).toContain('API 비용');
   pick.click();
   await vi.waitFor(() => expect(calls.find(c => c.body?.action === 'add_entry')?.body).toEqual({action:'add_entry', playlist_id:'p', page_url:many[1].page_url, title:many[1].title}));
-  await vi.waitFor(() => expect(calls.filter(c => c.method === 'GET')).toHaveLength(2));
+  await vi.waitFor(() => expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(2));
   type($(panel, 'input[type="url"]'), 'https://lectures.example.org/new.mp4');
   type($$(panel, 'input:not([type])')[0], 'Named link');
   await vi.waitFor(() => expect(button(panel, '링크 추가').disabled).toBe(false));
   button(panel, '링크 추가').click();
   await vi.waitFor(() => expect(calls.filter(c => c.body?.action === 'add_entry')[1]?.body).toEqual({action:'add_entry', playlist_id:'p', page_url:'https://lectures.example.org/new.mp4', title:'Named link'}));
-  await vi.waitFor(() => expect(calls.filter(c => c.method === 'GET')).toHaveLength(3));
+  await vi.waitFor(() => expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(3));
   type($$(panel, 'input:not([type])')[1], 'Fresh');
   await vi.waitFor(() => expect(button(panel, '+ 새 재생목록').disabled).toBe(false));
   button(panel, '+ 새 재생목록').click();
@@ -292,7 +292,7 @@ test.each([[1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at
       }
     }
     if (path === '/preferences') {
-      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
+      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', 'YouTube Data API 키', '앱 업데이트']);
       const footer = $(root, 'main footer')!;
       expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.max(...$$(root, '.settings-section').map(section => section.getBoundingClientRect().bottom)));
       expect(text(footer)).toContain('개인정보처리방침');

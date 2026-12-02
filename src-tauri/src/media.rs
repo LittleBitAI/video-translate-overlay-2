@@ -192,7 +192,7 @@ fn private_address() -> Refusal {
 
 /// [`check_media_url`], plus the public address a host name resolved to, so
 /// the request can go to exactly the address that was checked.
-fn checked(raw: &str, allow_loopback: bool) -> Result<(Url, Option<SocketAddr>), Refusal> {
+pub(crate) fn checked(raw: &str, allow_loopback: bool) -> Result<(Url, Option<SocketAddr>), Refusal> {
     let url = Url::parse(raw).map_err(|_| refuse("bad_url", "영상 주소를 읽을 수 없습니다."))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(refuse("bad_url", "http나 https 주소만 받을 수 있습니다."));

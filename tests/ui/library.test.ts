@@ -63,13 +63,13 @@ test.each(['native', 'broadcast'].flatMap(source => [
     channel.postMessage(video.video_key); channel.postMessage(video.video_key);
   }
   await new Promise(resolve => setTimeout(resolve, 50));
-  expect(calls.filter(c => c.method === 'GET')).toHaveLength(2);
+  expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(2);
   finishMutation!();
   await vi.waitFor(() => expect($(root, 'li[data-video-key="saved"]')).toBeNull());
   expect(text(root)).toContain('Topic 영상 0개');
   expect(text(root)).not.toContain('저장 자막 있음');
   if (status !== 200) expect($(root, '[role="alert"]')).not.toBeNull();
-  expect(calls.filter(c => c.method === 'GET')).toHaveLength(3);
+  expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(3);
   finishDeletion!();
   await vi.waitFor(() => expect($(other, 'li[data-video-key="saved"]')).toBeNull());
 });
@@ -127,7 +127,7 @@ test('playlist controls wire link addition, removal and order without creating j
   await vi.waitFor(() => expect(button(root,'링크 추가').disabled).toBe(false));
   button(root,'링크 추가').click();
   await vi.waitFor(() => expect(calls.find(c => c.body?.action==='add_entry')?.body).toEqual({action:'add_entry',playlist_id:'p',page_url:'https://youtu.be/abcDEF12345',title:'',account_generation:undefined}));
-  await vi.waitFor(() => expect(calls.filter(c => c.method==='GET')).toHaveLength(2));
+  await vi.waitFor(() => expect(calls.filter(c => c.method==='GET' && c.path==='/library/data')).toHaveLength(2));
   button(root,'편집').click();
   await vi.waitFor(() => expect(button(root,'목록에서 빼기').disabled).toBe(false));
   button(root,'목록에서 빼기').click();

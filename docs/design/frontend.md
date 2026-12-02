@@ -54,6 +54,32 @@ image height with a 48 px minimum to leave player controls accessible. Cue
 selection still uses the player's source clock; sizing never edits subtitles or
 their timestamps.
 
+### Playlist recommendations (추천)
+
+People open a playlist to find a useful next lecture based on summaries
+they already saved. The playlist's recommendation panel begins with the
+44 px 추천 button. The button is disabled when a key or a stored summary
+is missing. Key guidance links to Settings. A run shows 추천하는 중 and
+continues if the person leaves. When they reopen the playlist, the panel
+reads the captured account's stored result and polls while that run is
+pending. It discards replies for a retired screen or a different playlist.
+A failed run shows its message and 다시 시도 above any earlier cards. A successful run shows the
+number of summaries used and skipped, an estimated cost based on reported
+queries, and however many videos passed, up to ten.
+
+Cards show the title, channel, subscriber count, duration, grade, reason,
+related playlist video, evidence quote, and a linked credential note or
+강연자 자격 미확인. The cards stack at narrow widths and use two columns
+when the pane has room. 재생목록에 추가 saves the link for later
+translation and 숨기기 dismisses it on this device.
+
+Settings has a YouTube Data API key section following Google account
+controls. It shows a password field with 확인하고 저장, a masked saved
+value, and an inline confirmation for removal. The Gemini key stays in its
+own Settings section. Search discovery and judging use Gemini. Verification
+uses the YouTube Data API key. The cost display uses the $14 per 1,000
+reported queries rate plus reported Gemini token usage.
+
 ### Lecture summary (요약)
 
 Below the player, a 강의 요약 section (`src/ui/Summary.svelte`,
@@ -120,7 +146,9 @@ sites or a failed load, a tile with the host and a play mark), the duration when
 known, a two-line title, the site name and the status. A playlist's cover is its
 first video's thumbnail.
 
-The toolbar holds only the search, 추가 and 편집. Edit mode (편집, then 완료)
+The toolbar holds search, 추가 and 편집. The selected playlist has a
+recommendation panel below its controls on desktop and inside its expanded
+row on the phone. Edit mode (편집, then 완료)
 lists the videos in one column, thumbnail beside title, because a grid card is
 too narrow for its controls. It shows the full address on each entry, the
 saved-version selector, a drag handle
