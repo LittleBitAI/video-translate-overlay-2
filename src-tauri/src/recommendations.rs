@@ -252,6 +252,13 @@ fn recommend(
         .collect();
     let text = gemini::reply_text(&reply);
     let candidate = &reply["candidates"][0];
+    #[cfg(feature = "tools")]
+    if std::env::var_os("VTO_RECOMMENDATION_TRACE").is_some() {
+        crate::log(format!(
+            "discovery response: {}",
+            discovery_shape(&reply, &text)
+        ));
+    }
     let has_citations = [
         &metadata["groundingChunks"],
         &candidate["citationMetadata"]["citationSources"],
@@ -296,6 +303,34 @@ fn recommend(
             .map(|rank| rank + 1));
     }
     Ok(evaluated)
+}
+
+#[cfg(feature = "tools")]
+fn discovery_shape(reply: &Value, text: &str) -> Value {
+    let candidate = &reply["candidates"][0];
+    let grounding = &candidate["groundingMetadata"];
+    let count = |value: &Value| value.as_array().map(Vec::len);
+    let finish = match candidate["finishReason"].as_str() {
+        Some("STOP") => Some("STOP"),
+        Some("MAX_TOKENS") => Some("MAX_TOKENS"),
+        Some("SAFETY") => Some("SAFETY"),
+        Some(_) => Some("other"),
+        None => None,
+    };
+    json!({
+        "candidates": count(&reply["candidates"]),
+        "finishReason": finish,
+        "text_chars": text.chars().count(),
+        "youtube_links": links(text).filter(|u| crate::youtube::video_id(u).is_some()).count(),
+        "redirect_links": links(text).filter(google_redirect).count(),
+        "groundingMetadata": grounding.is_object(),
+        "webSearchQueries": count(&grounding["webSearchQueries"]),
+        "groundingChunks": count(&grounding["groundingChunks"]),
+        "groundingSupports": count(&grounding["groundingSupports"]),
+        "searchEntryPoint": grounding["searchEntryPoint"].is_object(),
+        "citationSources": count(&candidate["citationMetadata"]["citationSources"]),
+        "toolUsePromptTokenCount": reply["usageMetadata"]["toolUsePromptTokenCount"].as_u64(),
+    })
 }
 
 fn judge(

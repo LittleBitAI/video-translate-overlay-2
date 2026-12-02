@@ -1,5 +1,27 @@
 use super::*;
 
+#[cfg(feature = "tools")]
+#[test]
+fn discovery_trace_records_shape_without_provider_text_or_links() {
+    let reply = json!({
+        "candidates": [{
+            "finishReason": "untrusted value",
+            "groundingMetadata": {"webSearchQueries":["private query"]},
+        }],
+        "usageMetadata": {"toolUsePromptTokenCount": 9},
+    });
+    let text = "https://youtu.be/bareTest001";
+    assert_eq!(
+        discovery_shape(&reply, text),
+        json!({
+            "candidates":1, "finishReason":"other", "text_chars":text.len(),
+            "youtube_links":1, "redirect_links":0, "groundingMetadata":true,
+            "webSearchQueries":1, "groundingChunks":null, "groundingSupports":null,
+            "searchEntryPoint":false, "citationSources":null, "toolUsePromptTokenCount":9,
+        })
+    );
+}
+
 #[test]
 fn discovery_collects_bare_ids_and_resolved_citations_and_checks_the_named_source() {
     let redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture";
