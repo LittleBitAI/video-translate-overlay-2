@@ -30,6 +30,16 @@
   },
   {
    "a": "docs/design/backend.md",
+   "b": "docs/evidence/video-summary/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/backend.md",
+   "b": "docs/research/review-video-summary-f3-1.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/backend.md",
    "b": "docs/design/local-network-sync.md",
    "kind": "link"
   },
@@ -41,6 +51,11 @@
   {
    "a": "docs/design/download-speed.md",
    "b": "docs/evidence/download-speed/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/frontend.md",
+   "b": "docs/evidence/video-summary/README.md",
    "kind": "link"
   },
   {
@@ -169,6 +184,16 @@
    "kind": "link"
   },
   {
+   "a": "docs/evidence/video-summary/README.md",
+   "b": "docs/research/review-video-summary-f4-1.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/video-summary/README.md",
+   "b": "docs/research/review-video-summary-f4-2.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/releases/acceptance.md",
    "b": "docs/releases/0.1.7.md",
    "kind": "link"
@@ -221,6 +246,16 @@
   {
    "a": "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
    "b": "docs/evidence/sentence-cues/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/research/review-video-summary-f4-1.md",
+   "b": "docs/research/review-video-summary-f2-1.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/research/review-video-summary-f6-1.md",
+   "b": "docs/research/review-video-summary-f3-1.md",
    "kind": "link"
   },
   {
@@ -292,13 +327,15 @@
   "docs/research/review-sentence-cues-and-speech-cleanup-f2-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f5-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
-  "docs/research/review-sentence-cues-and-speech-cleanup-f8-1.md"
+  "docs/research/review-sentence-cues-and-speech-cleanup-f8-1.md",
+  "docs/research/review-video-summary-f2-2.md",
+  "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 33,
-  "linked": 22,
+  "docs": 40,
+  "linked": 27,
   "read": 3,
-  "orphans": 8,
+  "orphans": 10,
   "pages": 7,
   "decisions": 19,
   "injectable_decisions": 4
