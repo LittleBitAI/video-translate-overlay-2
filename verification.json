@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "contracts": ["DESIGN.md", "docs/design/api.yaml", "docs/design/library-verification.md", "docs/evidence/lan-sync/README.md", "docs/evidence/lan-sync/catalog.json"],
+  "contracts": ["DESIGN.md", "docs/design/api.yaml", "docs/design/library-verification.md", "docs/evidence/lan-sync/README.md", "docs/evidence/lan-sync/catalog.json", "docs/evidence/lan-sync/summary-sync.md"],
   "flows": [
     {
       "id": "library-api",

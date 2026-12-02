@@ -1,5 +1,7 @@
 # Summary sync on Windows and Galaxy
 
+## Native observation before the rollback repair
+
 On 2026-12-02, the Windows app created a summary and the Galaxy opened it with
 the same body and recorded cost. Both native apps used revision
 `f6d9ca223df49b0be8ddf457cc593da216a41242` on Windows build `10.0.26200.0`
@@ -67,3 +69,9 @@ restored, and its installed SHA-256 matched the saved original. The test
 profile marker, USB forwards, Windows test process and stand-in were retired.
 The receipt omits account addresses, credential fingerprints and phone
 identifiers.
+
+This observation predates the journal rollback repair. The current review
+round's execution record carries the native observations and build identities
+for the repaired commit. The repository verification policy gives the review
+server a focused check for the sync and summary tests, including old-peer
+compatibility and reopening a journal after rollback.

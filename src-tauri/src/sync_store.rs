@@ -153,7 +153,7 @@ fn saved_summary(db: &Db, key: &str) -> Result<Option<Summary>> {
 pub(super) fn publish_existing_summaries(db: &Db) -> Result<()> {
     for row in db.query(
         "SELECT s.video_key FROM summary s WHERE NOT EXISTS(
-            SELECT 1 FROM sync_record r WHERE r.video_key=s.video_key AND r.identity LIKE 's/%'
+            SELECT 1 FROM sync_summary_record r WHERE r.video_key=s.video_key
          ) AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=s.video_key)
            AND EXISTS(SELECT 1 FROM sync_selected_translation t WHERE t.video_key=s.video_key)",
         &[],
@@ -172,8 +172,7 @@ pub(super) fn dirty(db: &Db, record: &Record) -> Result<()> {
     let (kind, key) = match &record.change {
         Change::Video { video } => ("video", video.key.clone()),
         Change::Translation { translation } => ("video", translation.video.key.clone()),
-        Change::Summary { key, .. } => ("summary", key.clone()),
-        Change::DeleteVideo { key } => ("video", key.clone()),
+        Change::Summary { key, .. } | Change::DeleteVideo { key } => ("video", key.clone()),
         Change::PlaylistName { id, .. }
         | Change::PlaylistOrder { id, .. }
         | Change::DeletePlaylist { id } => ("playlist", id.clone()),
@@ -215,7 +214,6 @@ pub(super) fn project(db: &Db, limit: i64) -> Result<usize> {
         let key = row[1].text();
         let done = match kind.as_str() {
             "video" => video(db, &key)?,
-            "summary" => project_summary(db, &key)?,
             "playlist" => playlist(db, &key)?,
             "entry" => entry(db, &key)?,
             "playback" => {
@@ -258,7 +256,7 @@ pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
     let mut input = 0i64;
     let mut output = 0i64;
     while let Some(row) = db.query_one(
-        "SELECT identity,body FROM sync_record WHERE identity>? AND identity<? ORDER BY identity LIMIT 1",
+        "SELECT identity,body FROM sync_summary_record WHERE identity>? AND identity<? ORDER BY identity LIMIT 1",
         p![&after, &end],
     )? {
         after = row[0].text();
@@ -299,6 +297,10 @@ pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
 }
 
 pub(super) fn video(db: &Db, key: &str) -> Result<bool> {
+    Ok(project_video(db, key)? && project_summary(db, key)?)
+}
+
+fn project_video(db: &Db, key: &str) -> Result<bool> {
     if db.query_one("SELECT id FROM job WHERE video_key=? AND stage IN ('downloading','writing','translating')", p![key])?.is_some() { return Ok(false); }
     let newest = db.query_one("SELECT body FROM sync_record WHERE video_key=? AND identity LIKE 't/%' ORDER BY clock DESC,replica DESC LIMIT 1", p![key])?
         .map(|r| decode(&r[0].text())).transpose()?;

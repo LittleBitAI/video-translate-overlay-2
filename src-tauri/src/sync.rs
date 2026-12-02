@@ -394,6 +394,8 @@ CREATE TABLE IF NOT EXISTS sync_meta (id INTEGER PRIMARY KEY CHECK(id=1), replic
 CREATE TABLE IF NOT EXISTS sync_record (identity TEXT PRIMARY KEY, video_key TEXT, playlist_id TEXT, clock INTEGER NOT NULL, replica TEXT NOT NULL, sequence INTEGER NOT NULL UNIQUE, body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sync_video ON sync_record(video_key);
 CREATE INDEX IF NOT EXISTS sync_playlist ON sync_record(playlist_id);
+CREATE TABLE IF NOT EXISTS sync_summary_record (identity TEXT PRIMARY KEY, video_key TEXT NOT NULL, playlist_id TEXT, clock INTEGER NOT NULL, replica TEXT NOT NULL, sequence INTEGER NOT NULL UNIQUE, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS sync_summary_video ON sync_summary_record(video_key);
 CREATE TABLE IF NOT EXISTS sync_seen (replica TEXT NOT NULL, clock INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(replica,clock));
 CREATE TABLE IF NOT EXISTS sync_cursor (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_cursor_v2 (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL)
@@ -446,6 +448,7 @@ impl Journal {
             .query_one("SELECT replica FROM sync_meta WHERE id=1", &[])?
             .ok_or("missing sync metadata")?[0]
             .text();
+        restore_summary_journal(&db)?;
         library::publish_existing_summaries(&db)?;
         db.exec("COMMIT")?;
         Ok(Self {
@@ -547,11 +550,7 @@ impl Journal {
         };
         let mut size = 1024;
         loop {
-            let next = db.query_one(
-                "SELECT sequence,body FROM sync_record
-                 WHERE sequence>? AND (? OR identity NOT LIKE 's/%') ORDER BY sequence LIMIT 1",
-                p![page.through, i64::from(version == WireVersion::V2)],
-            )?;
+            let next = next_record(&db, page.through, version)?;
             let Some(row) = next else {
                 page.through = maximum;
                 break;
@@ -607,10 +606,7 @@ impl Journal {
         db.exec("BEGIN")?;
         let mut records = Vec::new();
         let mut after = 0;
-        while let Some(row) = db.query_one(
-            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
-            p![after],
-        )? {
+        while let Some(row) = next_record(&db, after, WireVersion::V2)? {
             after = row[0].int();
             records.push(
                 serde_json::from_str(&row[1].text()).map_err(|_| "invalid stored sync record")?,
@@ -619,6 +615,59 @@ impl Journal {
         db.exec("COMMIT")?;
         Ok(records)
     }
+}
+
+fn next_record(db: &Db, after: i64, version: WireVersion) -> Result<Option<Vec<crate::db::Val>>> {
+    match version {
+        WireVersion::V1 => db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
+            p![after],
+        ),
+        WireVersion::V2 => db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>?
+             UNION ALL SELECT sequence,body FROM sync_summary_record WHERE sequence>?
+             ORDER BY sequence LIMIT 1",
+            p![after, after],
+        ),
+    }
+}
+
+fn record_table(identity: &str) -> &'static str {
+    if identity.starts_with("s/") {
+        "sync_summary_record"
+    } else {
+        "sync_record"
+    }
+}
+
+fn restore_summary_journal(db: &Db) -> Result<()> {
+    // Earlier candidates wrote summaries and pending work where older apps would read them.
+    db.exec("INSERT INTO sync_summary_record SELECT * FROM sync_record WHERE identity LIKE 's/%';
+             DELETE FROM sync_record WHERE identity LIKE 's/%';
+             INSERT OR IGNORE INTO sync_dirty SELECT 'video',key FROM sync_dirty WHERE kind='summary';
+             DELETE FROM sync_dirty WHERE kind='summary'")?;
+    for row in db.query(
+        "SELECT s.identity FROM sync_summary_record s WHERE EXISTS(
+         SELECT 1 FROM sync_record d WHERE d.video_key=s.video_key AND d.identity LIKE 'd/%')",
+        &[],
+    )? {
+        prune_record(db, &row[0].text())?;
+    }
+    // An older app can consume a video projection without materializing its summary.
+    db.exec("INSERT OR IGNORE INTO sync_dirty SELECT 'video',video_key FROM sync_summary_record")
+}
+
+fn prune_record(db: &Db, identity: &str) -> Result<()> {
+    let table = record_table(identity);
+    let stored = db
+        .query_one(&format!("SELECT body FROM {table} WHERE identity=?"), p![identity])?
+        .ok_or("missing sync record")?;
+    let record: Record =
+        serde_json::from_str(&stored[0].text()).map_err(|_| "invalid stored sync record")?;
+    if suppressed(db, &record)? {
+        db.execute(&format!("DELETE FROM {table} WHERE identity=?"), p![identity])?;
+    }
+    Ok(())
 }
 
 fn cursor(db: &Db, replica: &str, version: WireVersion) -> Result<i64> {
@@ -690,9 +739,10 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
         p![record.stamp.clock],
     )?;
     let identity = record.identity();
+    let table = record_table(&identity);
     let existing = db
         .query_one(
-            "SELECT body FROM sync_record WHERE identity=?",
+            &format!("SELECT body FROM {table} WHERE identity=?"),
             p![&identity],
         )?
         .map(|row| {
@@ -721,8 +771,8 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
     if sequence >= i64::MAX - 1 {
         return Err("sync sequence exhausted".into());
     }
-    db.execute("INSERT INTO sync_record (identity,video_key,playlist_id,clock,replica,sequence,body) VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock,replica=excluded.replica,sequence=excluded.sequence,body=excluded.body",
+    db.execute(&format!("INSERT INTO {table} (identity,video_key,playlist_id,clock,replica,sequence,body) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock,replica=excluded.replica,sequence=excluded.sequence,body=excluded.body"),
         p![identity, record.change.video_key(), record.change.playlist(), record.stamp.clock, &record.stamp.replica, sequence, body])?;
     library::dirty(db, record)?;
     if matches!(
@@ -731,8 +781,9 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
     ) {
         let candidates = if let Change::DeleteVideo { key } = &record.change {
             db.query(
-                "SELECT identity FROM sync_record WHERE video_key=?",
-                p![key],
+                "SELECT identity FROM sync_record WHERE video_key=?
+                 UNION ALL SELECT identity FROM sync_summary_record WHERE video_key=?",
+                p![key, key],
             )?
         } else {
             db.query(
@@ -741,16 +792,7 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
             )?
         };
         for row in candidates {
-            let id = row[0].text();
-            let body = db
-                .query_one("SELECT body FROM sync_record WHERE identity=?", p![&id])?
-                .ok_or("missing sync record")?[0]
-                .text();
-            let stored: Record =
-                serde_json::from_str(&body).map_err(|_| "invalid stored sync record")?;
-            if suppressed(db, &stored)? {
-                db.execute("DELETE FROM sync_record WHERE identity=?", p![id])?;
-            }
+            prune_record(db, &row[0].text())?;
         }
     }
     Ok(true)

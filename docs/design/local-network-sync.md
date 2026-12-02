@@ -344,6 +344,14 @@ summary sequence numbers. The v2 cursor is separate from the v1 cursor, so
 after an upgrade both peers can receive retained summaries that v1 skipped.
 Previously received library records are deduplicated when v2 starts.
 
+Summary events live in a separate table in the same SQLite journal and share
+its transaction, sequence and replay receipts. Rolling back the app with the
+same database leaves the old reader able to page through the library and
+consume pending video work. Opening the current app again rebuilds summary
+projections and honors any video tombstones written by the older app. On
+opening an earlier development build's database, the current app moves its
+summary events and pending work to the compatible layout in one transaction.
+
 ## Native ownership and screen integration
 
 The core owns one account manager and shared public-key verifier. Native setup

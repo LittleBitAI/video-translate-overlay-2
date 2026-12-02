@@ -59,7 +59,6 @@ pub(crate) fn summary(db: &Db, key: &str, body: Option<&str>, input: i64, output
     if !super::library::project_summary(db, key)? {
         return Err("missing saved translation for summary".into());
     }
-    db.execute("DELETE FROM sync_dirty WHERE kind='summary' AND key=?", p![key])?;
     Ok(())
 }
 

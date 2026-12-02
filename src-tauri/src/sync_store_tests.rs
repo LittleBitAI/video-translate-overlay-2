@@ -127,6 +127,100 @@ fn summaries_converge_with_exact_cost_across_replay_restart_remake_and_deletion(
 }
 
 #[test]
+fn rollback_reads_later_library_records_and_upgrade_keeps_summary_cost() {
+    for previous_candidate in [false, true] {
+        let profile = Profile::new();
+        let first = profile.journal();
+        let key = video_key();
+        let cost = 6.6993625_f64;
+        first.write(translation(), Deletions::new()).unwrap();
+        let store = first.library().unwrap();
+        save_summary(&store, &key, "저장된 요약입니다.", cost);
+        let checkpoint = first.page(0).unwrap().through;
+        let url = "https://lectures.example.org/rollback-link";
+        let link = crate::api::video_key(&url::Url::parse(url).unwrap());
+        store.create_playlist("rollback", "Retained links").unwrap();
+        store.add_entry("rollback", &link, url, "other", "Retained link").unwrap();
+        let path = store.path().to_path_buf();
+        drop(store);
+        drop(first);
+        if previous_candidate {
+            let db = Db::open(&path).unwrap();
+            db.exec("INSERT INTO sync_record SELECT * FROM sync_summary_record;
+                     DELETE FROM sync_summary_record;
+                     UPDATE sync_dirty SET kind='summary' WHERE kind='video' AND key IN (SELECT video_key FROM summary)").unwrap();
+            drop(db);
+            drop(profile.journal());
+        }
+
+        let db = Db::open(&path).unwrap();
+        // Base main and 0.1.9 read the unfiltered journal in sequence order.
+        let mut after = 0;
+        let mut kinds = std::collections::BTreeSet::new();
+        while let Some(row) = db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
+            p![after],
+        ).unwrap() {
+            after = row[0].int();
+            let body: serde_json::Value = serde_json::from_str(&row[1].text()).unwrap();
+            let kind = body["change"]["kind"].as_str().unwrap();
+            assert!(matches!(kind, "video" | "translation" | "delete_video" | "playlist_name"
+                | "playlist_order" | "delete_playlist" | "entry_presence" | "entry_order" | "playback"));
+            kinds.insert(kind.to_string());
+        }
+        assert!(after > checkpoint);
+        assert!(["translation", "playlist_name", "video", "entry_presence"].iter().all(|kind| kinds.contains(*kind)));
+        assert!(db.query("SELECT kind FROM sync_dirty", &[]).unwrap().into_iter().all(|row|
+            matches!(row[0].text().as_str(), "video" | "playlist" | "entry" | "playback")));
+        // An older projector can complete its video work before an upgrade.
+        db.execute("DELETE FROM sync_dirty WHERE kind='video' AND key=?", p![&key]).unwrap();
+        db.execute("DELETE FROM summary WHERE video_key=?", p![&key]).unwrap();
+        drop(db);
+
+        let upgraded = profile.journal();
+        let restored = upgraded.library().unwrap();
+        upgraded.project_pending().unwrap();
+        assert_eq!(restored.summary(&key).unwrap().unwrap().cost_krw.to_bits(), cost.to_bits());
+        assert!(upgraded.page(0).unwrap().records.iter().any(|entry| matches!(entry.record.change, Change::Summary { .. })));
+    }
+}
+
+#[test]
+fn upgrading_after_a_rollback_deletion_discards_the_stale_summary_record() {
+    let profile = Profile::new();
+    let first = profile.journal();
+    let key = video_key();
+    first.write(translation(), Deletions::new()).unwrap();
+    let store = first.library().unwrap();
+    save_summary(&store, &key, "저장된 요약입니다.", 6.6993625);
+    let path = store.path().to_path_buf();
+    let replica = first.replica().to_string();
+    drop(store);
+    drop(first);
+
+    let db = Db::open(&path).unwrap();
+    db.exec("UPDATE sync_meta SET clock=clock+1,sequence=sequence+1").unwrap();
+    let clock = db.query_one("SELECT clock FROM sync_meta", &[]).unwrap().unwrap()[0].int();
+    let deleted = Record {
+        stamp: Stamp { clock, replica: replica.clone() },
+        seen_deletions: Deletions::new(),
+        change: Change::DeleteVideo { key: key.clone() },
+    };
+    db.execute("DELETE FROM sync_record WHERE video_key=?", p![&key]).unwrap();
+    db.execute("INSERT INTO sync_record SELECT ?,?,NULL,clock,replica,sequence,? FROM sync_meta",
+        p![deleted.identity(), &key, serde_json::to_string(&deleted).unwrap()]).unwrap();
+    drop(db);
+
+    let upgraded = profile.journal();
+    assert!(upgraded.records().unwrap().iter().all(|record| !matches!(record.change, Change::Summary { .. })));
+    let store = upgraded.library().unwrap();
+    upgraded.project_pending().unwrap();
+    store.finish_delete(&key, None).unwrap();
+    upgraded.write(translation(), upgraded.deletions(&key).unwrap()).unwrap();
+    assert!(store.summary(&key).unwrap().is_none());
+}
+
+#[test]
 fn opening_a_pre_sync_account_publishes_its_existing_summary_once() {
     let profile = Profile::new();
     let peer = Profile::new();
