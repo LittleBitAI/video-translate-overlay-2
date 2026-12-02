@@ -111,13 +111,21 @@ for (const [w, h] of [[1280, 720], [384, 854]]) {
   let page = await routed(() => {});
   const section = page.locator('[data-feature="video-summary"]');
   // The player frame and every visible status chip end above the section.
-  // The chip comes from its own request, so it can appear after 요약 does.
+  // The chip comes from its own request, so it can appear after 요약 does, and
+  // the overlay holding it is sized from the frame by script, so it can lag the
+  // frame by a moment: every box is read in one frame, until two frames agree.
   await page.locator('[data-feature="job-progress"]:visible').first().waitFor();
-  const above = [await page.locator('.video-stage').boundingBox(),
-    ...await Promise.all((await page.locator('[data-feature="job-progress"]:visible').all()).map((l) => l.boundingBox()))];
-  const box = await section.boundingBox();
-  const below = above.length > 1 && above.every((b) => b && box && box.y >= b.y + b.height - 1);
-  check(size, 'button: 요약 is offered below the player and its status', true, below, below);
+  const boxes = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+    const edge = (e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; };
+    const chips = [...document.querySelectorAll('[data-feature="job-progress"]')].filter((e) => e.checkVisibility());
+    done(JSON.stringify({ above: [document.querySelector('.video-stage'), ...chips].map(edge),
+      section: edge(document.querySelector('[data-feature="video-summary"]')) }));
+  })));
+  let settled = await boxes();
+  for (let last = ''; settled !== last;) { last = settled; settled = await boxes(); }
+  const { above, section: [top] } = JSON.parse(settled);
+  const below = above.length > 1 && above.every(([, bottom]) => top >= bottom - 1);
+  check(size, 'button: 요약 is offered below the player and its status', true, { below, ...JSON.parse(settled) }, below);
   await shot(page, 'button');
   await page.getByRole('button', { name: '요약', exact: true }).click();
   await page.getByRole('button', { name: '요약하는 중' }).waitFor();
