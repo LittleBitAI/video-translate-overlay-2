@@ -110,7 +110,11 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         activity.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
         invoke.resolve()
     }
-    private val prefs get() = activity.getSharedPreferences("vto-key", Context.MODE_PRIVATE)
+    private val verification = activity.nativeVerificationProfile()
+    private val prefs get() = activity.getSharedPreferences(
+        if (verification) "vto-key-verification" else "vto-key", Context.MODE_PRIVATE
+    )
+    private val alias = if (verification) "$ALIAS-verification" else ALIAS
     @Command
     fun openPrivacyPolicy(invoke: Invoke) = guard(invoke) {
         activity.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://littlebitai.github.io/video-translate-overlay-2/privacy.html")))
@@ -130,10 +134,10 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
     /** An AES-GCM key that never leaves the Keystore; it seals the Gemini key in app-private storage. */
     private fun secret(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)

@@ -42,7 +42,11 @@ class GoogleSessionArgs { var value: String = "" }
 
 /** Owned by one activity/plugin. Rust alone receives tokens; no plugin command is granted to pages. */
 class GoogleAccount(private val activity: Activity) {
-    private val prefs = activity.getSharedPreferences("vto-google-account", Context.MODE_PRIVATE)
+    private val verification = activity.nativeVerificationProfile()
+    private val prefs = activity.getSharedPreferences(
+        if (verification) "vto-google-account-verification" else "vto-google-account", Context.MODE_PRIVATE
+    )
+    private val alias = if (verification) "$ALIAS-verification" else ALIAS
     private var pending: CancellationSignal? = null
     private var generation = 0L
 
@@ -58,9 +62,9 @@ class GoogleAccount(private val activity: Activity) {
 
     private fun secret(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256).build())
         }.generateKey()
@@ -97,7 +101,7 @@ class GoogleAccount(private val activity: Activity) {
 
     fun delete(invoke: Invoke) = safe(invoke) {
         check(prefs.edit().remove("sealed").commit())
-        activity.runOnUiThread {
+        if (!verification) activity.runOnUiThread {
             try {
                 CredentialManager.create(activity).clearCredentialStateAsync(ClearCredentialStateRequest(), null,
                     ContextCompat.getMainExecutor(activity), object : CredentialManagerCallback<Void?, ClearCredentialException> {

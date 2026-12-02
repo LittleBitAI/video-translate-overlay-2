@@ -340,6 +340,12 @@ pub fn run() {
             #[cfg(all(debug_assertions, desktop))]
             let data_dir = std::env::var_os("WIKI_NATIVE_PROFILE").or_else(|| std::env::var_os("VTO_APP_DATA_DIR"))
                 .map(std::path::PathBuf::from).unwrap_or(data_dir);
+            #[cfg(all(debug_assertions, target_os = "android"))]
+            let data_dir = if data_dir.join("native-verification.enabled").is_file() {
+                data_dir.join("native-verification")
+            } else {
+                data_dir
+            };
             let whisper = Whisper::new(&data_dir, std::env::var_os("VTO_WHISPER_MODEL").map(Into::into));
             #[cfg(target_os = "android")]
             let keystore: Box<dyn vto::KeyStore> = Box::new(app.state::<crate::android::Mobile>().inner().clone());
