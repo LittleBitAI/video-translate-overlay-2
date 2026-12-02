@@ -1,0 +1,25 @@
+{
+  "revision": "f6d9ca223df49b0be8ddf457cc593da216a41242",
+  "windows_binary_sha256": "e072a1c8ef1a9bc382ff89f410afa7ad5b020a14f8d4d4a7f4b2edfe8b817d95",
+  "android_apk_sha256": "f35fd0edade24b579bf714abbc4e62e7e3eff29e578e377d7f8454596ce54ea4",
+  "isolated_device_profiles": true,
+  "same_google_account": true,
+  "lan_connection": {
+    "windows": "connected",
+    "android": "connected"
+  },
+  "requests_after_windows_create": {
+    "windows": 1,
+    "android": 0
+  },
+  "requests_after_android_open": {
+    "windows": 1,
+    "android": 0
+  },
+  "observed": {
+    "same_body_and_markdown": true,
+    "same_displayed_cost": true,
+    "cost_krw": 6.6993625,
+    "video_cost_krw": 19.1993625
+  }
+}

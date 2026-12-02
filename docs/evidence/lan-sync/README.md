@@ -1,5 +1,7 @@
 # LAN synchronization execution evidence
 
+The summary sync follow-up has a separate [Windows-to-Galaxy observation](summary-sync.md).
+
 This packet makes implementation observations inspectable without access to
 ignored artifacts. `verification.json` registers this reference and its
 [execution catalog](catalog.json). Receipts contain observed results, environment,
