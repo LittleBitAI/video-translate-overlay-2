@@ -1,0 +1,5 @@
+[verification]
+mode = "auto"
+workflow = "ci.yml"
+round = "cargo test --locked -p video-translate-overlay --lib sync --jobs 2 && cargo test --locked -p video-translate-overlay --lib summary --jobs 2 && node scripts/verification/summary-sync-evidence.mjs --round"
+local = "npm ci --prefer-offline --no-audit --no-fund && node scripts/contract-tests.mjs artifacts/junit.xml && npm run test:ui && npm run build"

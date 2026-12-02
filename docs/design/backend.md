@@ -355,7 +355,9 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   during the call, so the account that paid keeps the summary and its usage;
   the retired screen then gets `409 account_changed`. Confirmed video deletion
   removes the row.
-  Summaries are not synchronized between devices yet (a separate change).
+  The account journal exchanges the saved summary and recorded usage and
+  cost. The device keeps pending call tokens and failure messages local.
+  See [summary records](local-network-sync.md#summary-records).
 - Cost. Reported usage (`promptTokenCount`; candidates plus thoughts)
   times the translation's unit prices and exchange rate in `gemini.rs`, for a
   valid reply or not, since both are billed. P7 adds the summary's usage and

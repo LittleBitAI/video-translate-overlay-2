@@ -1,0 +1,71 @@
+{
+  "revision": "c81ea98916ad35508f262bd74f17fecb1272ade7",
+  "windows_binary_sha256": "cb7f148023701c6cf89c564b6a1c43a75df3e5a9f013f2851258cdbfd473f6c2",
+  "android_apk_sha256": "22a57e4b6da5c7bf92d05a0ee5813b6049233c47731e2b1ada33fff0a1b5d6ed",
+  "environment": {
+    "windows": "10.0.26200",
+    "galaxy": "SM-G996N",
+    "android": "15",
+    "provider": "loopback Gemini stand-in",
+    "transport": "native LAN"
+  },
+  "application_sha256": "5af87802b3a373dcf1200c7c09dc0c9e3d78e218d724cea09578f76874ba5a0d",
+  "producers": {
+    "summary-sync-native.mjs": "96bb22eb95f6d530a0099cce327307339ef7b2a5061d50edce4a9cf94f4f99f5",
+    "summary-sync-stand-in.mjs": "21688e986554994dfe08e2718a02cf9b68a32a971683911d321bf8ea1c685561"
+  },
+  "observed_at_utc": "2026-12-02T09:15:58.701Z",
+  "pages": {
+    "windows": {
+      "native": "c81ea98916ad35508f262bd74f17fecb1272ade7",
+      "screen": "c81ea98916ad35508f262bd74f17fecb1272ade7"
+    },
+    "android": {
+      "native": "c81ea98916ad35508f262bd74f17fecb1272ade7",
+      "screen": "c81ea98916ad35508f262bd74f17fecb1272ade7"
+    }
+  },
+  "isolated_device_profiles": true,
+  "same_google_account": true,
+  "lan_connection": {
+    "windows": "connected",
+    "android": "connected"
+  },
+  "requests_before_creation": {
+    "windows": 0,
+    "android": 0
+  },
+  "galaxy_before_creation": "no_summary",
+  "requests_after_windows_create": {
+    "windows": 1,
+    "android": 0
+  },
+  "requests_after_android_open": {
+    "windows": 1,
+    "android": 0
+  },
+  "observed": {
+    "reused": true,
+    "summary": {
+      "gist": "어텐션은 입력의 가중합을 계산합니다.",
+      "key_points": [
+        "어텐션에서는 입력에 가중치를 곱해 더합니다."
+      ],
+      "level": "beginner",
+      "next_topics": [],
+      "prerequisites": [],
+      "topics": [
+        "attention"
+      ]
+    },
+    "markdown": "## 한 줄 요약\n\n어텐션은 입력의 가중합을 계산합니다.\n\n## 핵심 내용\n\n- 어텐션에서는 입력에 가중치를 곱해 더합니다.\n\n## 다루는 주제\n\n- attention\n\n## 난이도\n\n입문\n\n## 먼저 알면 좋은 것\n\n없음\n\n## 다음에 볼 주제\n\n없음\n",
+    "same_body_and_markdown": true,
+    "renderedCost": "요약 비용 6.7원 · 영상 비용에 포함",
+    "cost_krw": 6.6993625,
+    "video_cost_krw": 19.1993625
+  },
+  "captures": {
+    "windows-summary.png": "f1b29ba8a085ad8477300669b94b9567f75e2dcee8ed101ffbf7b9ca5569b628",
+    "android-summary.png": "c8928f6e9fad5cead2ff0574871f7536cfb30dc0cc82af6687edfcdd27e04cef"
+  }
+}

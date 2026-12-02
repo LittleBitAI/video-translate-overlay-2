@@ -443,8 +443,8 @@ fn get_job_in(library: &crate::library_scope::Library<'_>, page_url: &str) -> Ap
         // The download stage's first part, fetching the speech model on first use (A4).
         "preparing_model": library.core.running.preparing_model.lock().unwrap_or_else(|p| p.into_inner()).as_deref() == Some(job.id.as_str()),
         "failure_reason": job.failure_reason,
-        "input_amount": job.input_amount + summary.input,
-        "output_amount": job.output_amount + summary.output,
+        "input_amount": job.input_amount.saturating_add(summary.input),
+        "output_amount": job.output_amount.saturating_add(summary.output),
         "cost_krw": job.cost_krw + summary.cost_krw,
         "notified": job.notified,
     });

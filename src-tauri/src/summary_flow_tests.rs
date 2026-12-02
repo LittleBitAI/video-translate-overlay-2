@@ -422,6 +422,40 @@ fn the_summary_cost_is_reported_once_a_call_was_made() {
 }
 
 #[test]
+fn opening_a_synced_summary_reuses_it_without_calling_gemini() {
+    let source = temp();
+    let target = temp();
+    let (first, called, go) = core(&source);
+    let (second, second_called, second_go) = core(&target);
+    in_library(&first, |store| ready(store, "first", None));
+    let made = summarize(&first, &called, &go, |_| {}).unwrap();
+    let first_scope = first.account.capture_library().unwrap();
+    let page = first.account.with_library(&first_scope, |journal| journal.unwrap().page(0)).unwrap();
+    let second_scope = second.account.capture_library().unwrap();
+    second.account.with_library(&second_scope, |journal| journal.unwrap().receive(&page.replica, &page)).unwrap();
+    second_go.send(()).unwrap();
+    for action in ["get", "make"] {
+        let opened = library_request(
+            &second, Some(generation(&second)), "video_summary",
+            &json!({"video_key": key(), "summary_action": action}),
+        ).unwrap();
+        assert_eq!(opened["reused"], true);
+        for field in ["summary", "markdown", "cost_krw"] {
+            assert_eq!(opened[field], made[field], "{action}: {field}");
+        }
+    }
+    assert!(matches!(second_called.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    let job = library_request(&second, Some(generation(&second)), "get_job", &json!({"page_url": PAGE})).unwrap();
+    assert_eq!(job["summary_cost_krw"], made["cost_krw"]);
+    drop(first_scope);
+    drop(second_scope);
+    drop(first);
+    drop(second);
+    std::fs::remove_dir_all(source).unwrap();
+    std::fs::remove_dir_all(target).unwrap();
+}
+
+#[test]
 fn signing_out_during_the_call_keeps_the_reply_and_its_usage_in_the_account_that_paid() {
     let dir = temp();
     let (core, called, go) = core(&dir);

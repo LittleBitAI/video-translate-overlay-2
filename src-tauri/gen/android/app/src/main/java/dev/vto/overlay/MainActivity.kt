@@ -3,11 +3,27 @@ package dev.vto.overlay
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.os.Build
+import android.os.Bundle
+import android.content.Context
+import java.io.File
+
+internal const val NATIVE_VERIFICATION_PROFILE = "native-verification"
+
+internal fun Context.nativeVerificationProfile() =
+    BuildConfig.DEBUG && File(applicationInfo.dataDir, "$NATIVE_VERIFICATION_PROFILE.enabled").isFile
 
 // No edge-to-edge: the settings screen sits below the status bar on Android 14
 // and earlier; later versions use the page's safe-area padding.
 class MainActivity : TauriActivity() {
     private var videoChrome: VideoChromeClient? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= 28 && nativeVerificationProfile() && !verificationWebView) {
+            WebView.setDataDirectorySuffix(NATIVE_VERIFICATION_PROFILE)
+            verificationWebView = true
+        }
+        super.onCreate(savedInstanceState)
+    }
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         CookieManager.getInstance().apply {
@@ -43,5 +59,9 @@ class MainActivity : TauriActivity() {
     override fun onDestroy() {
         videoChrome?.onHideCustomView()
         super.onDestroy()
+    }
+
+    private companion object {
+        var verificationWebView = false
     }
 }

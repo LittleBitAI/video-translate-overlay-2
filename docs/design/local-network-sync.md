@@ -16,9 +16,10 @@ and the fixed thirty-day expiry are covered offline; no thirty-day elapsed-time
 device run is claimed.
 
 The production goal remains automatic bidirectional synchronization of completed
-translations, library entries, playlists, and playback position between Windows
-and Android on a shared reachable network. Google verifies account identity;
-the running Windows app is the local peer. There is no hosted sync service.
+translations, lecture summaries, library entries, playlists, and playback
+position between Windows and Android on a shared reachable network. Google
+verifies account identity. The running Windows app is the local peer. There
+is no hosted sync service.
 
 This document records the implementation boundaries. A storage component or
 passing offline test is not evidence of working native synchronization. Google
@@ -69,7 +70,8 @@ identity status, but cannot authorize a peer connection and require a fresh
 sign-in before LAN enrollment. The native evidence at `31ced1f` predates this
 binding and does not validate it.
 
-`sync_tls.rs` prepares mutual TLS 1.3 with a dedicated `vto-sync/1` ALPN.
+`sync_tls.rs` prepares mutual TLS 1.3 with dedicated `vto-sync/2` and
+`vto-sync/1` ALPN identifiers.
 WebPKI checks the bounded certificates, dates, names and key usages; ring checks
 the actual TLS handshake signatures. Possession of a self-issued key does not
 authorize a library request. After the handshake, the peer's Google-signed
@@ -211,7 +213,9 @@ Incoming records, receive cursors and durable pending projection work commit in
 one SQLite transaction. The pre-account device database remains separate and
 unchanged; copying its completed data requires the selected import confirmation.
 Unfinished jobs are never imported. Original cues, glossaries and costs are
-copied into ready local rows without transcription or Gemini requests.
+copied into ready local rows without transcription or Gemini requests. Saved
+summaries and their recorded usage and cost are copied with completed
+translations.
 
 Projection defers changes to a video while its local job is active. Confirmed
 deletion hides saved data before managed file cleanup, retaining the existing
@@ -313,6 +317,51 @@ Reusing that stamp for different data fails the transaction. They do not retain
 the deleted transcript. The session owns one journal and its WAL connection;
 each operation opens a separate connection and transaction so concurrent writes
 cannot share a transaction. Dropping the journal closes its WAL connection.
+
+### Summary records
+
+A summary belongs to the video entry, as in the local summary API. The
+account journal records each metered call's usage and cost, with the checked
+body when the call returns one. Projection uses the greatest
+`(clock, replica)` among records with a body and totals the charges for the
+video. A re-made summary supersedes the previous body. When devices re-make
+offline, the replica ID breaks clock ties and both charges count. The summary
+projects once the completed translation is present. Call tokens and failure
+messages stay on the device that made the call.
+
+Video deletion suppresses older summary records along with the translation
+and removes the projected summary during cleanup. Restoring a video gives
+it a fresh summary state. Opening a received summary reads the stored body
+and cost through P19 and renders it locally.
+
+### Compatibility with 0.1.9
+
+Peers that both support summaries negotiate `vto-sync/2`. With a 0.1.9 peer,
+TLS negotiates `vto-sync/1` and the current app omits summary records from
+its pages. Existing translations, links, playlists and playback positions
+continue to sync through the released format. Pages may advance past skipped
+summary sequence numbers. The v2 cursor is separate from the v1 cursor, so
+after an upgrade both peers can receive retained summaries that v1 skipped.
+Previously received library records are deduplicated when v2 starts.
+
+Summary events live in a separate table in the same SQLite journal and share
+its transaction, sequence and replay receipts. Rolling back the app with the
+same database leaves the old reader able to page through the library and
+consume pending video work. Opening the current app again rebuilds summary
+projections and honors any video tombstones written by the older app. On
+opening an earlier development build's database, the current app moves its
+summary events and pending work to the compatible layout in one transaction.
+
+The app remembers the most recent projection of each summary. A database
+trigger records base main's paid completion in the same transaction as its
+direct update to the library row. Re-upgrade publishes each recorded call once,
+even if a peer wrote an identical result or the earlier candidate replaced the
+library row with a projection. A billed invalid reply adds usage while keeping
+the existing body. For writes made before the trigger existed, recovery uses
+the last checkpoint, or the earlier candidate's own journal when its summary
+projection has no pending work. If the earlier candidate republished the
+existing projection as a whole summary, migration keeps the original events
+and charges.
 
 ## Native ownership and screen integration
 

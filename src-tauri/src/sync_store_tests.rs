@@ -55,6 +55,325 @@ fn send(from: &Journal, to: &Journal) {
     to.receive(from.replica(), &page).unwrap();
 }
 
+fn summary_body(gist: &str) -> String {
+    serde_json::json!({
+        "gist": gist,
+        "key_points": ["핵심 원리를 설명합니다."],
+        "topics": ["attention"],
+        "level": "beginner",
+        "prerequisites": [],
+        "next_topics": [],
+    }).to_string()
+}
+
+fn save_summary(store: &Store, key: &str, gist: &str, cost: f64) {
+    let entry = store.summary_entry(key).unwrap().unwrap();
+    assert!(store.open_summary_call(key, "call", &entry).unwrap());
+    assert!(store.record_summary(key, "call", 16_201, 380, cost, Some(&summary_body(gist)), None).unwrap());
+}
+
+#[test]
+fn summaries_converge_with_exact_cost_across_replay_restart_remake_and_deletion() {
+    let windows = Profile::new();
+    let android = Profile::new();
+    let first = windows.journal();
+    let second = android.journal();
+    let key = video_key();
+    let original_cost = 6.6993625_f64;
+    first.write(translation(), Deletions::new()).unwrap();
+    save_summary(&first.library().unwrap(), &key, "처음 요약입니다.", original_cost);
+    let initial = Page::decode(&first.page(0).unwrap().encode().unwrap()).unwrap();
+    assert!(second.receive(first.replica(), &initial).unwrap());
+    drop(second);
+    let second = android.journal();
+    assert!(!second.receive(first.replica(), &initial).unwrap());
+    let received = second.library().unwrap().summary(&key).unwrap().unwrap();
+    assert_eq!(received.body, Some(summary_body("처음 요약입니다.")));
+    assert_eq!((received.input, received.output), (16_201, 380));
+    assert_eq!(received.cost_krw.to_bits(), original_cost.to_bits());
+
+    // Each device can remake offline. The Lamport tie breaks by replica, while both charges survive.
+    save_summary(&first.library().unwrap(), &key, "윈도우에서 다시 요약했습니다.", 2.0);
+    save_summary(&second.library().unwrap(), &key, "안드로이드에서 다시 요약했습니다.", 3.0);
+    send(&second, &first);
+    send(&first, &second);
+    let newer = if first.replica() > second.replica() {
+        "윈도우에서 다시 요약했습니다."
+    } else {
+        "안드로이드에서 다시 요약했습니다."
+    };
+    for journal in [&first, &second] {
+        let saved = journal.library().unwrap().summary(&key).unwrap().unwrap();
+        assert_eq!(saved.body, Some(summary_body(newer)));
+        assert_eq!((saved.input, saved.output), (48_603, 1_140));
+        assert_eq!(saved.cost_krw.to_bits(), (original_cost + 5.0).to_bits());
+    }
+
+    let store = first.library().unwrap();
+    let entry = store.summary_entry(&key).unwrap().unwrap();
+    assert!(store.open_summary_call(&key, "pending", &entry).unwrap());
+    second.write(Change::DeleteVideo { key: key.clone() }, Deletions::new()).unwrap();
+    send(&second, &first);
+    assert!(!store.record_summary(&key, "pending", 1, 1, 0.5, Some(&summary_body("늦은 답변입니다.")), None).unwrap());
+    for journal in [&first, &second] {
+        let store = journal.library().unwrap();
+        store.finish_delete(&key, None).unwrap();
+        assert!(store.summary(&key).unwrap().is_none());
+        assert!(journal.records().unwrap().iter().all(|record| !matches!(record.change, Change::Summary { .. })));
+    }
+    first.write(translation(), first.deletions(&key).unwrap()).unwrap();
+    send(&first, &second);
+    assert!(second.library().unwrap().summary(&key).unwrap().is_none());
+}
+
+#[test]
+fn rollback_reads_later_library_records_and_upgrade_keeps_summary_cost() {
+    for previous_candidate in [false, true] {
+        let profile = Profile::new();
+        let first = profile.journal();
+        let key = video_key();
+        let cost = 6.6993625_f64;
+        first.write(translation(), Deletions::new()).unwrap();
+        let store = first.library().unwrap();
+        save_summary(&store, &key, "저장된 요약입니다.", cost);
+        let checkpoint = first.page(0).unwrap().through;
+        let url = "https://lectures.example.org/rollback-link";
+        let link = crate::api::video_key(&url::Url::parse(url).unwrap());
+        store.create_playlist("rollback", "Retained links").unwrap();
+        store.add_entry("rollback", &link, url, "other", "Retained link").unwrap();
+        let path = store.path().to_path_buf();
+        drop(store);
+        drop(first);
+        if previous_candidate {
+            let db = Db::open(&path).unwrap();
+            db.exec("INSERT INTO sync_record SELECT * FROM sync_summary_record;
+                     DELETE FROM sync_summary_record;
+                     UPDATE sync_dirty SET kind='summary' WHERE kind='video' AND key IN (SELECT video_key FROM summary)").unwrap();
+            drop(db);
+            drop(profile.journal());
+        }
+
+        let db = Db::open(&path).unwrap();
+        // Base main and 0.1.9 read the unfiltered journal in sequence order.
+        let mut after = 0;
+        let mut kinds = std::collections::BTreeSet::new();
+        while let Some(row) = db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
+            p![after],
+        ).unwrap() {
+            after = row[0].int();
+            let body: serde_json::Value = serde_json::from_str(&row[1].text()).unwrap();
+            let kind = body["change"]["kind"].as_str().unwrap();
+            assert!(matches!(kind, "video" | "translation" | "delete_video" | "playlist_name"
+                | "playlist_order" | "delete_playlist" | "entry_presence" | "entry_order" | "playback"));
+            kinds.insert(kind.to_string());
+        }
+        assert!(after > checkpoint);
+        assert!(["translation", "playlist_name", "video", "entry_presence"].iter().all(|kind| kinds.contains(*kind)));
+        assert!(db.query("SELECT kind FROM sync_dirty", &[]).unwrap().into_iter().all(|row|
+            matches!(row[0].text().as_str(), "video" | "playlist" | "entry" | "playback")));
+        // An older projector can complete its video work before an upgrade.
+        db.execute("DELETE FROM sync_dirty WHERE kind='video' AND key=?", p![&key]).unwrap();
+        db.execute("DELETE FROM summary WHERE video_key=?", p![&key]).unwrap();
+        drop(db);
+
+        let upgraded = profile.journal();
+        let restored = upgraded.library().unwrap();
+        upgraded.project_pending().unwrap();
+        assert_eq!(restored.summary(&key).unwrap().unwrap().cost_krw.to_bits(), cost.to_bits());
+        assert!(upgraded.page(0).unwrap().records.iter().any(|entry| matches!(entry.record.change, Change::Summary { .. })));
+    }
+}
+
+#[test]
+fn upgrading_after_a_rollback_deletion_discards_the_stale_summary_record() {
+    let profile = Profile::new();
+    let first = profile.journal();
+    let key = video_key();
+    first.write(translation(), Deletions::new()).unwrap();
+    let store = first.library().unwrap();
+    save_summary(&store, &key, "저장된 요약입니다.", 6.6993625);
+    let path = store.path().to_path_buf();
+    let replica = first.replica().to_string();
+    drop(store);
+    drop(first);
+
+    let db = Db::open(&path).unwrap();
+    db.exec("UPDATE sync_meta SET clock=clock+1,sequence=sequence+1").unwrap();
+    let clock = db.query_one("SELECT clock FROM sync_meta", &[]).unwrap().unwrap()[0].int();
+    let deleted = Record {
+        stamp: Stamp { clock, replica: replica.clone() },
+        seen_deletions: Deletions::new(),
+        change: Change::DeleteVideo { key: key.clone() },
+    };
+    db.execute("DELETE FROM sync_record WHERE video_key=?", p![&key]).unwrap();
+    db.execute("INSERT INTO sync_record SELECT ?,?,NULL,clock,replica,sequence,? FROM sync_meta",
+        p![deleted.identity(), &key, serde_json::to_string(&deleted).unwrap()]).unwrap();
+    drop(db);
+
+    let upgraded = profile.journal();
+    assert!(upgraded.records().unwrap().iter().all(|record| !matches!(record.change, Change::Summary { .. })));
+    let store = upgraded.library().unwrap();
+    upgraded.project_pending().unwrap();
+    store.finish_delete(&key, None).unwrap();
+    upgraded.write(translation(), upgraded.deletions(&key).unwrap()).unwrap();
+    assert!(store.summary(&key).unwrap().is_none());
+}
+
+#[test]
+fn a_paid_rollback_summary_is_recovered_once_and_sent_to_a_peer() {
+    for (has_checkpoint, valid_reply, peer_layout, captures_call) in [
+        (false, true, None, false), (true, true, None, false), (true, false, None, true),
+        (true, true, Some("separate"), false), (true, true, Some("shared"), false),
+        (true, true, Some("shared"), true), (true, true, Some("shared_projected"), true),
+    ] {
+        let profile = Profile::new();
+        let peer = Profile::new();
+        let local = profile.journal();
+        let remote = peer.journal();
+        let key = video_key();
+        let old = "처음 요약입니다.";
+        let newer = "되돌린 앱에서 다시 요약했습니다.";
+        local.write(translation(), Deletions::new()).unwrap();
+        let store = local.library().unwrap();
+        save_summary(&store, &key, old, 6.6993625);
+        send(&local, &remote);
+        let entry = store.summary_entry(&key).unwrap().unwrap();
+        assert!(store.open_summary_call(&key, "rollback", &entry).unwrap());
+        let db = Db::open(store.path()).unwrap();
+        if !has_checkpoint {
+            db.exec("DROP TRIGGER IF EXISTS sync_summary_projection_delete;
+                DROP TABLE IF EXISTS sync_summary_projection").unwrap();
+        }
+        if !captures_call {
+            db.exec("DROP TRIGGER IF EXISTS sync_summary_rollback_call").unwrap();
+        }
+        let body = valid_reply.then(|| summary_body(newer));
+        if let Some(layout) = peer_layout {
+            let change = Change::Summary { key: key.clone(), summary: Summary {
+                body: SummaryBody::parse(body.as_deref()).unwrap(), input: 20, output: 5,
+                cost_krw: 2.0, legacy_entry: None,
+            } };
+            remote.write(change, Deletions::new()).unwrap();
+            let queued = remote.records().unwrap().into_iter().find(|record| record.stamp.replica == remote.replica()).unwrap();
+            assert!(merge(&db, &queued).unwrap());
+            if layout != "separate" {
+                db.execute("INSERT INTO sync_record SELECT * FROM sync_summary_record WHERE identity=?", p![queued.identity()]).unwrap();
+                db.execute("DELETE FROM sync_summary_record WHERE identity=?", p![queued.identity()]).unwrap();
+                db.execute("INSERT OR IGNORE INTO sync_dirty VALUES ('summary',?)", p![&key]).unwrap();
+            }
+        }
+        // Base main finishes the call by updating only the library row.
+        db.execute("UPDATE summary SET body=COALESCE(?,body), input_amount=input_amount+20,
+            output_amount=output_amount+5, cost_krw=cost_krw+2.0, call=NULL, failure=?
+            WHERE video_key=? AND call='rollback'", p![body.as_deref(), (!valid_reply).then_some("invalid reply"), &key]).unwrap();
+        if peer_layout == Some("shared_projected") {
+            // An earlier candidate can then replace the library row with its journal projection.
+            db.execute("UPDATE summary SET body=?,input_amount=20,output_amount=5,cost_krw=2.0 WHERE video_key=?",
+                p![body.as_deref(), &key]).unwrap();
+            db.execute("DELETE FROM sync_dirty WHERE kind='summary' AND key=?", p![&key]).unwrap();
+        }
+        let captured = db.query_one("SELECT COUNT(*) FROM sync_summary_rollback", &[]).unwrap().unwrap()[0].int();
+        assert_eq!(captured, i64::from(captures_call));
+        drop(db);
+        drop(store);
+        drop(local);
+
+        for _ in 0..2 {
+            let local = profile.journal();
+            local.project_pending().unwrap();
+            assert_eq!(Db::open(local.library().unwrap().path()).unwrap().query_one(
+                "SELECT COUNT(*) FROM sync_summary_rollback", &[],
+            ).unwrap().unwrap()[0].int(), 0);
+            send(&local, &remote);
+            for journal in [&local, &remote] {
+                let actual = journal.library().unwrap().summary(&key).unwrap().unwrap();
+                assert_eq!(actual.body, Some(summary_body(if valid_reply { newer } else { old })));
+                let peer_calls = i64::from(peer_layout.is_some());
+                assert_eq!((actual.input, actual.output), (16_221 + peer_calls * 20, 385 + peer_calls * 5));
+                assert_eq!(actual.cost_krw.to_bits(), (6.6993625_f64 + 2.0 + 2.0 * peer_calls as f64).to_bits());
+            }
+            assert_eq!(local.records().unwrap().iter().filter(|row| matches!(row.change, Change::Summary { .. })).count(), 2 + usize::from(peer_layout.is_some()));
+        }
+    }
+}
+
+#[test]
+fn migrating_a_republished_legacy_identity_keeps_the_original_charge_once() {
+    for paid_during_rollback in [false, true] {
+        let profile = Profile::new();
+        let local = profile.journal();
+        let key = video_key();
+        local.write(translation(), Deletions::new()).unwrap();
+        let store = local.library().unwrap();
+        let entry = store.summary_entry(&key).unwrap().unwrap();
+        local.write(Change::Summary {
+            key: key.clone(),
+            summary: Summary { body: SummaryBody::parse(Some(&summary_body("가져온 요약입니다."))).unwrap(),
+                input: 11, output: 7, cost_krw: 1.5, legacy_entry: Some(entry.clone()) },
+        }, Deletions::new()).unwrap();
+        save_summary(&store, &key, "다시 요약했습니다.", 2.0);
+        let db = Db::open(store.path()).unwrap();
+        let latest = if paid_during_rollback { "이전 앱에서 다시 요약했습니다." } else { "다시 요약했습니다." };
+        if paid_during_rollback {
+            assert!(store.open_summary_call(&key, "rollback", &entry).unwrap());
+            db.execute("UPDATE summary SET body=?,input_amount=input_amount+20,output_amount=output_amount+5,
+                cost_krw=cost_krw+2.0,call=NULL WHERE video_key=?", p![summary_body(latest), &key]).unwrap();
+        }
+        let projected = saved_summary(&db, &key).unwrap().unwrap();
+        let stamp = db.query_one("SELECT clock,replica FROM sync_meta", &[]).unwrap().unwrap();
+        let candidate = Record {
+            stamp: Stamp { clock: stamp[0].int()+1, replica: stamp[1].text() },
+            seen_deletions: Deletions::new(), change: Change::Summary { key: key.clone(), summary: projected },
+        };
+        let body = serde_json::to_string(&candidate).unwrap();
+        // The interrupted layout has both copies, as after the earlier build's backfill.
+        db.execute("UPDATE sync_meta SET clock=?,sequence=sequence+1", p![candidate.stamp.clock]).unwrap();
+        db.execute("INSERT INTO sync_seen VALUES (?,?,?)", p![&candidate.stamp.replica, candidate.stamp.clock, digest(body.as_bytes())]).unwrap();
+        db.execute("INSERT INTO sync_record SELECT ?,?,NULL,clock,replica,sequence,? FROM sync_meta",
+            p![candidate.identity(), &key, &body]).unwrap();
+        drop(db);
+        drop(store);
+        drop(local);
+
+        let extra = i64::from(paid_during_rollback);
+        for _ in 0..2 {
+            let reopened = profile.journal();
+            reopened.project_pending().unwrap();
+            let actual = reopened.library().unwrap().summary(&key).unwrap().unwrap();
+            assert_eq!(actual.body, Some(summary_body(latest)));
+            assert_eq!((actual.input, actual.output, actual.cost_krw), (16_212 + extra * 20, 387 + extra * 5, 3.5 + extra as f64 * 2.0));
+            assert_eq!(reopened.records().unwrap().iter().filter(|row| matches!(row.change, Change::Summary { .. })).count(), 2 + extra as usize);
+        }
+    }
+}
+
+#[test]
+fn opening_a_pre_sync_account_publishes_its_existing_summary_once() {
+    let profile = Profile::new();
+    let peer = Profile::new();
+    let first = profile.journal();
+    let key = video_key();
+    first.write(translation(), Deletions::new()).unwrap();
+    let store = first.library().unwrap();
+    let entry = store.summary_entry(&key).unwrap().unwrap();
+    Db::open(store.path()).unwrap().execute(
+        "INSERT INTO summary(video_key,body,input_amount,output_amount,cost_krw,updated_at,video_entry)
+         VALUES (?,?,?,?,?,'before-sync',?)",
+        p![&key, summary_body("기존 계정 요약입니다."), 16_201i64, 380i64, 6.6993625, entry],
+    ).unwrap();
+    let before = store.summary(&key).unwrap();
+    drop(store);
+    drop(first);
+    let second = peer.journal();
+    for _ in 0..2 {
+        let first = profile.journal();
+        send(&first, &second);
+        assert_eq!(second.library().unwrap().summary(&key).unwrap(), before);
+        assert_eq!(first.records().unwrap().iter().filter(|record| matches!(record.change, Change::Summary { .. })).count(), 1);
+    }
+}
+
 #[test]
 fn silent_cue_repair_is_atomic_retains_versions_cost_and_sync_selection() {
     let a = Profile::new();
@@ -356,6 +675,7 @@ fn legacy_import_is_a_copy_is_idempotent_and_cannot_assign_another_accounts_stor
     )
     .unwrap();
     store.create_playlist("topic", "Device topic").unwrap();
+    save_summary(&store, &t.video.key, "보관함에서 읽은 요약입니다.", 6.6993625);
     store.save_playback(&t.video.key, 2345, 5000).unwrap();
     store
         .add_entry(
@@ -379,6 +699,12 @@ fn legacy_import_is_a_copy_is_idempotent_and_cannot_assign_another_accounts_stor
     assert_eq!(journal.import_legacy(&store).unwrap(), 0);
     let copied = journal.library().unwrap();
     assert_eq!(copied.playback(&t.video.key).unwrap(), Some(2345));
+    assert_eq!(copied.summary(&t.video.key).unwrap(), store.summary(&t.video.key).unwrap());
+    save_summary(&store, &t.video.key, "기기에서 다시 요약했습니다.", 2.0);
+    assert!(journal.has_legacy_changes(&store).unwrap());
+    assert_eq!(journal.import_legacy(&store).unwrap(), 1);
+    assert_eq!(copied.summary(&t.video.key).unwrap(), store.summary(&t.video.key).unwrap());
+    assert!(!journal.has_legacy_changes(&store).unwrap());
     assert_eq!(
         copied.ready_job(&t.video.key).unwrap().unwrap().cost_krw,
         12.5

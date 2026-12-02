@@ -274,12 +274,14 @@ impl Store {
     /// never join the new video's.
     pub(crate) fn open_summary_call(&self, key: &str, call: &str, entry: &str) -> R<bool> {
         self.library_write(|db| {
+            if local::owned(db)? && !local::deletions_cleaned(db, key)? { return Ok(false); }
             db.execute(
                 "DELETE FROM summary WHERE video_key=? AND video_entry IS NOT (SELECT entry FROM video WHERE video_key=?)",
                 p![key, key],
             )?;
             Ok(db.execute(
                 &format!("INSERT INTO summary (video_key,updated_at,call,video_entry) SELECT ?,{NOW},?,entry FROM video WHERE video_key=? AND entry=?
+                          AND NOT EXISTS(SELECT 1 FROM deleted_video WHERE video_key=video.video_key)
                           ON CONFLICT(video_key) DO UPDATE SET call=excluded.call, failure=NULL"),
                 p![key, call, key, entry],
             )? > 0)
@@ -303,6 +305,12 @@ impl Store {
                 p![key, call],
             )?;
             if live.is_none() { return Ok(false); }
+            if local::owned(db)? {
+                if !local::deletions_cleaned(db, key)? { return Ok(false); }
+                local::summary(db, key, body, input, output, cost)?;
+                db.execute("UPDATE summary SET call=NULL, failure=? WHERE video_key=?", p![failure, key])?;
+                return Ok(true);
+            }
             db.execute(
                 &format!("UPDATE summary SET body=COALESCE(?,body), input_amount=input_amount+?, output_amount=output_amount+?,
                  cost_krw=cost_krw+?, updated_at={NOW}, call=NULL, failure=? WHERE video_key=?"),

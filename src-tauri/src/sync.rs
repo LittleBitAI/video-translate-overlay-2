@@ -15,6 +15,21 @@ pub(crate) const MAX_DURATION_MS: i64 = 6 * 60 * 60 * 1000;
 type Result<T> = std::result::Result<T, String>;
 pub type Deletions = BTreeMap<String, i64>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WireVersion {
+    V1,
+    V2,
+}
+
+impl WireVersion {
+    fn cursor_table(self) -> &'static str {
+        match self {
+            Self::V1 => "sync_cursor",
+            Self::V2 => "sync_cursor_v2",
+        }
+    }
+}
+
 #[path = "sync_local.rs"]
 pub(crate) mod local;
 
@@ -70,6 +85,10 @@ pub enum Change {
     Translation {
         translation: Translation,
     },
+    Summary {
+        key: String,
+        summary: Summary,
+    },
     DeleteVideo {
         key: String,
     },
@@ -98,6 +117,44 @@ pub enum Change {
         key: String,
         position_ms: i64,
     },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Summary {
+    pub body: Option<SummaryBody>,
+    pub input: i64,
+    pub output: i64,
+    pub cost_krw: f64,
+    // A whole pre-sync summary can be copied again as its device library changes.
+    pub legacy_entry: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SummaryBody {
+    gist: String,
+    key_points: Vec<String>,
+    topics: Vec<String>,
+    level: String,
+    prerequisites: Vec<String>,
+    next_topics: Vec<String>,
+}
+
+impl SummaryBody {
+    pub(crate) fn parse(body: Option<&str>) -> Result<Option<Self>> {
+        body.map(|body| serde_json::from_str(body).map_err(|_| "invalid saved summary".into())).transpose()
+    }
+
+    fn valid(&self) -> bool {
+        let line = |s: &str| text(s, MAX_RECORD_BYTES) && !s.contains(['\r', '\n']);
+        line(&self.gist)
+            && !self.key_points.is_empty()
+            && !self.topics.is_empty()
+            && crate::summary::LEVELS.iter().any(|(level, _)| *level == self.level)
+            && [&self.key_points, &self.topics, &self.prerequisites, &self.next_topics]
+                .into_iter().flatten().all(|s| line(s))
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -172,7 +229,8 @@ impl Change {
         match self {
             Self::Video { video } => Some(&video.key),
             Self::Translation { translation } => Some(&translation.video.key),
-            Self::DeleteVideo { key }
+            Self::Summary { key, .. }
+            | Self::DeleteVideo { key }
             | Self::EntryPresence { key, .. }
             | Self::EntryOrder { key, .. }
             | Self::Playback { key, .. } => Some(key),
@@ -227,6 +285,12 @@ impl Change {
                 })
             }
             Self::PlaylistName { name, .. } => text(name, 800) && name.chars().count() <= 200,
+            Self::Summary { summary, .. } => {
+                summary.input >= 0 && summary.output >= 0
+                    && (0.0..=1_000_000_000.0).contains(&summary.cost_krw)
+                    && summary.legacy_entry.as_ref().is_none_or(|entry| hex(entry, 32))
+                    && summary.body.as_ref().is_none_or(SummaryBody::valid)
+            }
             Self::PlaylistOrder { position, .. } | Self::EntryOrder { position, .. } => {
                 (0..=1_000_000).contains(position)
             }
@@ -245,6 +309,10 @@ impl Record {
                 translation.video.key,
                 digest(&serde_json::to_vec(translation).unwrap())
             ),
+            Change::Summary { key, summary } => match &summary.legacy_entry {
+                Some(entry) => format!("s/{key}/legacy/{entry}"),
+                None => format!("s/{key}/{}/{:019}", self.stamp.replica, self.stamp.clock),
+            },
             Change::DeleteVideo { key } => format!("d/{key}/{}", self.stamp.replica),
             Change::PlaylistName { id, .. } => format!("pn/{id}"),
             Change::PlaylistOrder { id, .. } => format!("po/{id}"),
@@ -326,8 +394,11 @@ CREATE TABLE IF NOT EXISTS sync_meta (id INTEGER PRIMARY KEY CHECK(id=1), replic
 CREATE TABLE IF NOT EXISTS sync_record (identity TEXT PRIMARY KEY, video_key TEXT, playlist_id TEXT, clock INTEGER NOT NULL, replica TEXT NOT NULL, sequence INTEGER NOT NULL UNIQUE, body TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sync_video ON sync_record(video_key);
 CREATE INDEX IF NOT EXISTS sync_playlist ON sync_record(playlist_id);
+CREATE TABLE IF NOT EXISTS sync_summary_record (identity TEXT PRIMARY KEY, video_key TEXT NOT NULL, playlist_id TEXT, clock INTEGER NOT NULL, replica TEXT NOT NULL, sequence INTEGER NOT NULL UNIQUE, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS sync_summary_video ON sync_summary_record(video_key);
 CREATE TABLE IF NOT EXISTS sync_seen (replica TEXT NOT NULL, clock INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(replica,clock));
-CREATE TABLE IF NOT EXISTS sync_cursor (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL)
+CREATE TABLE IF NOT EXISTS sync_cursor (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_cursor_v2 (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL)
 ";
 
 /// Each operation owns its connection and transaction; the session owns this journal.
@@ -365,6 +436,9 @@ impl Journal {
         // Projection writes these columns before the library is opened as a store.
         crate::store::add_columns(&db)?;
         db.exec(library::SCHEMA)?;
+        for trigger in library::SUMMARY_TRIGGERS {
+            db.execute(trigger, &[])?;
+        }
         db.exec(local::SCHEMA)?;
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
@@ -377,6 +451,8 @@ impl Journal {
             .query_one("SELECT replica FROM sync_meta WHERE id=1", &[])?
             .ok_or("missing sync metadata")?[0]
             .text();
+        let earlier_projections = restore_summary_journal(&db)?;
+        library::publish_existing_summaries(&db, &earlier_projections)?;
         db.exec("COMMIT")?;
         Ok(Self {
             path,
@@ -444,13 +520,21 @@ impl Journal {
     }
 
     pub fn cursor(&self, replica: &str) -> Result<i64> {
+        self.cursor_for(replica, WireVersion::V2)
+    }
+
+    pub(crate) fn cursor_for(&self, replica: &str, version: WireVersion) -> Result<i64> {
         if !hex(replica, 32) {
             return Err("invalid sync replica".into());
         }
-        cursor(&Db::open(&self.path)?, replica)
+        cursor(&Db::open(&self.path)?, replica, version)
     }
 
     pub fn page(&self, after: i64) -> Result<Page> {
+        self.page_for(after, WireVersion::V2)
+    }
+
+    pub(crate) fn page_for(&self, after: i64, version: WireVersion) -> Result<Page> {
         let db = Db::open(&self.path)?;
         db.exec("BEGIN")?;
         let maximum = db
@@ -469,10 +553,7 @@ impl Journal {
         };
         let mut size = 1024;
         loop {
-            let next = db.query_one(
-                "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
-                p![page.through],
-            )?;
+            let next = next_record(&db, page.through, version)?;
             let Some(row) = next else {
                 page.through = maximum;
                 break;
@@ -496,6 +577,10 @@ impl Journal {
 
     /// Called only after native peer authentication, with the expected replica from that connection.
     pub fn receive(&self, expected_replica: &str, page: &Page) -> Result<bool> {
+        self.receive_for(expected_replica, page, WireVersion::V2)
+    }
+
+    pub(crate) fn receive_for(&self, expected_replica: &str, page: &Page, version: WireVersion) -> Result<bool> {
         page.validate()?;
         if page.account != self.account
             || page.replica != expected_replica
@@ -503,14 +588,17 @@ impl Journal {
         {
             return Err("sync account or peer mismatch".into());
         }
+        if version == WireVersion::V1 && page.records.iter().any(|item| matches!(item.record.change, Change::Summary { .. })) {
+            return Err("sync record requires protocol v2".into());
+        }
         self.transaction(|db| {
-            let saved = cursor(db, &page.replica)?;
+            let saved = cursor(db, &page.replica, version)?;
             if page.through <= saved { return Ok(false); }
             if page.after != saved { return Err("sync cursor gap".into()); }
             let mut changed = false;
             for item in &page.records { changed |= merge(db, &item.record)?; }
             library::project(db, 64)?;
-            db.execute("INSERT INTO sync_cursor VALUES (?,?) ON CONFLICT(replica) DO UPDATE SET sequence=excluded.sequence", p![&page.replica, page.through])?;
+            db.execute(&format!("INSERT INTO {} VALUES (?,?) ON CONFLICT(replica) DO UPDATE SET sequence=excluded.sequence", version.cursor_table()), p![&page.replica, page.through])?;
             Ok(changed)
         })
     }
@@ -521,10 +609,7 @@ impl Journal {
         db.exec("BEGIN")?;
         let mut records = Vec::new();
         let mut after = 0;
-        while let Some(row) = db.query_one(
-            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
-            p![after],
-        )? {
+        while let Some(row) = next_record(&db, after, WireVersion::V2)? {
             after = row[0].int();
             records.push(
                 serde_json::from_str(&row[1].text()).map_err(|_| "invalid stored sync record")?,
@@ -535,10 +620,87 @@ impl Journal {
     }
 }
 
-fn cursor(db: &Db, replica: &str) -> Result<i64> {
+fn next_record(db: &Db, after: i64, version: WireVersion) -> Result<Option<Vec<crate::db::Val>>> {
+    match version {
+        WireVersion::V1 => db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
+            p![after],
+        ),
+        WireVersion::V2 => db.query_one(
+            "SELECT sequence,body FROM sync_record WHERE sequence>?
+             UNION ALL SELECT sequence,body FROM sync_summary_record WHERE sequence>?
+             ORDER BY sequence LIMIT 1",
+            p![after, after],
+        ),
+    }
+}
+
+fn record_table(identity: &str) -> &'static str {
+    if identity.starts_with("s/") {
+        "sync_summary_record"
+    } else {
+        "sync_record"
+    }
+}
+
+fn restore_summary_journal(db: &Db) -> Result<BTreeMap<String, Summary>> {
+    let earlier_projections = library::earlier_summary_projections(db)?;
+    // Earlier candidates wrote summaries and pending work where older apps would read them.
+    for row in db.query("SELECT identity,body FROM sync_record WHERE identity LIKE 's/%' ORDER BY sequence", &[])? {
+        let Record { change: Change::Summary { key, mut summary }, .. } = library::decode(&row[1].text())? else {
+            return Err("invalid summary journal migration".into());
+        };
+        if let Some(entry) = summary.legacy_entry.take() {
+            // The earlier candidate backfilled the account's projection as one whole summary.
+            let account_entry = db.query_one("SELECT entry FROM video WHERE video_key=? AND entry=?", p![&key,&entry])?;
+            if account_entry.is_some() {
+                if let Some(published) = library::journal_summary(db, &key)? {
+                    if published == summary || library::has_rollback_calls(db, &key, &entry)? {
+                        continue;
+                    }
+                }
+            }
+        }
+        db.execute(
+            "INSERT INTO sync_summary_record SELECT * FROM sync_record WHERE identity=?
+             ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock, replica=excluded.replica,
+                sequence=excluded.sequence, body=excluded.body
+             WHERE (excluded.clock,excluded.replica) > (sync_summary_record.clock,sync_summary_record.replica)",
+            p![row[0].text()],
+        )?;
+    }
+    db.exec("DELETE FROM sync_record WHERE identity LIKE 's/%';
+             INSERT OR IGNORE INTO sync_dirty SELECT 'video',key FROM sync_dirty WHERE kind='summary';
+             DELETE FROM sync_dirty WHERE kind='summary'")?;
+    for row in db.query(
+        "SELECT s.identity FROM sync_summary_record s WHERE EXISTS(
+         SELECT 1 FROM sync_record d WHERE d.video_key=s.video_key AND d.identity LIKE 'd/%')",
+        &[],
+    )? {
+        prune_record(db, &row[0].text())?;
+    }
+    // An older app can consume a video projection without materializing its summary.
+    db.exec("INSERT OR IGNORE INTO sync_dirty SELECT 'video',video_key FROM sync_summary_record")?;
+    Ok(earlier_projections)
+}
+
+fn prune_record(db: &Db, identity: &str) -> Result<()> {
+    let table = record_table(identity);
+    let stored = db
+        .query_one(&format!("SELECT body FROM {table} WHERE identity=?"), p![identity])?
+        .ok_or("missing sync record")?;
+    let record: Record =
+        serde_json::from_str(&stored[0].text()).map_err(|_| "invalid stored sync record")?;
+    if suppressed(db, &record)? {
+        db.execute(&format!("DELETE FROM {table} WHERE identity=?"), p![identity])?;
+    }
+    Ok(())
+}
+
+fn cursor(db: &Db, replica: &str, version: WireVersion) -> Result<i64> {
     Ok(db
         .query_one(
-            "SELECT sequence FROM sync_cursor WHERE replica=?",
+            &format!("SELECT sequence FROM {} WHERE replica=?", version.cursor_table()),
             p![replica],
         )?
         .map_or(0, |r| r[0].int()))
@@ -604,9 +766,10 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
         p![record.stamp.clock],
     )?;
     let identity = record.identity();
+    let table = record_table(&identity);
     let existing = db
         .query_one(
-            "SELECT body FROM sync_record WHERE identity=?",
+            &format!("SELECT body FROM {table} WHERE identity=?"),
             p![&identity],
         )?
         .map(|row| {
@@ -635,8 +798,8 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
     if sequence >= i64::MAX - 1 {
         return Err("sync sequence exhausted".into());
     }
-    db.execute("INSERT INTO sync_record (identity,video_key,playlist_id,clock,replica,sequence,body) VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock,replica=excluded.replica,sequence=excluded.sequence,body=excluded.body",
+    db.execute(&format!("INSERT INTO {table} (identity,video_key,playlist_id,clock,replica,sequence,body) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock,replica=excluded.replica,sequence=excluded.sequence,body=excluded.body"),
         p![identity, record.change.video_key(), record.change.playlist(), record.stamp.clock, &record.stamp.replica, sequence, body])?;
     library::dirty(db, record)?;
     if matches!(
@@ -645,8 +808,9 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
     ) {
         let candidates = if let Change::DeleteVideo { key } = &record.change {
             db.query(
-                "SELECT identity FROM sync_record WHERE video_key=?",
-                p![key],
+                "SELECT identity FROM sync_record WHERE video_key=?
+                 UNION ALL SELECT identity FROM sync_summary_record WHERE video_key=?",
+                p![key, key],
             )?
         } else {
             db.query(
@@ -655,16 +819,7 @@ fn merge(db: &Db, record: &Record) -> Result<bool> {
             )?
         };
         for row in candidates {
-            let id = row[0].text();
-            let body = db
-                .query_one("SELECT body FROM sync_record WHERE identity=?", p![&id])?
-                .ok_or("missing sync record")?[0]
-                .text();
-            let stored: Record =
-                serde_json::from_str(&body).map_err(|_| "invalid stored sync record")?;
-            if suppressed(db, &stored)? {
-                db.execute("DELETE FROM sync_record WHERE identity=?", p![id])?;
-            }
+            prune_record(db, &row[0].text())?;
         }
     }
     Ok(true)
