@@ -73,6 +73,7 @@ preflight returned HTTP 200 with the DIT video.
 | Prepare DIT summary, second call | Saved the summary on the isolated copy between 07:26:26 and 07:26:28 KST. | 4,587 | 464 | 2.6719875 |
 | DIT recommendations, first trial | Discovery returned usage. The run recorded an error before sending candidates to YouTube or to the judge between 07:26:28 and 07:26:33 KST. | 531 | 1,012 | 2.3935875 |
 | DIT recommendations, retry | The diagnostic build at `2564e06` recorded seven Google redirect links in the reply text and absent grounding metadata. The existing guard stopped the run before verification between 07:32:12 and 07:32:16 KST. | 531 | 1,273 | 2.9612625 |
+| DIT recommendations, corrected trial | Build `37881b4` resolved inline links and completed verification and judging between 07:37:25 and 07:37:32 KST. It reused the single saved summary. | 2,458 | 1,332 | 3.788125 |
 
 Before the second summary call, the trial copy received the table definitions
 from the current sync schema. A second copy opened with the loopback stand-ins
@@ -83,19 +84,36 @@ and recorded usage. The installed library was opened read-only for backup.
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | DIT, first trial | 0 | 0 | 0 | 0 | 0 | None reported |
 | DIT, retry | 0 | 0 | 0 | 0 | 0 | None reported |
+| DIT, corrected trial | 7 | 3 | 1 | 1 | 0 | None reported |
 
-The stage counters stayed at zero because both runs stopped before resolving
+The first two trials stopped before resolving
 links, verifying candidates or judging them. The retry trace recorded one
 candidate, finish reason `STOP` and 2,520 characters of text. `groundingMetadata`,
-`citationSources` and `toolUsePromptTokenCount` were absent. Billed queries may be
-higher than those reported in the response. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
+`citationSources` and `toolUsePromptTokenCount` were absent. The corrected trial
+also omitted those fields and returned six inline redirect links. Billed
+queries may be higher than those reported in the response. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
 
 The fix resolves links before deciding whether the response is grounded.
 A resolvable link from a Google grounding redirect host permits verification
 when metadata is absent. An ordinary YouTube URL, a general Google redirect
 and an unresolved grounding redirect each fail that check in the focused
-test. The two approved normal trials have been used. Live verification of
-the fix, the second playlist, the held-out rank and the usefulness decision
+test. The corrected live trial passed three candidates to the judge. The
+judge kept one A-grade video from Julia Turc, with 86,900 subscribers reported
+by YouTube. Its reason connects the playlist's diffusion transformers lecture
+to diffusion-based language models. The credential note is unconfirmed.
+[Transformers & Diffusion LLMs: What's the connection?](https://www.youtube.com/watch?v=SFi9KsnidNc)
+
+Chromium reopened the persisted result from the isolated SQLite backup at
+both required sizes. The local browser route displayed only the DIT library
+rows, and the recommendation endpoint returned the original stored card.
+The render used loopback stand-ins for key setup and made no paid calls.
+
+| 1280×720 | 384×854 |
+| --- | --- |
+| ![](shots/dit-1280x720.png) | ![](shots/dit-384x854.png) |
+
+The evaluation stopped after DIT verified three candidates, below the agreed
+threshold of ten. The second playlist, held-out rank and usefulness decision
 are pending. Raw receipts are in the ignored
 `artifacts/playlist-recommendations/live-evaluation-e9f2f41/` folder.
 
