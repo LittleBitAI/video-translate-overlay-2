@@ -111,6 +111,8 @@ for (const [w, h] of [[1280, 720], [384, 854]]) {
   let page = await routed(() => {});
   const section = page.locator('[data-feature="video-summary"]');
   // The player frame and every visible status chip end above the section.
+  // The chip comes from its own request, so it can appear after 요약 does.
+  await page.locator('[data-feature="job-progress"]').first().waitFor();
   const above = [await page.locator('.video-stage').boundingBox(),
     ...await Promise.all((await page.locator('[data-feature="job-progress"]:visible').all()).map((l) => l.boundingBox()))];
   const box = await section.boundingBox();
