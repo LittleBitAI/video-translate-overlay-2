@@ -15,6 +15,21 @@ pub(crate) const MAX_DURATION_MS: i64 = 6 * 60 * 60 * 1000;
 type Result<T> = std::result::Result<T, String>;
 pub type Deletions = BTreeMap<String, i64>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WireVersion {
+    V1,
+    V2,
+}
+
+impl WireVersion {
+    fn cursor_table(self) -> &'static str {
+        match self {
+            Self::V1 => "sync_cursor",
+            Self::V2 => "sync_cursor_v2",
+        }
+    }
+}
+
 #[path = "sync_local.rs"]
 pub(crate) mod local;
 
@@ -380,7 +395,8 @@ CREATE TABLE IF NOT EXISTS sync_record (identity TEXT PRIMARY KEY, video_key TEX
 CREATE INDEX IF NOT EXISTS sync_video ON sync_record(video_key);
 CREATE INDEX IF NOT EXISTS sync_playlist ON sync_record(playlist_id);
 CREATE TABLE IF NOT EXISTS sync_seen (replica TEXT NOT NULL, clock INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(replica,clock));
-CREATE TABLE IF NOT EXISTS sync_cursor (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL)
+CREATE TABLE IF NOT EXISTS sync_cursor (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_cursor_v2 (replica TEXT PRIMARY KEY, sequence INTEGER NOT NULL)
 ";
 
 /// Each operation owns its connection and transaction; the session owns this journal.
@@ -498,13 +514,21 @@ impl Journal {
     }
 
     pub fn cursor(&self, replica: &str) -> Result<i64> {
+        self.cursor_for(replica, WireVersion::V2)
+    }
+
+    pub(crate) fn cursor_for(&self, replica: &str, version: WireVersion) -> Result<i64> {
         if !hex(replica, 32) {
             return Err("invalid sync replica".into());
         }
-        cursor(&Db::open(&self.path)?, replica)
+        cursor(&Db::open(&self.path)?, replica, version)
     }
 
     pub fn page(&self, after: i64) -> Result<Page> {
+        self.page_for(after, WireVersion::V2)
+    }
+
+    pub(crate) fn page_for(&self, after: i64, version: WireVersion) -> Result<Page> {
         let db = Db::open(&self.path)?;
         db.exec("BEGIN")?;
         let maximum = db
@@ -524,8 +548,9 @@ impl Journal {
         let mut size = 1024;
         loop {
             let next = db.query_one(
-                "SELECT sequence,body FROM sync_record WHERE sequence>? ORDER BY sequence LIMIT 1",
-                p![page.through],
+                "SELECT sequence,body FROM sync_record
+                 WHERE sequence>? AND (? OR identity NOT LIKE 's/%') ORDER BY sequence LIMIT 1",
+                p![page.through, i64::from(version == WireVersion::V2)],
             )?;
             let Some(row) = next else {
                 page.through = maximum;
@@ -550,6 +575,10 @@ impl Journal {
 
     /// Called only after native peer authentication, with the expected replica from that connection.
     pub fn receive(&self, expected_replica: &str, page: &Page) -> Result<bool> {
+        self.receive_for(expected_replica, page, WireVersion::V2)
+    }
+
+    pub(crate) fn receive_for(&self, expected_replica: &str, page: &Page, version: WireVersion) -> Result<bool> {
         page.validate()?;
         if page.account != self.account
             || page.replica != expected_replica
@@ -557,14 +586,17 @@ impl Journal {
         {
             return Err("sync account or peer mismatch".into());
         }
+        if version == WireVersion::V1 && page.records.iter().any(|item| matches!(item.record.change, Change::Summary { .. })) {
+            return Err("sync record requires protocol v2".into());
+        }
         self.transaction(|db| {
-            let saved = cursor(db, &page.replica)?;
+            let saved = cursor(db, &page.replica, version)?;
             if page.through <= saved { return Ok(false); }
             if page.after != saved { return Err("sync cursor gap".into()); }
             let mut changed = false;
             for item in &page.records { changed |= merge(db, &item.record)?; }
             library::project(db, 64)?;
-            db.execute("INSERT INTO sync_cursor VALUES (?,?) ON CONFLICT(replica) DO UPDATE SET sequence=excluded.sequence", p![&page.replica, page.through])?;
+            db.execute(&format!("INSERT INTO {} VALUES (?,?) ON CONFLICT(replica) DO UPDATE SET sequence=excluded.sequence", version.cursor_table()), p![&page.replica, page.through])?;
             Ok(changed)
         })
     }
@@ -589,10 +621,10 @@ impl Journal {
     }
 }
 
-fn cursor(db: &Db, replica: &str) -> Result<i64> {
+fn cursor(db: &Db, replica: &str, version: WireVersion) -> Result<i64> {
     Ok(db
         .query_one(
-            "SELECT sequence FROM sync_cursor WHERE replica=?",
+            &format!("SELECT sequence FROM {} WHERE replica=?", version.cursor_table()),
             p![replica],
         )?
         .map_or(0, |r| r[0].int()))

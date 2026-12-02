@@ -2,7 +2,7 @@
 use crate::{
     account::{Manager, Session},
     google_auth::{AuthError, Platform},
-    sync::{Page, MAX_PAGE_BYTES},
+    sync::{Page, WireVersion, MAX_PAGE_BYTES},
     sync_tls::{self, PeerCertificate},
 };
 use rustls::{ClientConnection, ServerConnection, StreamOwned};
@@ -144,6 +144,13 @@ impl Tls {
         }
         .map_err(Into::into)
     }
+    fn wire_version(&self) -> Result<WireVersion> {
+        match self {
+            Self::Client(s) => sync_tls::wire_version(&s.conn),
+            Self::Server(s) => sync_tls::wire_version(&s.conn),
+        }
+        .map_err(Into::into)
+    }
 }
 impl Read for Tls {
     fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
@@ -230,8 +237,11 @@ pub(crate) struct Channel {
 }
 impl Channel {
     pub fn client(tcp: TcpStream, session: Arc<Session>, manager: &Manager) -> Result<Self> {
-        manager.with_session(&session, |_| Ok(()))?;
         let config = session.device()?.client_config()?;
+        Self::client_with_config(tcp, session, manager, config)
+    }
+    fn client_with_config(tcp: TcpStream, session: Arc<Session>, manager: &Manager, config: Arc<rustls::ClientConfig>) -> Result<Self> {
+        manager.with_session(&session, |_| Ok(()))?;
         let io = DeadlineIo::new(tcp, &session).map_err(|_| Failure::Transport)?;
         let mut tls = StreamOwned::new(
             ClientConnection::new(config, sync_tls::server_name())
@@ -401,22 +411,25 @@ impl Channel {
     }
     fn outgoing(&self, manager: &Manager, after: i64) -> Result<Page> {
         self.require_current()?;
+        let version = self.stream.wire_version()?;
         manager
-            .with_session(&self.session, |journal| journal.page(after))
+            .with_session(&self.session, |journal| journal.page_for(after, version))
             .map_err(Into::into)
     }
     fn receive(&self, manager: &Manager, page: &Page) -> Result<bool> {
         self.require_current()?;
+        let version = self.stream.wire_version()?;
         manager
             .with_session(&self.session, |journal| {
-                journal.receive(&self.peer_replica, page)
+                journal.receive_for(&self.peer_replica, page, version)
             })
             .map_err(Into::into)
     }
     fn saved_cursor(&self, manager: &Manager) -> Result<i64> {
         self.require_current()?;
+        let version = self.stream.wire_version()?;
         manager
-            .with_session(&self.session, |journal| journal.cursor(&self.peer_replica))
+            .with_session(&self.session, |journal| journal.cursor_for(&self.peer_replica, version))
             .map_err(Into::into)
     }
 

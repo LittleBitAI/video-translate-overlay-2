@@ -70,7 +70,8 @@ identity status, but cannot authorize a peer connection and require a fresh
 sign-in before LAN enrollment. The native evidence at `31ced1f` predates this
 binding and does not validate it.
 
-`sync_tls.rs` prepares mutual TLS 1.3 with a dedicated `vto-sync/1` ALPN.
+`sync_tls.rs` prepares mutual TLS 1.3 with dedicated `vto-sync/2` and
+`vto-sync/1` ALPN identifiers.
 WebPKI checks the bounded certificates, dates, names and key usages; ring checks
 the actual TLS handshake signatures. Possession of a self-issued key does not
 authorize a library request. After the handshake, the peer's Google-signed
@@ -332,6 +333,16 @@ Video deletion suppresses older summary records along with the translation
 and removes the projected summary during cleanup. Restoring a video gives
 it a fresh summary state. Opening a received summary reads the stored body
 and cost through P19 and renders it locally.
+
+### Compatibility with 0.1.9
+
+Peers that both support summaries negotiate `vto-sync/2`. With a 0.1.9 peer,
+TLS negotiates `vto-sync/1` and the current app omits summary records from
+its pages. Existing translations, links, playlists and playback positions
+continue to sync through the released format. Pages may advance past skipped
+summary sequence numbers. The v2 cursor is separate from the v1 cursor, so
+after an upgrade both peers can receive retained summaries that v1 skipped.
+Previously received library records are deduplicated when v2 starts.
 
 ## Native ownership and screen integration
 

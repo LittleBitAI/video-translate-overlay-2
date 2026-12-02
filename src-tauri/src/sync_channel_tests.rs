@@ -227,6 +227,75 @@ fn real_tcp_tls_connections_transfer_completed_data_both_ways_and_converge_witho
 }
 
 #[test]
+fn a_released_peer_keeps_syncing_and_receives_skipped_summaries_after_upgrade() {
+    let a = Profile::new();
+    let b = Profile::new();
+    let pc = a.manager("same-account", Platform::Desktop);
+    let phone = b.manager("same-account", Platform::Android);
+    let source = pc.session().unwrap();
+    let target = phone.session().unwrap();
+    let Change::Translation { translation: t } = translation() else { unreachable!() };
+    let key = &t.video.key;
+    source.journal.write(translation(), Deletions::new()).unwrap();
+    let store = source.journal.library().unwrap();
+    let entry = store.summary_entry(key).unwrap().unwrap();
+    let body = serde_json::json!({
+        "gist": "강의의 첫 요약입니다.",
+        "key_points": ["강의 내용을 설명합니다."],
+        "topics": ["translation"],
+        "level": "beginner",
+        "prerequisites": [],
+        "next_topics": [],
+    }).to_string();
+    let cost = 6.6993625_f64;
+    assert!(store.open_summary_call(key, "first", &entry).unwrap());
+    assert!(store.record_summary(key, "first", 16_201, 380, cost, Some(&body), None).unwrap());
+    let summary_end = source.journal.page(0).unwrap().through;
+    store.create_playlist("pc-list", "Windows playlist").unwrap();
+    let url = "https://lectures.example.org/standalone-link";
+    let link = crate::api::video_key(&url::Url::parse(url).unwrap());
+    store.add_entry("pc-list", &link, url, "other", "Saved link").unwrap();
+    let phone_library = target.journal.library().unwrap();
+    phone_library.create_playlist("phone-list", "Android playlist").unwrap();
+
+    let page = source.journal.page(0).unwrap();
+    assert!(target.journal.receive_for(source.journal.replica(), &page, WireVersion::V1).is_err());
+    assert_eq!(target.journal.cursor_for(source.journal.replica(), WireVersion::V1).unwrap(), 0);
+    for version in [WireVersion::V1, WireVersion::V2] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let owner = pc.clone();
+        let server = thread::spawn(move || {
+            let (tcp, _) = listener.accept().unwrap();
+            let mut channel = Channel::server(tcp, owner.session().unwrap(), &owner).unwrap();
+            assert!(channel.stream.wire_version().unwrap() == version);
+            channel.exchange(&owner).unwrap();
+        });
+        let mut config = target.device().unwrap().client_config().unwrap();
+        if version == WireVersion::V1 {
+            Arc::get_mut(&mut config).unwrap().alpn_protocols = vec![sync_tls::ALPN.to_vec()];
+        }
+        let mut channel = Channel::client_with_config(TcpStream::connect(address).unwrap(), target.clone(), &phone, config).unwrap();
+        assert!(channel.exchange(&phone).unwrap());
+        server.join().unwrap();
+        assert_eq!(phone_library.ready_job(key).unwrap().unwrap().cost_krw, 12.5);
+        assert_eq!(phone_library.video(&link).unwrap().unwrap().title, "Saved link");
+        assert!(phone_library.playlist_exists("pc-list").unwrap());
+        assert!(store.playlist_exists("phone-list").unwrap());
+        let received = phone_library.summary(key).unwrap();
+        if version == WireVersion::V1 {
+            assert!(received.is_none());
+            assert!(target.journal.cursor_for(source.journal.replica(), version).unwrap() > summary_end);
+            assert_eq!(target.journal.cursor(source.journal.replica()).unwrap(), 0);
+        } else {
+            let received = received.unwrap();
+            assert_eq!(received.body, Some(body.clone()));
+            assert_eq!(received.cost_krw.to_bits(), cost.to_bits());
+        }
+    }
+}
+
+#[test]
 fn different_signed_google_subjects_with_the_same_email_cannot_transfer_any_library_data() {
     let a = Profile::new();
     let b = Profile::new();

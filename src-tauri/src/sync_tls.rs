@@ -1,5 +1,6 @@
 //! Device-key possession is checked by TLS; Google authorization is a separate gate.
 use crate::google_auth::{AuthError, Platform, VerifiedIdentity, Verifier};
+use crate::sync::WireVersion;
 use rustls::{
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, UnixTime},
@@ -14,7 +15,16 @@ use zeroize::Zeroize;
 
 const NAME: &str = "vto-sync.local";
 pub(crate) const ALPN: &[u8] = b"vto-sync/1";
+const SUMMARY_ALPN: &[u8] = b"vto-sync/2";
 const MAX_CERT: usize = 4096;
+
+pub(crate) fn wire_version(tls: &CommonState) -> Result<WireVersion, AuthError> {
+    match tls.alpn_protocol() {
+        Some(ALPN) => Ok(WireVersion::V1),
+        Some(SUMMARY_ALPN) => Ok(WireVersion::V2),
+        _ => Err(AuthError::Invalid),
+    }
+}
 
 /// One key per native login, sealed alongside its Google proof; never a library record.
 #[derive(Serialize, Deserialize)]
@@ -98,7 +108,7 @@ impl DeviceKey {
                 .with_custom_certificate_verifier(Arc::new(KeyPossession))
                 .with_client_auth_cert(certs, key)
                 .map_err(|_| AuthError::Invalid)?;
-        config.alpn_protocols = vec![ALPN.to_vec()];
+        config.alpn_protocols = vec![SUMMARY_ALPN.to_vec(), ALPN.to_vec()];
         config.resumption = rustls::client::Resumption::disabled();
         config.enable_early_data = false;
         Ok(Arc::new(config))
@@ -113,7 +123,7 @@ impl DeviceKey {
                 .with_client_cert_verifier(Arc::new(KeyPossession))
                 .with_single_cert(certs, key)
                 .map_err(|_| AuthError::Invalid)?;
-        config.alpn_protocols = vec![ALPN.to_vec()];
+        config.alpn_protocols = vec![SUMMARY_ALPN.to_vec(), ALPN.to_vec()];
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
         config.send_tls13_tickets = 0;
         config.max_early_data_size = 0;
@@ -178,10 +188,10 @@ impl PeerCertificate {
     pub fn from_tls(tls: &CommonState) -> Result<Self, AuthError> {
         if tls.is_handshaking()
             || tls.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3)
-            || tls.alpn_protocol() != Some(ALPN)
         {
             return Err(AuthError::Invalid);
         }
+        wire_version(tls)?;
         let certs = tls.peer_certificates().ok_or(AuthError::Invalid)?;
         if certs.len() != 1 || certs[0].is_empty() || certs[0].len() > MAX_CERT {
             return Err(AuthError::Invalid);
