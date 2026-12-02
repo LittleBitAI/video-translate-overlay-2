@@ -352,13 +352,16 @@ projections and honors any video tombstones written by the older app. On
 opening an earlier development build's database, the current app moves its
 summary events and pending work to the compatible layout in one transaction.
 
-The app remembers the most recent projection of each summary. When base
-main has added usage and a body directly to the library row, re-upgrade
-journals the added usage and the changed body. The shared projection and
-its checkpoint are saved in the same transaction. A billed invalid reply
-adds its usage while leaving the existing body visible. If the older
-development build published the existing projection as a whole summary, the
-migration recognizes that copy and keeps the original events and charges.
+The app remembers the most recent projection of each summary. A database
+trigger records base main's paid completion in the same transaction as its
+direct update to the library row. Re-upgrade publishes each recorded call once,
+even if a peer wrote an identical result or the earlier candidate replaced the
+library row with a projection. A billed invalid reply adds usage while keeping
+the existing body. For writes made before the trigger existed, recovery uses
+the last checkpoint, or the earlier candidate's own journal when its summary
+projection has no pending work. If the earlier candidate republished the
+existing projection as a whole summary, migration keeps the original events
+and charges.
 
 ## Native ownership and screen integration
 
