@@ -175,7 +175,7 @@ erDiagram
 A ready video can be summarized on request; nothing summarizes on its own when
 a translation finishes. The call is `src-tauri/src/summary.rs`.
 
-- **Input.** One `gemini-3.1-flash-lite` `generateContent` request under its own
+- Input. One `gemini-3.1-flash-lite` `generateContent` request under its own
   system prompt (`summary::SYSTEM`; the translation prompts are unchanged). The
   work order is `{"task":"summary","title","terms","transcript"}`: the video's
   title, the job's glossary (`video.terms`, or the selected saved version's
@@ -186,7 +186,7 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   with its cues, as P8 serves it. No Korean cue text, no times, no audio. The glossary is an
   addition to title and transcript: the transcript comes from speech
   recognition and misspells names, and the list already exists.
-- **Output form.** `generationConfig.responseJsonSchema` fixes six fields:
+- Output form. `generationConfig.responseJsonSchema` fixes six fields:
   `gist` (one Korean sentence), `key_points` (Korean), `topics` (the lecture's
   language), `level` (`beginner` / `intermediate` / `advanced`),
   `prerequisites` (Korean) and `next_topics` (the lecture's language, as search
@@ -313,12 +313,12 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   one key point; a known level. Text is put on one line and blank or repeated list items are
   dropped. A reply that fails is not stored, the earlier summary (if any)
   stays, and the API answers `502 summary_invalid`.
-- **Rendering.** `summary::markdown` renders the stored JSON by a fixed
+- Rendering. `summary::markdown` renders the stored JSON by a fixed
   template (six `##` sections, `-` lists, `없음` for an empty list, model text
   Markdown-escaped). It takes only the JSON: the same JSON always gives the same
   Markdown and no model is called. A second model call to polish the JSON into
   Markdown was rejected.
-- **Storage.** Table `summary (video_key PRIMARY KEY, body, input_amount,
+- Storage. Table `summary (video_key PRIMARY KEY, body, input_amount,
   output_amount, cost_krw, updated_at, call, failure, video_entry)` in
   the account library. `video_entry` is the `entry` of the video row the
   summary was made for: a random id the row gets the first time a summary is
@@ -356,7 +356,7 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   the retired screen then gets `409 account_changed`. Confirmed video deletion
   removes the row.
   Summaries are not synchronized between devices yet (a separate change).
-- **Cost.** Reported usage (`promptTokenCount`; candidates plus thoughts)
+- Cost. Reported usage (`promptTokenCount`; candidates plus thoughts)
   times the translation's unit prices and exchange rate in `gemini.rs`, for a
   valid reply or not, since both are billed. P7 adds the summary's usage and
   cost to the video's `input_amount`, `output_amount` and `cost_krw`, so the
@@ -366,12 +366,12 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   job's own `cost_krw` (T9, T10, retranslation's starting cost) is unchanged.
   One summary of the hour-long reference lecture cost 6.7 KRW (16,201 input and
   380 output tokens; [evidence](../evidence/video-summary/README.md)).
-- **When.** `make` answers a stored summary without a call; `again` always
+- When. `make` answers a stored summary without a call; `again` always
   calls. Only a video with a ready job and no running job may be summarized
   (`409 not_ready` otherwise). One summary call runs at a time per process.
   The request runs to the end in the backend whether or not the screen that
   asked is still open, so a reply after the screen was left is stored.
-- **Who.** `video_summary` is granted to the app's own screen
+- Who. `video_summary` is granted to the app's own screen
   (`capabilities/main.json`) only. Site pages keep P6-P8, so a page cannot spend
   the key.
 
