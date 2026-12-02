@@ -59,7 +59,43 @@ The repository gate and final verification are server-owned and pending.
 
 ## Live evaluation
 
-Pending the person's keys, playlist copy and approval for paid calls.
+### DIT, 2026-12-03
+
+The person selected DIT for the first live trial. It contained one ready
+video, `Diffusion Transformers (ViT, DiT, MMDiT)` (`jNPmSjrxGtY`).
+The trials used the installed account library's SQLite backup and the
+unchanged application code at `e9f2f41`. A read-only `videos.list`
+preflight returned HTTP 200 with the DIT video.
+
+| Step | Result | Input tokens | Output tokens | Estimated KRW |
+| --- | --- | ---: | ---: | ---: |
+| Prepare DIT summary, first call | Gemini's reply passed validation. The copy could not save it because its older account journal lacked `sync_summary_record`. | 4,587 | 433 | 2.6045625 |
+| Prepare DIT summary, second call | Saved the summary on the isolated copy between 07:26:26 and 07:26:28 KST. | 4,587 | 464 | 2.6719875 |
+| DIT recommendations | Discovery returned usage. The run recorded an error before sending candidates to YouTube or to the judge between 07:26:28 and 07:26:33 KST. | 531 | 1,012 | 2.3935875 |
+
+Before the second summary call, the trial copy received the table definitions
+from the current sync schema. A second copy opened with the loopback stand-ins
+stored a summary through P19 with HTTP 200. SQLite confirmed a journal row
+and recorded usage. The installed library was opened read-only for backup.
+
+| Playlist | Found | Verified | Judged | Shown | Reported query count | Reported queries |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| DIT | 0 | 0 | 0 | 0 | 0 | None reported |
+
+The zero stage values are the counters from a failed run. Verification and
+judging were skipped. The discovery guard requires either citation sources
+or nonempty reply text with reported queries. The persisted evidence records
+the guard's failure and the query count. It cannot tell whether Gemini
+executed an unreported search. Billed queries may be higher, so the figures
+above are estimates. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
+
+The evaluation stopped after the DIT failure. The second playlist, held-out
+rank and usefulness decision are pending. The raw receipts are in the
+ignored `artifacts/playlist-recommendations/live-evaluation-e9f2f41/`
+folder.
+
+### Running the evaluation
+
 Use an isolated `app.sqlite3` under the ignored `artifacts/` directory.
 The tool opens the library without a translation worker. It reads the
 installed Windows key slots or the session's `GEMINI_API_KEY` and
