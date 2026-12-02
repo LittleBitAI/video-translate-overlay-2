@@ -429,8 +429,12 @@ fn get_job_in(library: &crate::library_scope::Library<'_>, page_url: &str) -> Ap
     let job = store.latest_job(&key)?.ok_or_else(|| err(404, "no_job", "이 영상의 작업이 없습니다."))?;
     let title = store.video(&key)?.map(|v| v.title).unwrap_or_default();
     // The video's cost shown with the job: its translation and every 요약 call.
-    let summary = store.summary(&key)?.unwrap_or(crate::store::Summary { body: None, input: 0, output: 0, cost_krw: 0.0, failure: None });
-    Ok(json!({
+    // `summary_cost_krw` is there only once a call was made, which needs ready
+    // subtitles, so a job that is still running for the first time shows none.
+    let row = store.summary(&key)?;
+    let summarized = row.is_some();
+    let summary = row.unwrap_or(crate::store::Summary { body: None, input: 0, output: 0, cost_krw: 0.0, failure: None });
+    let mut body = json!({
         "job_id": job.id,
         "video_key": key,
         "title": title,
@@ -442,9 +446,10 @@ fn get_job_in(library: &crate::library_scope::Library<'_>, page_url: &str) -> Ap
         "input_amount": job.input_amount + summary.input,
         "output_amount": job.output_amount + summary.output,
         "cost_krw": job.cost_krw + summary.cost_krw,
-        "summary_cost_krw": summary.cost_krw,
         "notified": job.notified,
-    }))
+    });
+    if summarized { body["summary_cost_krw"] = json!(summary.cost_krw); }
+    Ok(body)
     })
 }
 

@@ -477,7 +477,7 @@
                       "description": "number: the video's shown cost, the job's translation cost plus summary_cost_krw"
                     },
                     "summary_cost_krw": {
-                      "description": "number: what every summary call for the video cost, valid reply or not: reported usage times the translation's unit prices and exchange rate"
+                      "description": "number, present only once a summary call was made for the video (absent while a first job runs): what every summary call for the video cost, valid reply or not: reported usage times the translation's unit prices and exchange rate"
                     },
                     "notified": {
                       "description": "boolean"

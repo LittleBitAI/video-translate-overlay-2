@@ -360,7 +360,9 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   times the translation's unit prices and exchange rate in `gemini.rs`, for a
   valid reply or not, since both are billed. P7 adds the summary's usage and
   cost to the video's `input_amount`, `output_amount` and `cost_krw`, so the
-  overlay's 든 비용 includes it, and reports `summary_cost_krw` separately. The
+  overlay's 든 비용 includes it, and reports `summary_cost_krw` separately,
+  only once a summary call was made, so a first job's fields while it runs
+  stay those of `test_subtitles_refused_until_ready`. The
   job's own `cost_krw` (T9, T10, retranslation's starting cost) is unchanged.
   One summary of the hour-long reference lecture cost 6.7 KRW (16,201 input and
   380 output tokens; [evidence](../evidence/video-summary/README.md)).

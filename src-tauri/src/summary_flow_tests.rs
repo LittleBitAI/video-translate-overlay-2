@@ -398,6 +398,29 @@ fn a_failed_re_make_lends_its_language_to_no_summary() {
     }
 }
 
+/// P7 reports `summary_cost_krw` once a call was made for the video, its
+/// reply kept or refused, and not before: a job with no call keeps the fields
+/// it had before summaries existed.
+#[test]
+fn the_summary_cost_is_reported_once_a_call_was_made() {
+    let mut refused = reply();
+    refused["gist"] = json!("");
+    for (name, answer, calls, reported) in [
+        ("no call", reply(), false, None),
+        ("a kept reply", reply(), true, Some(crate::gemini::cost_krw(1000, 1))),
+        ("a refused reply", refused, true, Some(crate::gemini::cost_krw(1000, 1))),
+    ] {
+        let dir = temp();
+        let (core, called, go) = core_answering(&dir, Arc::new(Mutex::new(answer)));
+        in_library(&core, |s| ready(s, "first", None));
+        if calls { let _ = summarize(&core, &called, &go, |_| {}); }
+        let job = library_request(&core, Some(generation(&core)), "get_job", &json!({"page_url": PAGE})).unwrap();
+        assert_eq!(job.get("summary_cost_krw").and_then(Value::as_f64), reported, "{name}: {job}");
+        drop(core);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[test]
 fn signing_out_during_the_call_keeps_the_reply_and_its_usage_in_the_account_that_paid() {
     let dir = temp();
