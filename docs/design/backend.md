@@ -184,7 +184,9 @@ P22 reads the selected account's playlist and the summary rows for its
 current videos. A run requires both keys and at least one stored summary.
 The first `gemini-3.1-flash-lite` request sends the stored summary
 objects, titles and library video keys with the recommendation prompt and
-the `google_search` tool. Titles, descriptions, channel names and durations
+the `google_search` tool. The prompt asks for separate queries for foundational
+lectures, implementation tutorials, research talks, and closely related
+applications. Titles, descriptions, channel names and durations
 for verified candidates go to a separate Gemini judge request with the same
 summaries. The app sends YouTube only the verification key and batches of
 video IDs and channel IDs. The app follows Google Search grounding redirects

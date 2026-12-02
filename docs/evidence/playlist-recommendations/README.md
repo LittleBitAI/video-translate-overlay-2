@@ -113,8 +113,9 @@ The render used loopback stand-ins for key setup and made no paid calls.
 | ![](shots/dit-1280x720.png) | ![](shots/dit-384x854.png) |
 
 The evaluation stopped after DIT verified three candidates, below the agreed
-threshold of ten. The second playlist, held-out rank and usefulness decision
-are pending. Raw receipts are in the ignored
+threshold of ten. The person rated the recommendation a useful follow-up
+and chose to spend the remaining normal trial on broader Gemini searches for DIT.
+The second playlist and held-out rank are pending. Raw receipts are in the ignored
 `artifacts/playlist-recommendations/live-evaluation-e9f2f41/` folder.
 
 `cargo test --locked -p video-translate-overlay --lib recommendations:: --jobs 2`
