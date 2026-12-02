@@ -4,8 +4,12 @@ use crate::store::Store;
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS sync_dirty (kind TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(kind,key));
 CREATE TABLE IF NOT EXISTS sync_selected_translation (video_key TEXT PRIMARY KEY, identity TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sync_import_seen (digest TEXT PRIMARY KEY)
+CREATE TABLE IF NOT EXISTS sync_import_seen (digest TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS sync_summary_projection (video_key TEXT PRIMARY KEY, video_entry TEXT NOT NULL, body TEXT, input_amount INTEGER NOT NULL, output_amount INTEGER NOT NULL, cost_krw REAL NOT NULL)
 ";
+
+pub(super) const SUMMARY_PROJECTION_DELETE: &str = "CREATE TRIGGER IF NOT EXISTS sync_summary_projection_delete AFTER DELETE ON summary
+BEGIN DELETE FROM sync_summary_projection WHERE video_key=old.video_key; END";
 
 impl Journal {
     pub(crate) fn has_legacy_changes(&self, source: &Store) -> Result<bool> {
@@ -150,19 +154,45 @@ fn saved_summary(db: &Db, key: &str) -> Result<Option<Summary>> {
     })).transpose()
 }
 
-pub(super) fn publish_existing_summaries(db: &Db) -> Result<()> {
+pub(super) fn publish_existing_summaries(db: &Db, migrated: &BTreeSet<String>) -> Result<()> {
     for row in db.query(
-        "SELECT s.video_key FROM summary s WHERE NOT EXISTS(
-            SELECT 1 FROM sync_summary_record r WHERE r.video_key=s.video_key
-         ) AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=s.video_key)
+        "SELECT s.video_key FROM summary s WHERE NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=s.video_key)
            AND EXISTS(SELECT 1 FROM sync_selected_translation t WHERE t.video_key=s.video_key)",
         &[],
     )? {
         let key = row[0].text();
-        if local::deletions_cleaned(db, &key)? {
-            if let Some(summary) = saved_summary(db, &key)? {
-                local::write(db, Change::Summary { key, summary })?;
-            }
+        if !local::deletions_cleaned(db, &key)? { continue; }
+        let Some(saved) = saved_summary(db, &key)? else { continue; };
+        let total = journal_summary(db, &key)?;
+        let Some(total) = total else {
+            local::write(db, Change::Summary { key, summary: saved })?;
+            continue;
+        };
+        let checkpoint = db.query_one(
+            "SELECT body,input_amount,output_amount,cost_krw FROM sync_summary_projection WHERE video_key=? AND video_entry=?",
+            p![&key, saved.legacy_entry.as_deref()],
+        )?.map(|row| -> Result<Summary> { Ok(Summary {
+            body: SummaryBody::parse(row[0].opt_text().as_deref())?,
+            input: row[1].int(), output: row[2].int(), cost_krw: row[3].real(), legacy_entry: None,
+        }) }).transpose()?;
+        let mut saved = saved;
+        saved.legacy_entry = None;
+        // The earlier candidate may have already projected the events just migrated.
+        if migrated.contains(&key) && saved == total {
+            remember_summary_projection(db, &key)?;
+            continue;
+        }
+        let baseline = checkpoint.as_ref().unwrap_or(&total);
+        if saved.input < baseline.input || saved.output < baseline.output || saved.cost_krw < baseline.cost_krw { continue; }
+        let input = saved.input - baseline.input;
+        let output = saved.output - baseline.output;
+        let cost_krw = saved.cost_krw - baseline.cost_krw;
+        let body = (saved.body != baseline.body).then_some(saved.body).flatten();
+        // Before checkpoints existed, a pending replacement can also differ only in body.
+        if input == 0 && output == 0 && cost_krw == 0.0 && (checkpoint.is_none() || body.is_none()) { continue; }
+        local::write(db, Change::Summary { key: key.clone(), summary: Summary { body, input, output, cost_krw, legacy_entry: None } })?;
+        if !project_summary(db, &key)? {
+            return Err("missing translation for recovered summary".into());
         }
     }
     Ok(())
@@ -247,7 +277,7 @@ pub(super) fn project(db: &Db, limit: i64) -> Result<usize> {
     Ok(completed)
 }
 
-pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
+pub(super) fn journal_summary(db: &Db, key: &str) -> Result<Option<Summary>> {
     let prefix = format!("s/{key}/");
     let end = format!("{prefix}~");
     let mut after = prefix.clone();
@@ -272,7 +302,11 @@ pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
             }
         }
     }
-    if after == prefix { return Ok(true); }
+    Ok((after != prefix).then(|| Summary { body: latest.map(|(_, body)| body), input, output, cost_krw: cost, legacy_entry: None }))
+}
+
+pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
+    let Some(summary) = journal_summary(db, key)? else { return Ok(true); };
     if !local::deletions_cleaned(db, key)? { return Ok(false); }
     if db.query_one(
         "SELECT 1 FROM video v WHERE v.video_key=? AND EXISTS(
@@ -280,7 +314,7 @@ pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
          ) AND NOT EXISTS(SELECT 1 FROM deleted_video d WHERE d.video_key=v.video_key AND d.complete=0)",
         p![key],
     )?.is_none() { return Ok(false); }
-    let body = latest.map(|(_, body)| serde_json::to_value(body).map(|value| value.to_string()))
+    let body = summary.body.map(|body| serde_json::to_value(body).map(|value| value.to_string()))
         .transpose().map_err(|_| "invalid summary projection")?;
     db.execute("UPDATE video SET entry=lower(hex(randomblob(16))) WHERE video_key=? AND entry IS NULL", p![key])?;
     db.execute(
@@ -291,9 +325,18 @@ pub(super) fn project_summary(db: &Db, key: &str) -> Result<bool> {
             cost_krw=excluded.cost_krw,updated_at=excluded.updated_at,video_entry=excluded.video_entry,
             failure=CASE WHEN summary.body IS excluded.body AND summary.video_entry IS excluded.video_entry THEN summary.failure END,
             call=CASE WHEN summary.video_entry IS excluded.video_entry THEN summary.call END",
-        p![key,body,input,output,cost,key],
+        p![key,body,summary.input,summary.output,summary.cost_krw,key],
     )?;
+    remember_summary_projection(db, key)?;
     Ok(true)
+}
+
+fn remember_summary_projection(db: &Db, key: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO sync_summary_projection SELECT video_key,video_entry,body,input_amount,output_amount,cost_krw FROM summary WHERE video_key=?",
+        p![key],
+    )?;
+    Ok(())
 }
 
 pub(super) fn video(db: &Db, key: &str) -> Result<bool> {

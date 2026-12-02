@@ -70,8 +70,21 @@ profile marker, USB forwards, Windows test process and stand-in were retired.
 The receipt omits account addresses, credential fingerprints and phone
 identifiers.
 
-This observation predates the journal rollback repair. The current review
-round's execution record carries the native observations and build identities
-for the repaired commit. The repository verification policy gives the review
-server a focused check for the sync and summary tests, including old-peer
-compatibility and reopening a journal after rollback.
+## Observation after the rollback repair
+
+The [native receipt](summary-sync/rollback-repair.json) contains the machine
+observations, both build identities and the capture hashes for the repaired
+source. The [Windows capture](summary-sync/rollback-windows.png) and
+[Galaxy capture](summary-sync/rollback-galaxy.png) were produced during the
+same run. The observation required the person to sign into both isolated
+profiles with the dedicated test account.
+
+`verification.json` registers the receipt. The server's focused round check
+validates it with `scripts/verification/summary-sync-evidence.mjs`. The
+verifier checks the native and screen identities, producer source hashes,
+the exact Windows and Galaxy request counts, cost and capture hashes. On
+the review candidate it compares the tested and reviewed Git snapshots and
+permits only the three committed output files to differ. The application
+producers and tests therefore come from the same sources for both commits.
+The server certifies this check of the retained observations. The physical
+run itself is an implementation observation witnessed by the test script.

@@ -4,7 +4,7 @@ use crate::{db::Db, p};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -436,6 +436,7 @@ impl Journal {
         // Projection writes these columns before the library is opened as a store.
         crate::store::add_columns(&db)?;
         db.exec(library::SCHEMA)?;
+        db.execute(library::SUMMARY_PROJECTION_DELETE, &[])?;
         db.exec(local::SCHEMA)?;
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
@@ -448,8 +449,8 @@ impl Journal {
             .query_one("SELECT replica FROM sync_meta WHERE id=1", &[])?
             .ok_or("missing sync metadata")?[0]
             .text();
-        restore_summary_journal(&db)?;
-        library::publish_existing_summaries(&db)?;
+        let migrated = restore_summary_journal(&db)?;
+        library::publish_existing_summaries(&db, &migrated)?;
         db.exec("COMMIT")?;
         Ok(Self {
             path,
@@ -640,10 +641,30 @@ fn record_table(identity: &str) -> &'static str {
     }
 }
 
-fn restore_summary_journal(db: &Db) -> Result<()> {
+fn restore_summary_journal(db: &Db) -> Result<BTreeSet<String>> {
     // Earlier candidates wrote summaries and pending work where older apps would read them.
-    db.exec("INSERT INTO sync_summary_record SELECT * FROM sync_record WHERE identity LIKE 's/%';
-             DELETE FROM sync_record WHERE identity LIKE 's/%';
+    let mut migrated = BTreeSet::new();
+    for row in db.query("SELECT identity,body FROM sync_record WHERE identity LIKE 's/%' ORDER BY sequence", &[])? {
+        let Record { change: Change::Summary { key, mut summary }, .. } = library::decode(&row[1].text())? else {
+            return Err("invalid summary journal migration".into());
+        };
+        if let Some(entry) = summary.legacy_entry.take() {
+            // The earlier candidate backfilled the account's projection as one whole summary.
+            let account_entry = db.query_one("SELECT entry FROM video WHERE video_key=? AND entry=?", p![&key,entry])?;
+            if account_entry.is_some() && library::journal_summary(db, &key)?.as_ref() == Some(&summary) {
+                continue;
+            }
+        }
+        db.execute(
+            "INSERT INTO sync_summary_record SELECT * FROM sync_record WHERE identity=?
+             ON CONFLICT(identity) DO UPDATE SET clock=excluded.clock, replica=excluded.replica,
+                sequence=excluded.sequence, body=excluded.body
+             WHERE (excluded.clock,excluded.replica) > (sync_summary_record.clock,sync_summary_record.replica)",
+            p![row[0].text()],
+        )?;
+        migrated.insert(key);
+    }
+    db.exec("DELETE FROM sync_record WHERE identity LIKE 's/%';
              INSERT OR IGNORE INTO sync_dirty SELECT 'video',key FROM sync_dirty WHERE kind='summary';
              DELETE FROM sync_dirty WHERE kind='summary'")?;
     for row in db.query(
@@ -654,7 +675,8 @@ fn restore_summary_journal(db: &Db) -> Result<()> {
         prune_record(db, &row[0].text())?;
     }
     // An older app can consume a video projection without materializing its summary.
-    db.exec("INSERT OR IGNORE INTO sync_dirty SELECT 'video',video_key FROM sync_summary_record")
+    db.exec("INSERT OR IGNORE INTO sync_dirty SELECT 'video',video_key FROM sync_summary_record")?;
+    Ok(migrated)
 }
 
 fn prune_record(db: &Db, identity: &str) -> Result<()> {

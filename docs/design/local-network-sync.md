@@ -352,6 +352,14 @@ projections and honors any video tombstones written by the older app. On
 opening an earlier development build's database, the current app moves its
 summary events and pending work to the compatible layout in one transaction.
 
+The app remembers the most recent projection of each summary. When base
+main has added usage and a body directly to the library row, re-upgrade
+journals the added usage and the changed body. The shared projection and
+its checkpoint are saved in the same transaction. A billed invalid reply
+adds its usage while leaving the existing body visible. If the older
+development build published the existing projection as a whole summary, the
+migration recognizes that copy and keeps the original events and charges.
+
 ## Native ownership and screen integration
 
 The core owns one account manager and shared public-key verifier. Native setup
