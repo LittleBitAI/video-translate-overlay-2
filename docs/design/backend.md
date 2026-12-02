@@ -241,7 +241,9 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
   list `summary::UNITS` joined by `/` (`0.5 sec`, `5 km/h`; the white space
   may be a no-break space, or the line break `judge` puts between two cues,
   so a measurement split across cues is still one; the title and each
-  glossary term are parted by `;`, so none runs into the next), marks that are
+  glossary term are parted by `;`, so none runs into the next, and the names
+  and the transcript are each read on their own, so a title or term ending on
+  a number never takes a unit that begins the transcript), marks that are
   not letters or digits at either end left off), or two or more capitals (`AI`). A
   lowercase word one space after a number that is not on that list is a
   word of its own: `12 layers` says `layers`, so `layer count` shares its

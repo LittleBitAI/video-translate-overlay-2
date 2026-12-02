@@ -396,8 +396,10 @@ pub fn check(reply: &Value, language: Option<&str>, transcript: &str, names: &st
     // The talk's text and the reply's (through `one_line`) are compared in one Unicode form.
     let (transcript, names) = (&nfc(transcript), nfc(names));
     let own = own_scripts(language, transcript);
-    // Every route reads the talk with its measurements written over ([`unmeasured`]).
-    let said = unmeasured(&format!("{names}\n{transcript}"));
+    // Every route reads the talk with its measurements written over
+    // ([`unmeasured`]), each field on its own: the names and the transcript
+    // are separate texts, so no measurement runs from one into the other.
+    let said = format!("{}\n{}", unmeasured(&names), unmeasured(transcript));
     let source = words(&said);
     let without_spaces = written_without_spaces(transcript, &own);
     let gist = one_line(reply["gist"].as_str().unwrap_or(""));
@@ -1097,7 +1099,6 @@ mod tests {
         let other_title = "어텐션 가중합 계산 방식 강의";
         let translated = json!([{"source": "attention", "target": "어텐션 가중합 계산 방식"}]);
         let unsaid_term = json!([{"source": "softmax", "target": "소프트맥스"}]);
-        let unit_term = json!([{"source": "bytes", "target": "바이트"}]);
         let none = json!([]);
         let korean = "확률론";
         for (name, title, terms, field, item, kept) in [
@@ -1108,9 +1109,7 @@ mod tests {
             ("no glossary, a Korean next topic", plain_title, &none, "next_topics", korean, false),
             ("a glossary source term the transcript lacks, as a topic", plain_title, &unsaid_term, "topics", "softmax", true),
             ("a glossary target's word as a topic", plain_title, &unsaid_term, "topics", "소프트맥스", false),
-            ("the title's word as a topic", "Attention lecture", &none, "topics", "lecture", true),
-            ("a glossary source term that is a unit, after a title ending on a number", "Attention part 100", &unit_term, "topics", "byte ordering", true),
-        ] {
+            ("the title's word as a topic", "Attention lecture", &none, "topics", "lecture", true),        ] {
             let mut reply = good();
             reply["topics"] = json!(["attention"]);
             assert!(judge(&reply, Some("en"), title, terms, &said).is_ok(), "{name}: the base reply");
@@ -1141,6 +1140,34 @@ mod tests {
             let split = vec![first.to_string(), second.to_string()];
             assert_eq!(judge(&reply, Some("en"), "Lecture", &json!([]), &whole).is_ok(), kept, "{name}, in one cue");
             assert_eq!(judge(&reply, Some("en"), "Lecture", &json!([]), &split).is_ok(), kept, "{name}, across two cues");
+        }
+    }
+
+    /// The property: the title, each glossary source term and the transcript
+    /// are separate texts, so a number ending one never takes a unit that
+    /// begins the next. A topic gets the same verdict as when that number is
+    /// not there, while a measurement inside one field stays one. Run through
+    /// `judge`, which the call uses.
+    #[test]
+    fn no_measurement_runs_from_one_field_into_the_next() {
+        let none = json!([]);
+        let numbered_term = json!([{"source": "batch 100", "target": "배치 100"}]);
+        let plain_term = json!([{"source": "batch", "target": "배치"}]);
+        let unit_term = json!([{"source": "bytes", "target": "바이트"}]);
+        for (name, title, terms, first_cue, topic, kept) in [
+            ("a title ending on a number, a transcript beginning with a unit", "Lesson 100", &none, "bytes are units.", "byte ordering", true),
+            ("the same title without its number", "Lesson", &none, "bytes are units.", "byte ordering", true),
+            ("a last glossary term ending on a number, a transcript beginning with a unit", "Lesson", &numbered_term, "bytes are units.", "byte ordering", true),
+            ("the same glossary term without its number", "Lesson", &plain_term, "bytes are units.", "byte ordering", true),
+            ("a title ending on a number, a transcript beginning with a unit of time", "Week 5", &none, "hours pass slowly.", "hour scheduling", true),
+            ("a title ending on a number, then a glossary term that is a unit", "Lesson 100", &unit_term, "It starts.", "byte ordering", true),
+            ("a measurement inside the transcript, beside a numbered title", "Lesson 100", &none, "It holds 100 bytes.", "byte ordering", false),
+            ("a measurement inside the title, the unit said nowhere else", "Buffer of 100 bytes", &none, "It starts.", "byte ordering", false),
+        ] {
+            let mut reply = good();
+            reply["topics"] = json!([topic]);
+            let cues = vec![first_cue.to_string(), "Then it ends.".to_string()];
+            assert_eq!(judge(&reply, Some("en"), title, terms, &cues).is_ok(), kept, "{name}");
         }
     }
 
