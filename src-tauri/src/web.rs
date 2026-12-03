@@ -111,7 +111,18 @@ fn handle(mut s: TcpStream, core: &Core, dist: &Path, port: u16) -> std::io::Res
     };
     // GET has no body: its arguments (P7's `page_url`) come in the query.
     for (k, v) in &req.query {
-        args.entry(k.clone()).or_insert_with(|| json!(v));
+        let value = if k == "account_generation" {
+            match v.parse::<u64>() {
+                Ok(generation) if v.bytes().all(|b| b.is_ascii_digit()) && !args.contains_key(k) => json!(generation),
+                _ => return json_reply(&mut s, Err(err(400, "bad_account_generation", "계정 상태 값을 확인하지 못했습니다."))),
+            }
+        } else {
+            json!(v)
+        };
+        args.entry(k.clone()).or_insert(value);
+    }
+    if args.get("account_generation").is_some_and(|value| value.as_u64().is_none()) {
+        return json_reply(&mut s, Err(err(400, "bad_account_generation", "계정 상태 값을 확인하지 못했습니다.")));
     }
     if let Some((cmd, args)) = crate::commands::route(&req.method, &req.path, &Value::Object(args)) {
         return json_reply(&mut s, call(core, cmd, &args));

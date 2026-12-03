@@ -245,11 +245,7 @@ fn recommend(
         .filter_map(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let mut seen = BTreeSet::new();
-    meter.queries = queries
-        .filter(|q| seen.insert(*q))
-        .map(str::to_string)
-        .collect();
+    meter.queries = queries.map(str::to_string).collect();
     let text = gemini::reply_text(&reply);
     let candidate = &reply["candidates"][0];
     #[cfg(feature = "tools")]

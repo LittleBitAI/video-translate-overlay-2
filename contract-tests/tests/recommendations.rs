@@ -29,6 +29,7 @@ struct Seen {
     calls: Vec<(String, Value)>,
     fail_judge: bool,
     discovery_text: Option<String>,
+    reported_queries: Option<Value>,
 }
 
 fn fixture(req: &HttpRequest, seen: &Mutex<Seen>) -> Option<HttpResponse> {
@@ -86,7 +87,7 @@ fn fixture(req: &HttpRequest, seen: &Mutex<Seen>) -> Option<HttpResponse> {
                 "credential_source":if *id == "keepEdge001" { CITE } else { "https://university.example/made-up" }})
         }).collect();
         candidate["groundingMetadata"] = json!({
-            "webSearchQueries":["attention lectures","transformer lectures","", "attention lectures"],
+            "webSearchQueries":seen.reported_queries.clone().unwrap_or_else(|| json!(["attention lectures","transformer lectures","", "attention lectures"])),
             "groundingChunks":[{"web":{"uri":CITE}},{"web":{"uri":"https://youtu.be/onlyCite001?start=1"}}],
         });
         json!({"videos":videos}).to_string()
@@ -221,9 +222,9 @@ fn recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs() 
     assert_eq!(result.body["left_out"], 1);
     assert_eq!(
         result.body["reported_queries"],
-        json!(["attention lectures", "transformer lectures"])
+        json!(["attention lectures", "transformer lectures", "attention lectures"])
     );
-    assert!((result.body["cost_krw"].as_f64().unwrap() - 42.63).abs() < 1e-9);
+    assert!((result.body["cost_krw"].as_f64().unwrap() - 62.93).abs() < 1e-9);
     let cards = result.body["cards"].as_array().unwrap();
     let ids: Vec<_> = cards
         .iter()
@@ -356,6 +357,23 @@ fn recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs() 
     let blank = recommendations(&mut app, id, "run", None);
     assert_eq!(blank.status, 200);
     assert!(blank.body["failure"].is_string());
+    // Each nonempty reported occurrence contributes one search charge, including repeats.
+    for (reported, expected, cost) in [
+        (json!([]), json!([]), 2.03),
+        (json!(["topic", "topic"]), json!(["topic", "topic"]), 42.63),
+        (json!(["topic", "other", "topic"]), json!(["topic", "other", "topic"]), 62.93),
+        (json!(["", " ", null, 7, " topic "]), json!(["topic"]), 22.33),
+    ] {
+        {
+            let mut fixture = seen.lock().unwrap();
+            fixture.discovery_text = None;
+            fixture.reported_queries = Some(reported);
+        }
+        let metered = recommendations(&mut app, id, "run", None);
+        assert_eq!(metered.status, 200);
+        assert_eq!(metered.body["reported_queries"], expected);
+        assert!((metered.body["cost_krw"].as_f64().unwrap() - cost).abs() < 1e-9);
+    }
     assert_eq!(
         app.app_call("DELETE", "/settings/youtube-key", Value::Null)
             .status,

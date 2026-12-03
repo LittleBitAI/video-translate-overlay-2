@@ -216,9 +216,15 @@ creates no job.
 
 The run's estimate is separate from translation and summary cost. It
 combines both Gemini calls' reported prompt, output and thinking tokens at
-the existing prices and exchange rate with $14 per 1,000 distinct nonempty
-queries reported in `groundingMetadata.webSearchQueries`. Google may bill
+the existing prices and exchange rate with $14 per 1,000 nonempty query
+occurrences reported in `groundingMetadata.webSearchQueries`, including repeated
+query text. Google may bill
 queries that it omits from those results.
+
+HTTP account-generation query values are converted to unsigned integers before
+dispatch. Invalid or duplicated values are refused. Recommendation, summary
+and playback reads therefore preserve the screen's captured account generation
+and reject stale screens before returning library data.
 
 ### Video summary (P19)
 

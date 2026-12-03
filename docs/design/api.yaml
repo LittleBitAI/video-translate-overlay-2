@@ -34,7 +34,7 @@
       },
       "post": {
         "operationId": "P22-post",
-        "summary": "Run Gemini Google Search discovery over the stored summaries, verify candidate IDs with YouTube videos.list and channels.list, then judge using only verified video metadata and the summaries. Alternatively record a dismissal for the selected library. Local screens only. Every Gemini call uses reported token usage at the existing rate. Search is estimated at 14 USD per 1,000 distinct nonempty queries in groundingMetadata.webSearchQueries. Billed queries may be higher.",
+        "summary": "Run Gemini Google Search discovery over the stored summaries, verify candidate IDs with YouTube videos.list and channels.list, then judge using only verified video metadata and the summaries. Alternatively record a dismissal for the selected library. Local screens only. Every Gemini call uses reported token usage at the existing rate. Search is estimated at 14 USD per 1,000 nonempty query occurrences in groundingMetadata.webSearchQueries, including repeated query text. Billed queries may be higher.",
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["playlist_id","recommendation_action"],"properties":{
           "playlist_id":{"type":"string"},"account_generation":{"type":"integer"},
           "recommendation_action":{"type":"string","enum":["run","dismiss"]},"video_id":{"type":"string","description":"Required for dismiss"}
