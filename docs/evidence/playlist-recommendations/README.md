@@ -178,12 +178,65 @@ reported queries or a resolved grounding redirect as a diagnostic. Empty text
 without citations remains a failure. Nonempty replies with no IDs or no
 eligible candidates complete with zero cards.
 
-The next two live calls require the person's approval. Both use Dory and the
-current prompt on the same isolated copy. The held-out run excludes
-`_MEqhFwnp8o` from the summaries and inserts it into verification. The evidence
-will record the verified pool size and rank, including a rejected held-out
-result or a rank of 1 of 1. The latter provides no ranking comparison. The
-author accepts fewer than ten verified candidates as the measured yield.
+The person approved both reruns. They ran once each at
+`0773214234d69a7a3d32458059acb0c921600369`, with
+`VTO_RECOMMENDATION_TRACE=1`, the current prompt and the same isolated SQLite
+copy. The binary's SHA-256 was
+`0352a854f7560f5f6fa63b759af195ac88c2d482a5e16c5da97bab05f8070cd6`.
+
+| Rerun | Time (KST) | Found | Verified | Judged | Shown | Grounded | Reported query count | Reported queries | Input tokens | Output tokens | Estimated KRW |
+| --- | --- | ---: | ---: | ---: | ---: | --- | ---: | --- | ---: | ---: | ---: |
+| Dory, normal | 18:56:06–18:56:12 | 11 | 0 | 0 | 0 | false | 0 | `[]` | 896 | 839 | 2.149625 |
+| Dory, held-out | 18:56:12–18:56:24 | 25 | 6 | 2 | 2 | true | 0 | `[]` | 2,684 | 1,881 | 5.064125 |
+
+Both exited successfully. The normal run used both saved summaries and stored
+a zero-card result. Its trace contained no grounding metadata or redirects.
+The held-out run used only `vSCYL8ySh9g` as summary input and inserted
+`_MEqhFwnp8o` into verification. Its discovery reply omitted grounding metadata
+and returned six inline grounding redirects. Redirect resolution established
+the recorded `grounded=true` diagnostic.
+
+The held-out video's judge rank was **1 among 2 kept results**, from a verified
+pool of 6 including the held-out video. It received grade A and passed the
+quote check with `How looped transformer models trade inference compute for accuracy`.
+The `found` count is measured before inserting the held-out ID. The rank is
+measured after grade and quote validation and before display caps.
+
+The two reruns cost an estimated 7.21375 KRW in total, from the reported tokens
+and zero reported search queries. Billed search queries may be higher. Raw
+receipts have the prefixes `dory-normal-guard-removed` and
+`dory-holdout-guard-removed` in the existing ignored evidence directory. A
+read-only SQLite check confirmed that the normal result persisted and the
+held-out evaluation left that stored result intact.
+
+The author accepts fewer than ten verified candidates as the measured yield.
+These two approved runs complete the live evaluation with that yield.
+
+### Focused checks after guard removal
+
+The following checks ran on the final application sources at `0773214`.
+`VTO_CONTRACT_HOST` named the host rebuilt at that commit.
+
+| Command | Result |
+| --- | --- |
+| `cargo test --locked -p video-translate-overlay --lib recommendations:: --jobs 2` | 4 passed |
+| `cargo build --locked -p video-translate-overlay --bin vto-contract-host --bin vto-web --example recommend_saved --jobs 2` | Build passed |
+| `cargo test --locked -p vto-contract-tests --test recommendations --jobs 2` | 1 passed |
+| `node scripts/verification/playlist-recommendations.mjs artifacts/playlist-recommendations/guard-removal-browser` | Captured 10 playlist states with the isolated stand-in API |
+
+The contract now also checks successful verification without grounding,
+persisted `grounded=false`, tokens-only estimates for zero reported queries,
+successful zero-card results when no IDs are found or none verify, and the
+retryable failure for whitespace-only output. The unit test's obsolete guard
+expectations were replaced with those current behaviors. The browser script
+asserts the new diagnostic alongside the existing stage counts.
+
+The cleanup audit retained the parser, trace, shortlisting, contract, sync
+isolation, library layout, async screen and key-control checks. They guard
+distinct current behaviors. No test was removed and no skip was introduced.
+The focused raw logs are in the ignored
+`artifacts/playlist-recommendations/guard-removal-checks/` directory. The
+repository gate and final verification remain server-owned and pending.
 
 ### Running the evaluation
 
