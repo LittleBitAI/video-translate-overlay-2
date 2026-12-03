@@ -1,0 +1,226 @@
+{
+  "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+  "application_sha256": "cddfc936164a857038ad7067d04ff5adce850f1d3c007455cd42976fb52dc8ce",
+  "collector_sha256": "9980a7a070625134ed1f32a5bb62c10bf251d05bfae97613709a8bb4a0f6c7e5",
+  "owner": "implementation session; affected checks only",
+  "server_gate": "The person reported the pre-review gate passed. The server owns the next round and final verification.",
+  "sanitization": "Local profile/repository prefixes and credential-shaped strings are replaced in logs. stdout/stderr ordering is retained. Trailing blank lines are collapsed to one final newline.",
+  "runs": [
+    {
+      "name": "unit-http",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "video-translate-overlay",
+        "--lib",
+        "web::tests::",
+        "--jobs",
+        "2"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "release": "11",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "rust": "rustc 1.98.1 (48a229cea 2026-09-01)"
+      },
+      "started": "2026-12-03T22:38:31+09:00",
+      "ended": "2026-12-03T22:38:38+09:00",
+      "exit_code": 0,
+      "output": "unit-http.log",
+      "output_sha256": "43306d8aeac2ca6cd7b921bbf6e065f7166cc77e05c4a8edb32cf6e82f2151c0",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "name": "unit-recommendations",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "video-translate-overlay",
+        "--lib",
+        "recommendations::",
+        "--jobs",
+        "2"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "release": "11",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "rust": "rustc 1.98.1 (48a229cea 2026-09-01)"
+      },
+      "started": "2026-12-03T22:38:38+09:00",
+      "ended": "2026-12-03T22:38:39+09:00",
+      "exit_code": 0,
+      "output": "unit-recommendations.log",
+      "output_sha256": "9339ddf80fb1fbd8eb2534adfe59ea7a36e11116bea7e7e6dacf691365f56607",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "name": "build",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "video-translate-overlay",
+        "--bin",
+        "vto-contract-host",
+        "--bin",
+        "vto-web",
+        "--jobs",
+        "2"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "release": "11",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "rust": "rustc 1.98.1 (48a229cea 2026-09-01)"
+      },
+      "started": "2026-12-03T22:38:39+09:00",
+      "ended": "2026-12-03T22:38:47+09:00",
+      "exit_code": 0,
+      "output": "build.log",
+      "binaries": [
+        {
+          "name": "vto-contract-host.exe",
+          "sha256": "429aadf261d4863820b8f4f9faff8e7b709c00c886ec336f65fa6eca089b87d4"
+        },
+        {
+          "name": "vto-web.exe",
+          "sha256": "fc131c92687a803528fb502a04f0f059604f3f6c44794ab617b832a3e91bb4cb"
+        }
+      ],
+      "output_sha256": "6b7cac0e7de8d752214cf9084f8e2fd249c4245f73d5a04391d04c117c0d86e8",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "name": "contract",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "vto-contract-tests",
+        "--test",
+        "recommendations",
+        "--jobs",
+        "2",
+        "--",
+        "--nocapture"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "release": "11",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "rust": "rustc 1.98.1 (48a229cea 2026-09-01)"
+      },
+      "started": "2026-12-03T22:38:48+09:00",
+      "ended": "2026-12-03T22:38:50+09:00",
+      "exit_code": 0,
+      "output": "contract.log",
+      "binaries": [
+        {
+          "name": "vto-contract-host.exe",
+          "sha256": "429aadf261d4863820b8f4f9faff8e7b709c00c886ec336f65fa6eca089b87d4"
+        },
+        {
+          "name": "vto-web.exe",
+          "sha256": "fc131c92687a803528fb502a04f0f059604f3f6c44794ab617b832a3e91bb4cb"
+        }
+      ],
+      "output_sha256": "92bb99ddfe8621f4fd2a2342a0f7cb292afe09cae3eb5b8587a0daa7175bb02b",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "name": "ui",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "-c",
+        "vitest.ui.config.ts",
+        "tests/ui/recommendations.test.ts",
+        "tests/ui/library.test.ts",
+        "tests/ui/library-layout.test.ts",
+        "tests/ui/preferences.test.ts"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "node": "v24.18.0"
+      },
+      "started": "2026-12-03T22:38:52+09:00",
+      "ended": "2026-12-03T22:39:00+09:00",
+      "exit_code": 0,
+      "output": "ui.log",
+      "output_sha256": "073b94a2e158a5d345880e923699cf554873a2330709a5ed07c9265086c0c2a7",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "name": "screens-build",
+      "command": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "environment": {
+        "platform": "Windows",
+        "version": "10.0.26200",
+        "arch": "AMD64",
+        "node": "v24.18.0"
+      },
+      "started": "2026-12-03T22:39:00+09:00",
+      "ended": "2026-12-03T22:39:02+09:00",
+      "exit_code": 0,
+      "output": "screens-build.log",
+      "output_sha256": "58491cdf3cd12361ab917fe9cc82daa41609141bf22869ad255c8e65216f7890",
+      "expected_exit_code": 0,
+      "status": "executed"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/verification/playlist-recommendations.mjs",
+        "artifacts/playlist-recommendations/review-round-1/browser"
+      ],
+      "source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "started": "2026-12-03T22:40:06+09:00",
+      "ended": "2026-12-03T22:40:19+09:00",
+      "exit_code": 0,
+      "output": "browser.log",
+      "output_sha256": "08e56722bfbaf486a5efe3bff5a5ddacc7734f69958f5ab8ae42411deaa9aa34",
+      "expected_exit_code": 0,
+      "status": "executed",
+      "environment": {
+        "observed_at": "2026-12-03T13:40:07.773Z",
+        "platform": "win32",
+        "os": "Windows 11 Home",
+        "release": "10.0.26200",
+        "arch": "x64",
+        "node": "v24.18.0",
+        "playwright": "1.61.0",
+        "provider": "isolated loopback stand-ins",
+        "chromium": "149.0.7827.55"
+      }
+    }
+  ]
+}

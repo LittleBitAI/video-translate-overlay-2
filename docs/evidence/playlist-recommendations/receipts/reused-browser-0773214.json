@@ -1,0 +1,149 @@
+{
+  "status": "historical, superseded by browser.json",
+  "environment_at_execution": "Windows and headless Chromium; exact versions were not recorded in this older report",
+  "report": {
+    "build": {
+      "head": "0773214234d69a7a3d32458059acb0c921600369",
+      "pid": 31332
+    },
+    "measurements": [
+      {
+        "width": 384,
+        "height": 854,
+        "state": "missing-key",
+        "button": {
+          "x": 16,
+          "y": 266.390625,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 384
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "state": "missing-key",
+        "button": {
+          "x": 296,
+          "y": 137,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 1265
+      },
+      {
+        "width": 384,
+        "height": 854,
+        "state": "button",
+        "button": {
+          "x": 16,
+          "y": 266.390625,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 384
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "state": "button",
+        "button": {
+          "x": 296,
+          "y": 137,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 1265
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "state": "running",
+        "button": {
+          "x": 296,
+          "y": 137,
+          "width": 119.625,
+          "height": 44
+        },
+        "scrollWidth": 1265
+      },
+      {
+        "width": 384,
+        "height": 854,
+        "state": "running",
+        "button": {
+          "x": 16,
+          "y": 266.390625,
+          "width": 119.625,
+          "height": 44
+        },
+        "scrollWidth": 384
+      },
+      {
+        "width": 384,
+        "height": 854,
+        "state": "result-cards",
+        "button": {
+          "x": 16,
+          "y": 266.390625,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 384
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "state": "result-cards",
+        "button": {
+          "x": 296,
+          "y": 137,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 1265
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "state": "fewer-than-ten",
+        "button": {
+          "x": 296,
+          "y": 137,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 1265
+      },
+      {
+        "width": 384,
+        "height": 854,
+        "state": "fewer-than-ten",
+        "button": {
+          "x": 16,
+          "y": 266.390625,
+          "width": 66,
+          "height": 44
+        },
+        "scrollWidth": 384
+      }
+    ],
+    "stages": [
+      {
+        "found": 10,
+        "grounded": true,
+        "judged": 10,
+        "shown": 10,
+        "verified": 10
+      },
+      {
+        "found": 10,
+        "grounded": true,
+        "judged": 2,
+        "shown": 2,
+        "verified": 2
+      }
+    ],
+    "captured": 10
+  }
+}

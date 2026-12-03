@@ -1,0 +1,41 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests\recommendations.rs (target\debug\deps\recommendations-8fd4a937dddc07d3.exe)
+
+running 1 test
+test recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs ... FAILED
+
+failures:
+
+---- recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs stdout ----
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=cc25e68fb968a7a3c7fb7222ff571ce06b05df37 pid=10580
+
+thread 'recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs' (27516) panicked at contract-tests\tests\recommendations.rs:223:5:
+assertion `left == right` failed
+  left: Array [String("attention lectures"), String("transformer lectures")]
+ right: Array [String("attention lectures"), String("transformer lectures"), String("attention lectures")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+contract test failed: its app data is kept in "<user-profile>\\AppData\\Local\\Temp\\vto-contract-24604-1796304762770719400-0"; host log:
+[vto] api key stored (…WXYZ)
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d create-resolve ms=9 hint=true ok=true
+[vto] job 17cd6af3-8848-4ae8-aa16-65c953f7f58d created for 27444cb4e82e9531b27efddba989dbcb2c6bd955bced430da5e2177187108c36
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d resolve ms=0 hint=true reused=true try=0 ok=true
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d model ms=0 fetched=false
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d transfer ms=36 bytes=384044 try=0 ok=true
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d decode ms=24 samples=192000
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d vad ms=4 plan=2 regions=1 speech_ms=11400 from=0
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d model-load ms=0
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d region i=0 start_ms=300 audio_ms=11400 ms=1147 segs=4
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d infer ms=1147 audio_ms=11400 wall_ms=1160
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d glossary ms=18 cues=4
+[vto] timing job 17cd6af3-8848-4ae8-aa16-65c953f7f58d translate ms=48 cues=4 sentences=4 calls=4 in_flight=8
+[vto] job 17cd6af3-8848-4ae8-aa16-65c953f7f58d ready
+[vto] summary 27444cb4e82e9531b27efddba989dbcb2c6bd955bced430da5e2177187108c36: input=465 output=84 cost_krw=0.3513 ok=true
+
+
+
+failures:
+    recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.60s
+
+error: test failed, to rerun pass `-p vto-contract-tests --test recommendations`

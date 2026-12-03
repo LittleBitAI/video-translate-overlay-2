@@ -1,5 +1,62 @@
 # Playlist recommendations evidence
 
+## Review round 1 repairs and inspectable receipts
+
+The repaired application and collectors were committed as
+`c951eecebed054099f5971308db83ef3aca0d93c` before the focused executions.
+The receipts below are tracked, sanitized outputs. They include the environment,
+measured server revision and binary hash, expected and observed values, source
+inventories and command output. The receipt commit adds only evidence and this
+record. Application and collector source inventories therefore also describe
+that descendant.
+
+| Receipt | What a reviewer can inspect |
+| --- | --- |
+| [API and browser](receipts/browser.json) | 30 expected/observed assertions, HTTP statuses, 10 captures, served document/script/style hashes, Chromium and host environment, server build identity and application/collector inventories |
+| [Focused executions](receipts/focused-checks.json) | Exact commands, environments, exit codes, binary hashes and hashes of the retained output files |
+| [HTTP tests](receipts/unit-http.log), [recommendation tests](receipts/unit-recommendations.log), [contract](receipts/contract.log), [UI](receipts/ui.log) | Complete focused test output, including each named result and the contract hosts' measured revisions |
+| [Backend build](receipts/build.log), [screen build](receipts/screens-build.log), [browser run](receipts/browser.log) | Complete build and browser execution output |
+| [Before repair](receipts/before-repair.json) | Failing regression checks, their output files and the initial stale-host launch refusal, which supplies no passing or behavioral evidence |
+| [Existing paid trials](receipts/live-evaluation.json) | Sanitized results and identities for eight earlier real calls, their expected/observed stage counts, query occurrences, costs and held-out rank |
+| [Earlier browser report](receipts/reused-browser-0773214.json) | Original historical report, explicitly superseded by the fresh API/browser execution |
+
+`scoped_http_reads_accept_matching_generations_and_reject_stale_generations`
+passed over actual HTTP requests for recommendation, summary and playback
+reads, both with the standalone account state and a configured synthetic
+account provider. `supplied_http_generations_must_be_unsigned_integers`
+passed its table of malformed query/body values and ambiguous duplicate values.
+The common query conversion fixes the reported recommendation route and two
+other account-scoped reads, summary and playback.
+
+The recommendation contract passed after retaining every nonempty query
+occurrence. Its original three-query fixture now expects 62.93 KRW. A table
+also covers no queries, repeated text, different text and empty or non-string
+entries. The only query-deduplication site was in discovery metering. The API
+description and backend design carried the same mistaken wording, and the
+README now explicitly includes repeated text.
+
+The paid calls are reused with their original identities. They all reported
+zero search queries, so the metering repair changes none of those estimates.
+Their runner calls the production library API directly, so HTTP query decoding
+does not apply to them. Exact historical OS versions were not recorded, and
+the first failed DIT receipt lacks a measured revision and command. Those
+limits are explicit in the export. The current offline and browser receipts
+record their environment directly. The new recommendation and account evidence
+uses loopback stand-ins and a synthetic account provider.
+
+Run the read-only evidence audit at the candidate head.
+
+```sh
+node scripts/verification/playlist-recommendations.mjs --audit
+```
+
+It compares both source inventories with the current head, checks the
+API/browser assertions and verifies the ten tracked screenshot hashes.
+The fresh screenshots are byte-for-byte identical to the approved captures.
+The cleanup audit retained all existing checks and the new regression tables.
+No test was removed or skipped. The task owner reported the pre-review server
+gate passed. The server owns subsequent round checks and final verification.
+
 ## Rendered states
 
 Chromium rendered the built application at 1280×720 and 384×854 against
@@ -58,7 +115,8 @@ runner. The contract tests used the rebuilt host through
 | `npx vitest run -c vitest.ui.config.ts tests/ui/recommendations.test.ts tests/ui/library.test.ts tests/ui/library-layout.test.ts tests/ui/preferences.test.ts` | 60 passed |
 | `npm run build` | Build passed |
 
-The repository gate and final verification are server-owned and pending.
+These are the pre-review focused results. The task owner subsequently reported
+the server gate passed; repaired-source results are in the receipts above.
 
 ## Live evaluation
 
@@ -236,7 +294,7 @@ isolation, library layout, async screen and key-control checks. They guard
 distinct current behaviors. No test was removed and no skip was introduced.
 The focused raw logs are in the ignored
 `artifacts/playlist-recommendations/guard-removal-checks/` directory. The
-repository gate and final verification remain server-owned and pending.
+server owns subsequent round checks and final verification.
 
 ### Running the evaluation
 

@@ -1,0 +1,65 @@
+[
+  {
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "video-translate-overlay",
+      "--lib",
+      "web::tests::",
+      "--jobs",
+      "2"
+    ],
+    "exit_code": 101,
+    "name": "before-http",
+    "kind": "regression failures on unfixed HTTP dispatch",
+    "baseline_application_revision": "cc25e68fb968a7a3c7fb7222ff571ce06b05df37",
+    "test_sources": "development regression assertions; successful current-source runs are listed in focused-checks.json",
+    "eligible_as_passing_evidence": false,
+    "output": "before-http.log",
+    "output_sha256": "cdeefc81687a51d3f1a35682731738d3c690270bf89407851736ca99d61267cf"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "vto-contract-tests",
+      "--test",
+      "recommendations",
+      "--jobs",
+      "2"
+    ],
+    "exit_code": 101,
+    "name": "before-query-meter",
+    "kind": "launch identity mismatch; not behavioral evidence",
+    "baseline_application_revision": "cc25e68fb968a7a3c7fb7222ff571ce06b05df37",
+    "test_sources": "development regression assertions; successful current-source runs are listed in focused-checks.json",
+    "eligible_as_passing_evidence": false,
+    "output": "before-query-meter.log",
+    "output_sha256": "dca29228d9ff80185e8b1a5a29dfc54faf6a24b37c0313737f973cdf8b6b620a"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "-p",
+      "vto-contract-tests",
+      "--test",
+      "recommendations",
+      "--jobs",
+      "2"
+    ],
+    "exit_code": 101,
+    "name": "before-query-meter-rebuilt",
+    "kind": "reported occurrence regression failure on rebuilt unfixed host",
+    "baseline_application_revision": "cc25e68fb968a7a3c7fb7222ff571ce06b05df37",
+    "test_sources": "development regression assertions; successful current-source runs are listed in focused-checks.json",
+    "eligible_as_passing_evidence": false,
+    "output": "before-query-meter-rebuilt.log",
+    "output_sha256": "edbf97446a3e7f74d5867a5c20a49fec70b1d9ec7e45b8f34a3bcc3429285ad1"
+  }
+]

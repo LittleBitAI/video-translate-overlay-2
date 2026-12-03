@@ -1,0 +1,15 @@
+
+> video-translate-overlay-2@0.1.9 build
+> vite build
+
+오후 10:39:02 [vite-plugin-svelte] no Svelte config found at <repository> - using default configuration.
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 138 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:  0.38 kB
+dist/assets/index-D2nCBH8a.css   27.98 kB │ gzip:  6.11 kB
+dist/assets/index-Dt6an_yJ.js   134.30 kB │ gzip: 45.18 kB
+
+✓ built in 567ms

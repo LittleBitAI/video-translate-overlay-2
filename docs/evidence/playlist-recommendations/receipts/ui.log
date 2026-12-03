@@ -1,0 +1,12 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:5:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오후 10:38:54 [vite-plugin-svelte] no Svelte config found at <repository> - using default configuration.
+
+ RUN  v5.1.0 <repository>
+
+
+ Test Files  4 passed (4)
+      Tests  60 passed (60)
+   Start at  22:38:54
+   Duration  5.69s (tests 71%, worker 22%, import 7%)
