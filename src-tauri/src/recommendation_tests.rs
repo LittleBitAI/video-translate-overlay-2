@@ -46,10 +46,11 @@ fn discovery_collects_bare_ids_and_resolved_citations_and_checks_the_named_sourc
         .all(|id| found.ids.contains(*id)));
     assert_eq!(found.credentials.len(), 1);
     assert_eq!(found.credentials["bareTest001"].url, cited);
+    assert!(found.grounded);
 }
 
 #[test]
-fn discovery_accepts_resolved_grounding_redirect_in_text_when_metadata_is_absent() {
+fn discovery_verifies_ids_without_grounding_and_records_grounding_as_a_diagnostic() {
     let candidate = json!({});
     let url = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fixture";
     let text = format!("See [lecture]({url}) and bareTest001");
@@ -62,11 +63,33 @@ fn discovery_accepts_resolved_grounding_redirect_in_text_when_metadata_is_absent
     assert!(discovery.ids.contains("bareTest001"));
     assert!(discovery.ids.contains("fromCite001"));
     assert!(discovery.credentials.is_empty());
+    assert!(discovery.grounded);
 
-    assert!(discover(&text, &candidate, false, |_| None).is_err());
+    let unresolved = discover(url, &candidate, false, |_| None).unwrap();
+    assert!(unresolved.ids.is_empty());
+    assert!(!unresolved.grounded);
     let generic = "https://www.google.com/url?q=https%3A%2F%2Fyoutu.be%2FfromCite001";
-    assert!(discover(generic, &candidate, false, |_| Some(target.clone())).is_err());
-    assert!(discover(target.as_str(), &candidate, false, Some).is_err());
+    let generic = discover(generic, &candidate, false, |_| Some(target.clone())).unwrap();
+    assert!(generic.ids.contains("fromCite001"));
+    assert!(!generic.grounded);
+    let plain = discover(
+        "https://www.youtube.com/watch?v=fromCite001",
+        &candidate,
+        false,
+        Some,
+    )
+    .unwrap();
+    assert_eq!(plain.ids, BTreeSet::from(["fromCite001".into()]));
+    assert!(!plain.grounded);
+    assert!(discover("No videos found.", &candidate, false, Some)
+        .unwrap()
+        .ids
+        .is_empty());
+    assert!(discover("", &candidate, false, Some).is_err());
+    assert!(discover(" \n\t", &candidate, false, Some).is_err());
+    assert!(discover("No videos found.", &candidate, true, Some)
+        .unwrap()
+        .grounded);
 }
 
 #[test]

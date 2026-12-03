@@ -40,7 +40,7 @@
           "recommendation_action":{"type":"string","enum":["run","dismiss"]},"video_id":{"type":"string","description":"Required for dismiss"}
         }}}}},
         "responses": {
-          "200":{"description":"For run: stages (found, verified, judged, shown), summarized, left_out, input_tokens, output_tokens, reported_queries, cost_krw and either cards or failure. A failed run may include previous with the last successful result. Cards contain video_id, title, channel, subscribers, duration_seconds, grade, reason, builds_on, builds_on_title, evidence_quote and a nullable credential with note and url. For dismiss: dismissed=true."},
+          "200":{"description":"For run: stages (found, verified, judged, shown, grounded), summarized, left_out, input_tokens, output_tokens, reported_queries, cost_krw and either cards or failure. grounded is a diagnostic boolean for grounding metadata, reported queries or a resolved grounding redirect and never gates verification. IDs from reply text, citations and resolved redirects go to YouTube verification regardless of grounding metadata. A nonempty reply with no eligible IDs returns zero cards; empty text without citations is a failure. A failed run may include previous with the last successful result. Cards contain video_id, title, channel, subscribers, duration_seconds, grade, reason, builds_on, builds_on_title, evidence_quote and a nullable credential with note and url. Credential notes require a cited source. For dismiss: dismissed=true."},
           "404":{"description":"Playlist missing"},
           "409":{"description":"Account changed or run already pending"},
           "422":{"description":"Playlist has no stored summary"},

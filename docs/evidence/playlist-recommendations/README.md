@@ -98,11 +98,11 @@ candidate, finish reason `STOP` and 2,520 characters of text. `groundingMetadata
 also omitted those fields and returned six inline redirect links. Billed
 queries may be higher than those reported in the response. [Google Search grounding billing](https://aistudio.google.com/docs/google-search#counting-billed-search-queries)
 
-The fix resolves links before deciding whether the response is grounded.
-A resolvable link from a Google grounding redirect host permits verification
-when metadata is absent. An ordinary YouTube URL, a general Google redirect
-and an unresolved grounding redirect each fail that check in the focused
-test. The corrected live trial passed three candidates to the judge. The
+At `37881b4`, the fix resolved links before deciding whether the response was
+grounded. That version permitted verification after a grounding redirect
+resolved and refused ordinary links without grounding evidence. The spec
+author subsequently directed removal of that guard. The corrected live trial
+at `37881b4` passed three candidates to the judge. The
 judge kept one A-grade video from Julia Turc, with 86,900 subscribers reported
 by YouTube. Its reason connects the playlist's diffusion transformers lecture
 to diffusion-based language models. The credential note is unconfirmed.
@@ -147,8 +147,8 @@ The two summary calls prepared the existing videos before either trial.
 
 | Trial | Found | Verified | Judged | Shown | Reported query count | Reported queries |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Dory, normal | 0 | 0 | 0 | 0 | 0 | None reported |
-| Dory, held-out | 0 | 0 | 0 | 0 | 0 | None reported |
+| Dory, normal, stopped by the removed guard | 0 | 0 | 0 | 0 | 0 | None reported |
+| Dory, held-out, stopped by the removed guard | 0 | 0 | 0 | 0 | 0 | None reported |
 
 Both discovery replies had one candidate with finish reason `STOP`. Neither
 included grounding metadata, citations or inline grounding redirects. The normal
@@ -169,6 +169,22 @@ summary calls brought the total to 12.2434375 KRW. Billed search queries may
 be higher than the zero reported queries. Raw receipts are in the ignored
 `artifacts/playlist-recommendations/live-evaluation-e9f2f41/` directory.
 
+### Guard removal following the spec author's answer
+
+Revision 3 remains in force. The author's answer requires IDs from reply
+text, citations and resolved redirects to reach YouTube verification with or
+without grounding metadata. `stages.grounded` records grounding metadata,
+reported queries or a resolved grounding redirect as a diagnostic. Empty text
+without citations remains a failure. Nonempty replies with no IDs or no
+eligible candidates complete with zero cards.
+
+The next two live calls require the person's approval. Both use Dory and the
+current prompt on the same isolated copy. The held-out run excludes
+`_MEqhFwnp8o` from the summaries and inserts it into verification. The evidence
+will record the verified pool size and rank, including a rejected held-out
+result or a rank of 1 of 1. The latter provides no ranking comparison. The
+author accepts fewer than ten verified candidates as the measured yield.
+
 ### Running the evaluation
 
 Use an isolated `app.sqlite3` under the ignored `artifacts/` directory.
@@ -188,8 +204,7 @@ target/debug/examples/recommend_saved.exe artifacts/<isolated-copy> <playlist-id
 
 Record the found, verified, judged and shown counts, the reported queries
 and their count, and the estimated cost for each real playlist. Gemini can
-bill for queries that it omits from the API response. Stop and record the
-yield when fewer than ten verify, then get a spec decision before adding
-any other source. The held-out run removes the video's summary from the
+bill for queries that it omits from the API response. Record the measured
+yield when fewer than ten verify. The held-out run removes the video's summary from the
 prompt, inserts its ID into the pool before verification and records its
 rank among validated judge results before display caps.

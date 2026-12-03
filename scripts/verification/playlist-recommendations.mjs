@@ -101,7 +101,7 @@ try {
   await Promise.all(views.map(({ page }) => panel(page).getByRole('heading', { name: '추천 영상 10개' }).waitFor()));
   const read = () => request('/library/recommendations?playlist_id=' + encodeURIComponent(playlist));
   const { last } = await read();
-  assert.deepEqual(last.stages, { found: 10, verified: 10, judged: 10, shown: 10 });
+  assert.deepEqual(last.stages, { found: 10, verified: 10, judged: 10, shown: 10, grounded: true });
   assert.equal(last.summarized, 1);
   assert.equal(last.left_out, 1);
   await capture('result-cards', '추천');
@@ -115,7 +115,7 @@ try {
   await openPlaylist(views[1]);
   await Promise.all(views.map(({ page }) => panel(page).getByRole('heading', { name: '추천 영상 2개' }).waitFor()));
   const fewer = (await read()).last;
-  assert.deepEqual(fewer.stages, { found: 10, verified: 2, judged: 2, shown: 2 });
+  assert.deepEqual(fewer.stages, { found: 10, verified: 2, judged: 2, shown: 2, grounded: true });
   await capture('fewer-than-ten', '추천');
 
   const report = { build: await request('/build'), measurements, stages: [last.stages, fewer.stages], captured: measurements.length };

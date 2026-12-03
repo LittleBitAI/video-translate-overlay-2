@@ -28,6 +28,7 @@ const IDS: [&str; 13] = [
 struct Seen {
     calls: Vec<(String, Value)>,
     fail_judge: bool,
+    discovery_text: Option<String>,
 }
 
 fn fixture(req: &HttpRequest, seen: &Mutex<Seen>) -> Option<HttpResponse> {
@@ -77,7 +78,9 @@ fn fixture(req: &HttpRequest, seen: &Mutex<Seen>) -> Option<HttpResponse> {
     seen.calls.push((stage.into(), body));
     let mut response = json!({"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":220,"thoughtsTokenCount":80}});
     let mut candidate = json!({});
-    let answer = if stage == "playlist_discovery" {
+    let answer = if stage == "playlist_discovery" && seen.discovery_text.is_some() {
+        seen.discovery_text.clone().unwrap()
+    } else if stage == "playlist_discovery" {
         let videos: Vec<_> = IDS[..12].iter().map(|id| {
             json!({"video_id":id,"credential_note":"대학 컴퓨터과학 교수입니다.",
                 "credential_source":if *id == "keepEdge001" { CITE } else { "https://university.example/made-up" }})
@@ -212,7 +215,7 @@ fn recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs() 
     assert_eq!(result.status, 200, "{result:?}");
     assert_eq!(
         result.body["stages"],
-        json!({"found":13,"verified":4,"judged":3,"shown":3})
+        json!({"found":13,"verified":4,"judged":3,"shown":3,"grounded":true})
     );
     assert_eq!(result.body["summarized"], 1);
     assert_eq!(result.body["left_out"], 1);
@@ -319,6 +322,40 @@ fn recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs() 
             .len(),
         1
     );
+    seen.lock().unwrap().discovery_text = Some("https://www.youtube.com/watch?v=onlyCite001".into());
+    let ungrounded = recommendations(&mut app, id, "run", None);
+    assert_eq!(ungrounded.status, 200);
+    assert_eq!(
+        ungrounded.body["stages"],
+        json!({"found":1,"verified":1,"judged":1,"shown":1,"grounded":false})
+    );
+    assert_eq!(ungrounded.body["cards"][0]["video_id"], "onlyCite001");
+    assert_eq!(ungrounded.body["reported_queries"], json!([]));
+    assert!((ungrounded.body["cost_krw"].as_f64().unwrap() - 2.03).abs() < 1e-9);
+    app.restart();
+    assert_eq!(
+        recommendations(&mut app, id, "get", None).body["last"]["stages"]["grounded"],
+        false
+    );
+
+    for (text, found) in [
+        ("No videos found.", 0),
+        ("https://www.youtube.com/watch?v=missing0001", 1),
+    ] {
+        seen.lock().unwrap().discovery_text = Some(text.into());
+        let empty = recommendations(&mut app, id, "run", None);
+        assert_eq!(empty.status, 200);
+        assert_eq!(
+            empty.body["stages"],
+            json!({"found":found,"verified":0,"judged":0,"shown":0,"grounded":false})
+        );
+        assert_eq!(empty.body["cards"], json!([]));
+        assert!(empty.body["failure"].is_null());
+    }
+    seen.lock().unwrap().discovery_text = Some(" \n\t".into());
+    let blank = recommendations(&mut app, id, "run", None);
+    assert_eq!(blank.status, 200);
+    assert!(blank.body["failure"].is_string());
     assert_eq!(
         app.app_call("DELETE", "/settings/youtube-key", Value::Null)
             .status,

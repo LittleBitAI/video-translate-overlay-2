@@ -188,9 +188,14 @@ the `google_search` tool. Titles, descriptions, channel names and durations
 for verified candidates go to a separate Gemini judge request with the same
 summaries. The app sends YouTube only the verification key and batches of
 video IDs and channel IDs. The app follows Google Search grounding redirects
-from the reply text or citations without forwarding either key. When Gemini
-omits the grounding metadata, a successfully resolved grounding redirect
-still allows the candidate IDs to go to YouTube verification.
+from the reply text or citations without forwarding either key. IDs from
+reply text, citations and resolved redirects all go to YouTube verification
+whether Gemini returned grounding metadata. Credential notes require a cited
+source. The run records `stages.grounded` when the reply has grounding metadata,
+a reported query or a resolved grounding redirect. This diagnostic never
+changes candidate eligibility. A nonempty reply yielding no IDs or no verified
+candidates completes with zero cards. Empty reply text without citations
+produces an error and a retry.
 
 `videos.list` checks availability, privacy, live status and a duration of
 at least five minutes. `channels.list` supplies the disclosed subscriber

@@ -175,7 +175,7 @@ fn request_in(
             };
             let youtube = youtube_data::Client::new(core, &youtube_key);
             let mut meter = Meter::default();
-            let mut stages = json!({"found":0,"verified":0,"judged":0,"shown":0});
+            let mut stages = json!({"found":0,"verified":0,"judged":0,"shown":0,"grounded":false});
             let outcome = recommend(
                 library,
                 &gemini,
@@ -259,7 +259,9 @@ fn recommend(
             discovery_shape(&reply, &text)
         ));
     }
+    stages["grounded"] = json!(metadata.is_object() || !meter.queries.is_empty());
     let mut discovery = discover(&text, candidate, !meter.queries.is_empty(), resolve)?;
+    stages["grounded"] = json!(discovery.grounded);
     stages["found"] = json!(discovery.ids.len());
     if let Some(id) = holdout {
         stages["held_out"] = json!({"video_id":id,"rank":null});
@@ -283,6 +285,13 @@ fn recommend(
     let evaluated = checked_cards(&reply, summaries, &videos, &discovery.credentials);
     stages["judged"] = json!(evaluated.len());
     if let Some(id) = holdout {
+        stages["held_out"]["judge_row"] = reply["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["video_id"] == id)
+            .cloned()
+            .unwrap_or(Value::Null);
         stages["held_out"]["rank"] = json!(evaluated
             .iter()
             .position(|card| card.video_id == id)
@@ -380,6 +389,7 @@ struct Credential {
 }
 
 struct Discovery {
+    grounded: bool,
     ids: BTreeSet<String>,
     credentials: BTreeMap<String, Credential>,
 }
@@ -483,11 +493,10 @@ fn discover(
         })
         .collect();
 
-    // Gemini can put grounding redirects directly in the text and omit its metadata.
     let followed_grounding = resolved
         .iter()
         .any(|(source, target)| grounding_redirect(source) && target.is_some());
-    if cites.is_empty() && (text.trim().is_empty() || (!reported_queries && !followed_grounding)) {
+    if cites.is_empty() && text.trim().is_empty() {
         return Err(bad_reply());
     }
 
@@ -533,7 +542,11 @@ fn discover(
             },
         );
     }
-    Ok(Discovery { ids, credentials })
+    Ok(Discovery {
+        grounded: metadata.is_object() || reported_queries || followed_grounding,
+        ids,
+        credentials,
+    })
 }
 
 fn korean(text: &str) -> bool {
