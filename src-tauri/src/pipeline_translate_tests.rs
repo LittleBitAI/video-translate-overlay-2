@@ -156,7 +156,14 @@ fn a_continued_remake_publishes_its_draft_and_a_restored_one_cannot_continue() {
     };
     let selected = |store: &Store| store.library().unwrap()["videos"][0]["versions"].as_array().unwrap().iter().find(|v| v["selected"] == true).unwrap()["id"].as_str().unwrap().to_string();
 
-    let played = |store: &Store| crate::api::subtitles(store, &key).unwrap();
+    // This check is about which saved version is played; the digest that
+    // identifies the served version is asserted separately.
+    let played = |store: &Store| {
+        let mut body = crate::api::subtitles(store, &key).unwrap();
+        assert_eq!(body["subtitle_version_digest"].as_str().map(str::len), Some(64));
+        body.as_object_mut().unwrap().remove("subtitle_version_digest");
+        body
+    };
     let was = json!({"video_key": key, "duration_ms": 5000, "source_language": "en", "cues": [{"seq": 0, "start_ms": 0, "end_ms": 900, "text_ko": "예전 번역"}]});
 
     // Continued: only the untranslated draft cue is asked, and the draft is published.
