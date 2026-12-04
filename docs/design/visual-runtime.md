@@ -215,3 +215,7 @@ Offline only; no paid call is made by this runtime.
 The Softmax fixture computes probabilities with a max-shifted exponentiation; the
 check compares its rendered values at temperatures 0.1, 1 and 5 with an
 independent stable softmax in the test to within 0.0001 absolute probability.
+
+Machine receipts for these checks, including the environment, the built head
+identity and the packaged worker probe, are in
+[the visual runtime evidence](../evidence/visual-runtime/receipts.md).
