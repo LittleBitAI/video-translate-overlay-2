@@ -201,6 +201,7 @@ fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page
     // before the dialog and record only while it is still current. A reload
     // can replace the document while the person is answering.
     let document = core.svc.browser.document_generation();
+    crate::log(format!("embedded confirmation asked by a reader action for {page}"));
     if !core.svc.browser.confirm_embedded(caller, page, title) {
         return Ok(false);
     }

@@ -128,7 +128,18 @@ try {
       .then((reply) => { window.__vtoLate = { reply }; })
       .catch((error) => { window.__vtoLate = { status: error?.status, error: error?.error }; });
   }, { url: YT, generation: status.generation, digest });
-  const report = await until(() => site.evaluate(() => window.__vtoLate), (v) => !!v, 'report after the late answer', 20_000);
+  receipt.steps.extra_dialogs = [];
+  const report = await until(async () => {
+    const extra = display('-Action', 'dialog', '-Title', EMBED_PROMPT);
+    if (extra.found) {
+      // The deferred navigation re-delivers the page's pending ask for the
+      // replacement document; declining it grants nothing and cannot approve
+      // the video, and it must not hold the report command.
+      receipt.steps.extra_dialogs.push(display('-Action', 'dialog', '-Title', EMBED_PROMPT, '-Button', '7')); // IDNO
+      return undefined;
+    }
+    return site.evaluate(() => window.__vtoLate);
+  }, (v) => v !== undefined, 'report after the late answer', 30_000);
   if (report?.status !== 403 || report?.error !== 'wrong_page') {
     throw new Error(`the replacement document inherited the late answer: ${JSON.stringify(report)}`);
   }

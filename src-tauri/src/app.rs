@@ -616,8 +616,20 @@ pub fn run() {
             if webview.label() != SITE {
                 return;
             }
-            if let Some(core) = webview.app_handle().try_state::<Arc<Core>>() {
-                site_page_load(&core, payload.event(), payload.url().as_str());
+            let Some(core) = webview.app_handle().try_state::<Arc<Core>>() else { return; };
+            match payload.event() {
+                // The pre-script seam: only the grant is touched, never the
+                // webview, so it is safe to run inside the page-load callback.
+                tauri::webview::PageLoadEvent::Started => core.svc.browser.forget_video_grant(),
+                tauri::webview::PageLoadEvent::Finished => {
+                    let core = core.inner().clone();
+                    let url = payload.url().to_string();
+                    // Retiring the companion takes its slot and calls into the
+                    // webview, which can wait on this UI thread (another worker
+                    // may hold the slot while waiting for it): hand the work to
+                    // a worker instead of blocking the callback's thread.
+                    std::thread::spawn(move || site_page_load(&core, tauri::webview::PageLoadEvent::Finished, &url));
+                }
             }
         })
         .setup(move |app| {

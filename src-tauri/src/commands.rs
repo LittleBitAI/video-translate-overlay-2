@@ -197,6 +197,7 @@ pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>
                     // only if that document is still current once the dialog
                     // closes. A reload may have replaced it while it was open.
                     let document = core.svc.browser.document_generation();
+                    crate::log(format!("embedded confirmation asked by create_job for {page_url}"));
                     if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) {
                         core.svc.browser.grant_video_if_current(&caller, key, document);
                     }
