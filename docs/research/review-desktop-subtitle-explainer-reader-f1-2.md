@@ -269,9 +269,13 @@ found in the foreground and answered Yes; the companion receives
 reloads again and requires `create_job` to ask the dialog again before the
 report is accepted with the stored job reused. The receipt (`source.head
 303e0f3e…`, `dirty: []`) and the three dialog PNGs are committed under
-`docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`). The
-re-run for round 6 adds `embedded_late`: a dialog left open across a reload,
-answered Yes, with the replacement document's report still `403 wrong_page`.
+`docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`).
+Round 6's ordering has its own focused native run,
+`docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs`: it
+leaves the dialog open across a reload, answers Yes, and requires the
+replacement document's report to be `403 wrong_page`, with the app log
+recording the discarded answer; its receipt is
+`windows/late-confirmation.json`.
 
 Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries this result.
