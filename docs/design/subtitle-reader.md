@@ -221,7 +221,11 @@ The site overlay receives only the two narrow commands:
   detach a mutation: it invalidates the pending resume, not the reader. A
   player session the page retires is closed for good: the slot remembers the
   players that retired, and any later mutation from them — a report, hide or
-  retire — is discarded. A player that merely loses the slot to another
+  retire — is discarded. A retirement is recorded even when it arrives after
+  another reporter owns the slot and therefore may not clear the displayed
+  reader: recording the retirement and clearing the slot are separate, so the
+  removed player's held report or opener cannot return after the replacement
+  reader closes. A player that merely loses the slot to another
   reporter is not closed: a lecture page's own overlay and an embedded
   player's forwarded reports alternate under the same document, and both stay
   live. While the reader is open, an ordinary report from a different player

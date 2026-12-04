@@ -638,11 +638,16 @@ mod tests {
             self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
         }
         fn companion_retire(&self, owner: CompanionOwner<'_>) {
-            if !self.mutate(owner) || !self.session_matches(owner.player) {
+            if !self.mutate(owner) {
                 return;
             }
+            // The retirement is recorded even when another reporter owns the
+            // slot: it may not clear that reader, but the player is still gone.
             if let Some((player, _)) = owner.player {
                 self.closed.lock().unwrap().insert(player.to_string());
+            }
+            if !self.session_matches(owner.player) {
+                return;
             }
             *self.player.lock().unwrap() = None;
             *self.panel.lock().unwrap() = false;
@@ -1266,8 +1271,16 @@ mod tests {
         assert_eq!(*hides.lock().unwrap(), 0);
         assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "the delayed retirement matched the reader");
         // The boundary protects the open reader, not a lockout: once the
-        // reader is closed, the next player may take over.
+        // reader is closed, the next player may take over. But the retirement
+        // delivered above was recorded even though it did not clear the
+        // reader, so the removed player's held report and opener still may
+        // not return after Close.
         *panel.lock().unwrap() = false;
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1", "action": "open_history"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1, "a retired player's report returned after Close");
+        assert_eq!(reports.lock().unwrap()[0]["player"], "player-2", "the saved owner changed");
+        assert!(!*panel.lock().unwrap(), "a retired player reopened the reader");
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-3"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2);
         assert_eq!(reports.lock().unwrap()[1]["player"], "player-3");

@@ -120,6 +120,14 @@ impl CompanionSlot {
         self.player = player;
     }
 
+    /// Records a retirement and decides whether it may clear the slot. The
+    /// player is gone either way; only the retirement of the player the slot
+    /// shows may close the displayed reader. Returns true when it may.
+    fn take_retirement(&mut self, player: Option<(&str, u64)>) -> bool {
+        self.close_player(player);
+        session_matches(self.saved_player(), player)
+    }
+
     fn saved_video(&self) -> Option<(&str, u64)> {
         self.video.as_ref().map(|(key, generation)| (key.as_str(), *generation))
     }
@@ -617,19 +625,20 @@ impl Browser for TauriBrowser {
             vto::log("companion retire discarded: the document, account, video or player session that sent it was replaced");
             return;
         }
+        // The retirement is a fact about the player, independent of which
+        // reporter owns the slot now: it will not report again, so its in-flight
+        // reports and openers may not return even after the current reader
+        // closes. Recording it must not clear a slot that another player owns.
         // A page that replaced its player without a navigation keeps the
-        // replacement reader: the old player's delayed retirement is not its.
-        if !session_matches(slot.saved_player(), owner.player) {
-            vto::log("companion retire discarded: it belongs to a player the page replaced");
+        // replacement reader.
+        if !slot.take_retirement(owner.player) {
+            vto::log("companion retire recorded: it belongs to a player the page replaced, so the reader stays");
             return;
         }
         if let Some(view) = slot.webview.as_ref() {
             let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
             let _ = view.hide();
         }
-        // The retired player will not report again; a report or hide it left
-        // in flight may not reclaim the slot or act on the next player's.
-        slot.close_player(owner.player);
         slot.clear();
     }
 
@@ -1331,6 +1340,24 @@ mod window_tests {
         for (saved, incoming, panel, allowed, what) in cases {
             assert_eq!(takeover_allowed(saved, incoming, panel), allowed, "{what}");
         }
+    }
+
+    /// A retirement is recorded even when it arrives after another reporter
+    /// owns the slot: it may not clear that reader, but the player is gone, so
+    /// its held report or opener cannot return once the reader closes. Only
+    /// the slot's own player may clear it.
+    #[test]
+    fn a_retirement_is_recorded_even_when_it_cannot_clear_the_slot() {
+        let mut slot = CompanionSlot::default();
+        slot.set_player(Some(("player-b".into(), 0)));
+        assert!(!slot.take_retirement(Some(("player-a", 0))), "another player's retirement cleared the slot");
+        assert!(slot.player_is_closed(Some(("player-a", 0))), "the retirement was forgotten");
+        assert_eq!(slot.saved_player(), Some(("player-b", 0)), "the saved owner changed");
+        assert!(!slot.player_is_closed(Some(("player-b", 0))));
+        assert!(slot.take_retirement(Some(("player-b", 0))), "the slot's own retirement was refused");
+        assert!(slot.player_is_closed(Some(("player-b", 0))));
+        // The app's own navigation retires with no player and always clears.
+        assert!(slot.take_retirement(None));
     }
 
     /// A deletion advances the entry's generation and drops the saved report
