@@ -1,17 +1,17 @@
 {
   "fixture": "loopback Gemini stand-in",
-  "page_url": "http://127.0.0.1:8230/saved.mp4",
+  "page_url": "http://127.0.0.1:8235/saved.mp4",
   "os": "10.0.26200",
-  "at": "2026-12-04T14:04:55.999Z",
+  "at": "2026-12-04T14:35:16.753Z",
   "source": {
-    "head": "cabf92d8d79596d73fac2903017dd77378ef66b2",
-    "tree": "45d0e18369bfb3f4461f2346236e2de41918c937",
+    "head": "89d32d612b0ee96802a814c483e2e10367701807",
+    "tree": "e8c6c22048e2f0839baccb82195b2a91af704a66",
     "dirty": []
   },
   "app": {
     "path": "C:/vt/debug/video-translate-overlay.exe",
-    "sha256": "9a1ab6f55e385198bf8963b89d34a94dc448ea3e7d05e3e88c80e9b5ab1c8bdd",
-    "bytes": 94834176
+    "sha256": "f4e8d6bf4a19521476d283454756f1881421c709d8998b9620efaa2cddd847b0",
+    "bytes": 94838784
   },
   "steps": {
     "pending_dialog": {
@@ -27,7 +27,7 @@
       "open": false
     },
     "reload": {
-      "url": "http://127.0.0.1:8230/saved.mp4",
+      "url": "http://127.0.0.1:8235/saved.mp4",
       "ready": "complete"
     },
     "extra_dialogs": [
@@ -49,5 +49,5 @@
       "[vto] embedded confirmation answered false"
     ]
   },
-  "build": "cabf92d8d79596d73fac2903017dd77378ef66b2"
+  "build": "89d32d612b0ee96802a814c483e2e10367701807"
 }

@@ -1,0 +1,44 @@
+{
+  "fixture": "loopback Gemini stand-in, one held image",
+  "page_url": "http://127.0.0.1:8232/saved.mp4",
+  "os": "10.0.26200",
+  "at": "2026-12-04T14:31:57.293Z",
+  "source": {
+    "head": "89d32d612b0ee96802a814c483e2e10367701807",
+    "tree": "e8c6c22048e2f0839baccb82195b2a91af704a66",
+    "dirty": []
+  },
+  "app": {
+    "path": "C:/vt/debug/video-translate-overlay.exe",
+    "sha256": "f4e8d6bf4a19521476d283454756f1881421c709d8998b9620efaa2cddd847b0",
+    "bytes": 94838784
+  },
+  "steps": {
+    "slow": {
+      "slow": true
+    },
+    "overlay": true,
+    "before_reader": {
+      "ready": "interactive",
+      "pending": {
+        "pending": 1
+      }
+    },
+    "reader_opened": {
+      "ready": "interactive",
+      "reader": true
+    },
+    "release": {
+      "released": 1
+    },
+    "after_load_finished": {
+      "ready": "complete",
+      "reader": true,
+      "text": "자막 설명\n\n“저장된 ” 0:00\n\n닫기\n\n선택한 표현은 어텐션의 가중합을 가리킵니다.\n\n가중합 단계\n\n단계 1\n\n다음이전\n\n든 비용 1.6원\n\n이어서 묻기\n보내기\n닫기\n영상으로 돌아가기"
+    },
+    "app_log": [
+      "[vto] companion kept: the finished load belongs to the document that owns the reader"
+    ]
+  },
+  "build": "89d32d612b0ee96802a814c483e2e10367701807"
+}

@@ -11,17 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8231 9381 artifacts/reader-native-final16` | `cabf92d` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8230 9380 artifacts/late-final4` | `cabf92d` | `PASS`; `windows/late-confirmation.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4982 artifacts/reader-browser-final12` | `cabf92d` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8233 9383 artifacts/reader-native-final17` | `89d32d6` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8235 9385 artifacts/late-final6` | `89d32d6` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8232 9382 artifacts/load-finished1` | `89d32d6` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4983 artifacts/reader-browser-final13` | `89d32d6` | `PASS`; `browser/browser-receipt.json` |
 
-Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`9a1ab6f5…b1c8bdd`, 94,834,176 bytes; `vto-web.exe`
-`e0c07826…bd98367`, 12,760,064 bytes) and record the head the binary reports
-it was built from; it equals the source head in all three, and all started
-from a clean working tree (`dirty: []`). The focused run has its own receipt
-(`windows/late-confirmation.json`, same head and executable hash, `build`
-`cabf92d`). Both scripts start their own loopback stand-ins and seed a
+The Windows and browser receipts hash the executable they ran
+(`video-translate-overlay.exe` `f4e8d6bf…dd847b0`, 94,838,784 bytes;
+`vto-web.exe` `6d9fbb7f…c836322d`, 12,760,576 bytes) and record the head the
+binary reports it was built from; it equals the source head in all four, and
+all started from a clean working tree (`dirty: []`). The two focused runs have
+their own receipts (`windows/late-confirmation.json`,
+`windows/load-finished.json`, same head and executable hash, `build`
+`89d32d6`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
 profile.
 
@@ -83,6 +85,10 @@ path, both through the one `Explainer` component.
   receipt, and the collector exited non-zero.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
+- `before-load-finished.png`: the reader open over the band while the page's
+  load event is still held by one delayed image response (`readyState`
+  `interactive`). `after-load-finished.png`: after that response was released
+  and the page reached `complete`, with the same reader still open.
 - `embedded-confirmation.png`: the app-owned Yes/No dialog the lecture page's
   request to show a stored YouTube video produced. The page cannot draw or
   click it; the acceptance answers it from outside the app.
@@ -136,6 +142,14 @@ The receipt for the run records:
   `after_answer`), and the pending `create_job` ask that the deferred
   navigation re-delivers for the replacement document is declined (one entry
   in `extra_dialogs`, No). No grant is recorded for the replacement document;
+- the focused finished-load run opens the reader after DOM readiness while
+  one image response is held (`windows/load-finished.json`): `before_reader`
+  is `readyState: interactive` with one pending response, the reader is open
+  (`reader_opened.reader: true`), and after `release` (one response) the page
+  reaches `complete` with the reader still open (`after_load_finished.reader:
+  true`). The app log records `companion kept: the finished load belongs to
+  the document that owns the reader`; the load-finished cleanup did not
+  dismiss the current document's reader;
 - a deleted video's `410` from the job lookup is treated as absence: the
   companion is hidden instead of keeping its last cue
   (`a_deleted_video_hides_the_companion_instead_of_erroring`), and the
@@ -189,4 +203,8 @@ The receipt for the run records:
   pending `create_job` invocation once for the replacement document. The
   script declines that dialog and records it in `extra_dialogs`; it grants
   nothing and is not a second selection by the person.
+- The finished-load focused run reports the kept reader through the companion
+  DOM and the app's own log line; the held image is a loopback response the
+  script releases, so the page's load event timing is deterministic for this
+  run but not a measured network condition.
 - The Android task's reader integration is not covered here.

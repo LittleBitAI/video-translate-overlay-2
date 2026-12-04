@@ -325,7 +325,21 @@ The focused native run for the finished-load ordering is
 `docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs`: the
 fixture serves one held image, the reader opens over the band while the page
 is still loading, the image is released, and the reader must stay with the
-app log naming the kept document.
+app log naming the kept document. At `89d32d6` (clean tree) it passed
+(`load-finished.mjs 8232 9382 artifacts/load-finished1`): `before_reader`
+`readyState: interactive` with one pending response, `after_load_finished`
+`readyState: complete` with `reader: true`, and the app log
+`companion kept: the finished load belongs to the document that owns the
+reader` (`windows/load-finished.json`, built head `89d32d6`). The late
+confirmation was rerun at the same head (`late-confirmation.mjs 8235 9385
+artifacts/late-final6` → PASS): Yes answered, one re-delivered ask declined,
+`after_answer` `{"status":403,"error":"wrong_page"}`, app log
+`embedded confirmation discarded`. The full acceptance also passed at
+`89d32d6` (`collect.mjs 8233 9383 artifacts/reader-native-final17`, receipt
+`windows/receipt.json`, app `f4e8d6bf…dd847b0`, 94,838,784 bytes,
+`embedded_reload` still 403 then reasked-and-reused), and the browser
+screens passed (`browser.mjs 4983 artifacts/reader-browser-final13`,
+`vto-web.exe` `6d9fbb7f…c836322d`, 12,760,576 bytes).
 
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, and the round-7
