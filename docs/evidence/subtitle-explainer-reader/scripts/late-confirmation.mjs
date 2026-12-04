@@ -40,6 +40,7 @@ const receipt = {
   app: { path: exe, sha256: sha(readFileSync(exe)), bytes: readFileSync(exe).length },
   steps: {},
 };
+const save = () => writeFileSync(join(out, 'late-confirmation.json'), JSON.stringify(receipt, null, 2) + '\n');
 
 if (!existsSync(join(profile, 'data', 'app.sqlite3'))) {
   execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/prepare.py', profile, String(fixture)], { stdio: 'inherit' });
@@ -78,6 +79,9 @@ try {
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`, { noDefaults: true });
   const pages = () => browser.contexts().flatMap((c) => c.pages());
   const main = await until(() => pages().find((p) => /tauri\.localhost/.test(p.url()) && !p.url().includes('companion.html')), (p) => !!p, 'main page');
+  const build = await main.evaluate(() => window.__WIKI_NATIVE_BUILD_HEAD__ ?? null);
+  receipt.build = build;
+  if (build !== receipt.source.head) throw new Error(`binary build head ${build} is not source ${receipt.source.head}`);
   const invoke = (page, command, args = {}) => page.evaluate(({ command, args }) => window.__TAURI_INTERNALS__.invoke(command, args), { command, args });
   const status = await invoke(main, 'get_google_account');
   await invoke(main, 'browser_open', { url: pageUrl, account_generation: status.generation });
@@ -89,50 +93,56 @@ try {
   // The stored ready job makes the request free; the dialog is the price of the
   // embedded pair, answered by the person outside the page.
   await site.evaluate(({ url, generation }) => {
+    window.__vtoLate = undefined;
+    window.__vtoOldDocument = true;
     window.__TAURI_INTERNALS__.invoke('create_job', { page_url: url, duration_ms: 3000, title: 'Attention (embedded)', account_generation: generation }).catch(() => {});
   }, { url: YT, generation: status.generation });
   const pending = await until(() => display('-Action', 'dialog', '-Title', EMBED_PROMPT), (d) => d.found === true, 'confirmation dialog', 20_000);
   receipt.steps.pending_dialog = pending;
+  save();
 
-  // Replace the document while the dialog waits: Started advances the
-  // generation, which is what the answer must be bound to.
-  let reloadError = null;
-  try {
-    await site.reload({ timeout: 20_000 });
-  } catch (error) {
-    reloadError = String(error?.message ?? error).slice(0, 300);
-  }
-  await sleep(2500);
-  receipt.steps.reload = { error: reloadError, url: site.url(), ready: await site.evaluate(() => document.readyState) };
+  // The navigation is what advances the document generation (Started); it is
+  // started here and not awaited, because Playwright's navigation promise can
+  // stay open while the app-owned modal owns the window. The replacement
+  // document is recognised by the old marker disappearing, not by a timer.
+  site.reload({ timeout: 20_000 }).catch(() => {});
+  await sleep(2000);
+  receipt.steps.answer = display('-Action', 'dialog', '-Title', EMBED_PROMPT, '-Button', '6'); // IDYES
+  save();
+  await until(async () => {
+    try { return await site.evaluate(() => ({ ready: document.readyState, fresh: window.__vtoOldDocument === undefined })); } catch { return { ready: 'navigating', fresh: false }; }
+  }, (s) => s.ready === 'complete' && s.fresh, 'replacement document', 20_000);
+  await sleep(1000);
+  receipt.steps.reload = { url: site.url(), ready: await site.evaluate(() => document.readyState) };
 
-  const answer = display('-Action', 'dialog', '-Title', EMBED_PROMPT, '-Button', '6'); // IDYES
-  receipt.steps.answer = answer;
-  await sleep(2500);
-
-  const report = await site.evaluate(async ({ url, generation, digest }) => {
-    try {
-      return { reply: await window.__TAURI_INTERNALS__.invoke('player_report', { report: {
-        page_url: url, navigation: 9, player: 'embed01', playing: true, ad: false,
-        cue_seq: 0, subtitle_version_digest: digest,
-        video_rect: { left: 0, top: 0, width: innerWidth, height: innerHeight },
-        subtitle_rect: { left: 0, top: innerHeight - 120, width: innerWidth, height: 60 },
-        viewport: { width: innerWidth, height: innerHeight }, dpr: devicePixelRatio, font_px: 32,
-      }, account_generation: generation }) };
-    } catch (error) { return { status: error?.status, error: error?.error }; }
+  // A report from the replacement document must be refused, and the app must
+  // have recorded that the answer was discarded for the replaced document.
+  await site.evaluate(({ url, generation, digest }) => {
+    window.__TAURI_INTERNALS__.invoke('player_report', { report: {
+      page_url: url, navigation: 9, player: 'embed01', playing: true, ad: false,
+      cue_seq: 0, subtitle_version_digest: digest,
+      video_rect: { left: 0, top: 0, width: innerWidth, height: innerHeight },
+      subtitle_rect: { left: 0, top: innerHeight - 120, width: innerWidth, height: 60 },
+      viewport: { width: innerWidth, height: innerHeight }, dpr: devicePixelRatio, font_px: 32,
+    }, account_generation: generation })
+      .then((reply) => { window.__vtoLate = { reply }; })
+      .catch((error) => { window.__vtoLate = { status: error?.status, error: error?.error }; });
   }, { url: YT, generation: status.generation, digest });
+  const report = await until(() => site.evaluate(() => window.__vtoLate), (v) => !!v, 'report after the late answer', 20_000);
   if (report?.status !== 403 || report?.error !== 'wrong_page') {
     throw new Error(`the replacement document inherited the late answer: ${JSON.stringify(report)}`);
   }
   receipt.steps.after_answer = report;
+  save();
 
   await until(() => appLog, (log) => log.includes('embedded confirmation discarded'), 'the app to record the discarded answer', 10_000);
   receipt.steps.app_log = appLog.split('\n').filter((line) => line.includes('embedded confirmation')).slice(-4);
-  writeFileSync(join(out, 'late-confirmation.json'), JSON.stringify(receipt, null, 2) + '\n');
+  save();
   console.log('PASS', JSON.stringify({ steps: Object.keys(receipt.steps) }));
 } catch (error) {
   receipt.error = String(error?.stack ?? error);
   receipt.steps.app_log = appLog.split('\n').filter((line) => line.includes('embedded confirmation')).slice(-4);
-  writeFileSync(join(out, 'late-confirmation.json'), JSON.stringify(receipt, null, 2) + '\n');
+  save();
   console.error('FAIL', error);
   process.exitCode = 1;
 } finally {
