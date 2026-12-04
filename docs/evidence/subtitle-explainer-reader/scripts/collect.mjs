@@ -146,6 +146,9 @@ try {
   await until(async () => display('-Action', 'info', '-Title', '영상'), (w) => w.found !== false && w.visible, 'site window shown by reopening the video', 20_000);
   receipt.steps.window_reopened = await (async () => { const w = display('-Action', 'info', '-Title', '영상'); return { visible: w.visible, dpi: w.dpi, bounds: w.bounds }; })();
   await until(() => shadow(site, '[data-vto="detect"]'), (v) => v, 'site overlay after reopen', 30_000);
+  // The close test is over. Leaving the row for the restart would resume it at
+  // once, and its first library access interleaves with the site's P27.
+  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture), '--clear'], { stdio: 'inherit' });
 
   await site.evaluate(() => {
     window.__vtoSeen = [];
