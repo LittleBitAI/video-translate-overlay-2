@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-04T15:01:16.437Z",
-  "base": "http://127.0.0.1:4985",
+  "at": "2026-12-04T15:20:26.521Z",
+  "base": "http://127.0.0.1:4986",
   "youtube": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
   "checks": {
     "key": {
@@ -25,7 +25,7 @@
     "created": {
       "status": 200,
       "body": {
-        "job_id": "bfb03dec-ce40-4f1e-8c7d-02d6a08bc805",
+        "job_id": "015760a3-5de2-4498-bfbe-2b3860f374b7",
         "reused": false,
         "stage": "downloading",
         "video_key": "kCc8FmEb1nY"
@@ -69,7 +69,7 @@
     },
     "read_counted_once": true,
     "home": {
-      "url": "http://127.0.0.1:4985/",
+      "url": "http://127.0.0.1:4986/",
       "text": "\n     영상보관함설정 영상 주소  열기   ▶ 유튜브 영상 재생 자막 준비됨 · 4.1원 설명 기록 영상감지 어텐션만 있으면 됩니다.  자막 준비됨 · 4.1원 강의 요약 요약 제목과 원문 자막으로 Gemini가 요약합니다. 몇 원 정도의 비용이 들고, 영상 비용에 더해집니다.  \n  \n\n"
     },
     "after_explain": {
@@ -98,19 +98,19 @@
     }
   },
   "source": {
-    "head": "538284614bcf40fd6b629f62d18f2d271cf8400e",
-    "tree": "2f155ab23ff916caa67656d66c8e8977fe8a0150",
+    "head": "a6fb3a0bef4ee9587c14f5d8103bbb8d519d04d5",
+    "tree": "8f95cdfbe4a43c3869ca865cde2e21ddcc145e27",
     "dirty": []
   },
   "executable": {
     "path": "./target/debug/vto-web.exe",
-    "sha256": "65af84e16fa51d57bea55e7319527667461191a86919191f64ca2c13faf9f43d"
+    "sha256": "720bf8828d71b810cf5f8c8cc30091872fe71b11931abba18c80acbc5a7e9d0e"
   },
   "build": {
-    "head": "538284614bcf40fd6b629f62d18f2d271cf8400e",
-    "pid": 44896
+    "head": "a6fb3a0bef4ee9587c14f5d8103bbb8d519d04d5",
+    "pid": 30980
   },
-  "stand_in": "http://127.0.0.1:25451",
+  "stand_in": "http://127.0.0.1:19047",
   "captures": {
     "browser-1280-before.png": "1569083dacf83072553676659d5a0143ea467207524a420a7289f48ae5c9759f",
     "browser-384-before.png": "9aefe3ba405dd8ecb3a37b56d3368ff71cd97428f28b80288e6a7a992652ab03",

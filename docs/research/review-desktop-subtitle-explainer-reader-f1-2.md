@@ -406,12 +406,53 @@ artifacts/reader-native-final19` → PASS with `account_ready_replay`
 artifacts/reader-browser-final15` → PASS (`vto-web.exe` `65af84e1…faf9f43d`,
 12,760,576 bytes).
 
+Round 10 closed the two lifetimes left around the companion slot: the player
+session and the resolved library entry. A page can replace its `<video>`
+element without a navigation — the overlay is torn down and a new one mounted
+at the same URL — so the document and account generations do not move while
+the player does. The old overlay's destruction sends an asynchronous
+retirement, and a worker that completed after the replacement's report closed
+its reader, losing the draft and the pending Return. P27 now carries a
+`CompanionOwner` with the player id and its navigation; the slot records the
+player of its last accepted report, and a hide or retirement whose player id
+differs is discarded. A mutation with no player is the app's own navigation
+and still retires; a same-player navigation does not detach the mutation,
+because it invalidates the pending resume, not the reader. Second, deletion
+only broadcast a JavaScript event: a report that had already resolved the
+entry's job and subtitles could land after `begin_delete` and
+`invalidate_video` and restore the deleted video's cue or opener. The app now
+keeps a deletion generation per library entry; a report reads it at its entry,
+`invalidate_video` advances it, drops the cached report when it was that
+video's and hides the companion before the broadcast; delivery is refused with
+410 `video_deleted` before and after any wait for the slot, and a report read
+after the deletion carries the new generation and is served (a re-made video
+reports again). Tests:
+`a_delayed_mutation_from_a_replaced_player_cannot_close_the_replacement_reader`
+(hide/retire table, the replacement reader opened under the same document) and
+`a_report_resolved_before_its_video_was_deleted_is_refused_after_it` (the
+deletion during the lookups and during the slot wait) — companion 22 passed;
+`a_destructive_companion_mutation_needs_the_player_the_slot_shows` and
+`a_deleted_video_forgets_its_saved_report_and_nothing_else` — window 8 passed;
+commands 5 passed; UI 40 passed. At `a6fb3a0` (clean tree) all four runs
+passed: `collect.mjs 8242 9392 artifacts/reader-native-final20` → PASS with
+`account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+and the same three calls across the restart (`windows/receipt.json`, app
+`c4f1d0fd…6e892924`, 94,850,048 bytes), `late-confirmation.mjs 8245 9395
+artifacts/late-final10` → PASS (Yes answered, one extra ask declined,
+`after_answer` 403), `load-finished.mjs 8246 9396 artifacts/load-finished4` →
+PASS (`readyState` interactive with one pending response, then complete with
+the reader still open), and `browser.mjs 4986
+artifacts/reader-browser-final16` → PASS (`vto-web.exe` `720bf882…a7e9d0e`,
+12,763,648 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
 닫지 않게 한다", the round-8 commit "설명 읽기의 P27 보고서가 파견 전에 읽은
-문서 세대를 끝까지 들고 가게 한다", and the round-9 commit "설명 읽기의 동반 화면
-보고가 은퇴한 계정의 상태를 되살리지 못하게 한다".
+문서 세대를 끝까지 들고 가게 한다", the round-9 commit "설명 읽기의 동반 화면
+보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", and the round-10 commit
+"설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다".
 
 ## Unresolved limits
 
@@ -424,6 +465,7 @@ NavigationId, so Started remains the document-change proxy and Finished reads
 the generation synchronously. In the native companion slot, a generation check
 cannot be atomic with the webview call itself (holding the grant lock across
 window operations would recreate the UI-thread deadlock): the slot re-reads
-the document on entry after its wait, at the write, and before the send; the
-interval after that last check is the residual window, and the acceptance
-covers the orderings the review named.
+the document, account and deletion generation on entry after its wait, at the
+write, and before the send, and compares the player session before a hide or
+retirement; the interval after that last check is the residual window, and the
+acceptance covers the orderings the review named.
