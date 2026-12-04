@@ -11,18 +11,15 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8199 9349 artifacts/reader-native-final7` | `a43c17a` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4971 artifacts/reader-browser-final4` | `a43c17a` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8203 9353 artifacts/reader-native-final9` | `fd15c72` | `PASS`; `windows/receipt.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4975 artifacts/reader-browser-final6` | `fd15c72` | `PASS`; `browser/browser-receipt.json` |
 
 Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`5fd2159d…c36708d7`, 94,782,464 bytes; `vto-web.exe` `16e8d8c5…a9f32d74`)
+`908966ca…35b69163`, 94,801,408 bytes; `vto-web.exe` `ff4096f3…f247dc0845`)
 and record the head the binary reports it was built from; it equals the source
-head in both. The Windows receipt lists one modified path at start,
-`docs/evidence/subtitle-explainer-reader/scripts/collect.mjs`: that run used
-this directory's script as committed here, whose only change waited for the
-killed instance's WebView2 debugging listener to close before relaunching.
-Both scripts start their own loopback stand-ins and seed a disposable data
-folder; nothing touches the network, a real key or the user's profile.
+head in both, and both started from a clean working tree (`dirty: []`). Both
+scripts start their own loopback stand-ins and seed a disposable data folder;
+nothing touches the network, a real key or the user's profile.
 
 ## Browser captures
 
@@ -89,8 +86,14 @@ The receipt for the run records:
   channels;
 - P28 `pause` and `play` delivered to the site overlay (`__vtoPlayback`,
   captured in the page), and Return resumed only after the pause;
-- a report or retire naming another video returned `403 wrong_page` before the
-  companion changed;
+- a report or retire naming another page's video returned `403 wrong_page`
+  before the companion changed (the embedded YouTube form is covered by
+  `src-tauri/src/companion.rs`, which needs no window);
+- with the stand-in key deleted, a selection made with saved subtitles was
+  refused (428 no key); `설정으로 가기` moved the app's screens window to
+  `/preferences` (its `Gemini 개인키` heading was read there) while the
+  companion kept its reader document and `window.vtoReport` a function
+  (`settings_recovery`);
 - one right-drag → exactly one model call; the follow-up was call 2 and the
   keyboard explanation call 3; history reopen and restart added none
   (`restart.calls` is the same three);
@@ -114,7 +117,6 @@ The receipt for the run records:
 - The browser capture uses a local iframe stub in place of YouTube's embed
   page; the app's embed path (iframe, postMessage, pause/resume commands) is
   the production one.
-- The evidence commit differs from the built head only in `docs/evidence` and
-  in test files removed by the task's cleanup pass; the executable hashes and
-  embedded build head above name the code that ran.
+- The evidence commit differs from the built head only in `docs/evidence`;
+  the executable hashes and embedded build head above name the code that ran.
 - The Android task's reader integration is not covered here.
