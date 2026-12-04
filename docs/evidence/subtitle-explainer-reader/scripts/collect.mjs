@@ -445,6 +445,7 @@ try {
   if (Math.abs(reloadReader.companion.width - reloadReader.site.width) > 1 || Math.abs(reloadReader.companion.height - reloadReader.site.height) > 1) {
     throw new Error(`the reloaded page's reader stayed in a band-sized webview: ${JSON.stringify(reloadReader)}`);
   }
+  if (reloadBand.full_children !== 1) throw new Error(`the reloaded band webview was not alone beside the page: ${JSON.stringify(reloadBand.window.children)}`);
   if (reloadReader.full_children < 2) throw new Error(`the reader webview did not take the whole window: ${JSON.stringify(reloadReader.window.children)}`);
   await shot(companion, 'after-companion-reload.png');
   await companion.getByRole('button', { name: '설명 닫기' }).click();
@@ -669,8 +670,11 @@ try {
   if (!signOutPlayer) throw new Error('no accepted report to hold a Return for');
   // A pause for that player is delivered while the account is current: the
   // captured identity is the slot's own, so the refusal below can only be the
-  // retirement.
-  await site.evaluate(() => { window.__vtoSeen = []; });
+  // retirement. The site document was reloaded, so the listener goes in again.
+  await site.evaluate(() => {
+    window.__vtoSeen = [];
+    window.addEventListener('message', (e) => { if (e.data?.__vtoPlayback) window.__vtoSeen.push(e.data.__vtoPlayback); });
+  });
   await companion.evaluate(async ({ player, navigation }) => {
     try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation } }); }
     catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
@@ -721,7 +725,10 @@ try {
   // playback: the P28 playback carries the account and companion document of
   // the reading session it belonged to, and the slot discards it after the
   // retirement. (The held-worker ordering is the focused companion test.)
-  await site.evaluate(() => { window.__vtoSeen = []; });
+  await site.evaluate(() => {
+    window.__vtoSeen = [];
+    window.addEventListener('message', (e) => { if (e.data?.__vtoPlayback) window.__vtoSeen.push(e.data.__vtoPlayback); });
+  });
   const heldReply = await companion.evaluate(async ({ player, navigation }) => {
     try {
       return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation } });
