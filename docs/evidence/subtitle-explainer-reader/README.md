@@ -11,19 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8250 9400 artifacts/reader-native-final22` | `5ded96e` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8251 9401 artifacts/late-final11` | `5ded96e` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8252 9402 artifacts/load-finished5` | `5ded96e` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4988 artifacts/reader-browser-final17` | `5ded96e` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8253 9403 artifacts/reader-native-final23` | `06cad06` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8254 9404 artifacts/late-final12` | `06cad06` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8255 9405 artifacts/load-finished6` | `06cad06` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4989 artifacts/reader-browser-final18` | `06cad06` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `ffdacad5…098bf027`, 94,851,072 bytes;
-`vto-web.exe` `e9d40fe1…3546cd3`, 12,763,648 bytes) and record the head the
+(`video-translate-overlay.exe` `39873033…c393c464`, 94,851,072 bytes;
+`vto-web.exe` `70349437…46189e16`, 12,763,648 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`5ded96e`). All scripts start their own loopback stand-ins and seed a
+`06cad06`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
 profile.
 
@@ -224,8 +224,12 @@ The receipt for the run records:
   reader
   (`a_delayed_report_from_a_replaced_player_cannot_reclaim_the_open_reader`,
   `a_delayed_mutation_from_a_superseded_player_cannot_reclaim_the_companion`),
-  and the boundary that a new player takes the slot only while the reader is
-  closed (`a_new_player_takes_the_slot_only_while_the_reader_is_closed`). A
+  the boundary that a new player takes the slot only while the reader is
+  closed (`a_new_player_takes_the_slot_only_while_the_reader_is_closed`), and
+  the rule that a displaced player's retirement is recorded even while it
+  cannot clear the replacement reader, so its held report and opener cannot
+  return after Close
+  (`a_retirement_is_recorded_even_when_it_cannot_clear_the_slot`). A
   deletion that lands while a P27 report is being resolved is proven by
   `a_report_resolved_before_its_video_was_deleted_is_refused_after_it`. The
   native run exercises the ordinary player lifecycle and the video-deletion

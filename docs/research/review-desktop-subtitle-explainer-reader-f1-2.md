@@ -481,6 +481,39 @@ interactive with one pending response, then complete with the reader still
 open), and `browser.mjs 4988 artifacts/reader-browser-final17` → PASS
 (`vto-web.exe` `e9d40fe1…3546cd3`, 12,763,648 bytes).
 
+Round 12 found that the succession rule had closed the delivery side but not
+the retirement side. `companion_retire` returned on a player mismatch before
+`close_player`, so a retirement that arrived while another reporter owned the
+slot was forgotten; after the replacement reader closed, the removed player's
+held report passed the generation checks and the closed-reader takeover
+boundary (the panel was closed), replaced the saved owner, restored the
+removed player's subtitle surface, and with an `open_history` or `open_select`
+opener reopened the reader — after which the live player's reports were
+refused by the open-reader guard. Recording a retirement and clearing the
+displayed slot are now separate: `CompanionSlot::take_retirement` closes the
+player first and returns whether it is the player the slot shows, so a
+mismatched retirement is recorded without closing the replacement reader,
+while a matching one (or the app's own navigation, reported with no player)
+clears it. Displacement still never closes a player, because the lecture
+page's overlay and an embedded player alternate under one document. Tests:
+`a_delayed_report_from_a_replaced_player_cannot_reclaim_the_open_reader` now
+delivers the retired `player-1`'s report and opener again after Close and
+asserts no payload, owner or panel change before `player-3` as the positive
+control; `a_retirement_is_recorded_even_when_it_cannot_clear_the_slot` covers
+the slot rule (mismatched retirement recorded, saved owner unchanged, the
+slot's own retirement and the no-player app navigation clear) — companion 24;
+window 11; commands 5; UI 40. At `06cad06` (clean tree) all four runs passed:
+`collect.mjs 8253 9403 artifacts/reader-native-final23` → PASS with
+`account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+and `restart.calls` 3 (`windows/receipt.json`, app `39873033…c393c464`,
+94,851,072 bytes), `late-confirmation.mjs 8254 9404 artifacts/late-final12` →
+PASS (Yes answered, one extra ask declined, `after_answer` 403),
+`load-finished.mjs 8255 9405 artifacts/load-finished6` → PASS (`readyState`
+interactive with one pending response, then complete with the reader still
+open), and `browser.mjs 4989 artifacts/reader-browser-final18` → PASS
+(`vto-web.exe` `70349437…46189e16`, 12,763,648 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
@@ -488,7 +521,8 @@ Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶�
 문서 세대를 끝까지 들고 가게 한다", the round-9 commit "설명 읽기의 동반 화면
 보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", the round-10 commit
 "설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다",
-and the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다".
+the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다", and
+the round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다".
 
 ## Unresolved limits
 

@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-04T15:42:27.349Z",
-  "base": "http://127.0.0.1:4988",
+  "at": "2026-12-04T15:51:17.490Z",
+  "base": "http://127.0.0.1:4989",
   "youtube": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
   "checks": {
     "key": {
@@ -25,7 +25,7 @@
     "created": {
       "status": 200,
       "body": {
-        "job_id": "8e784b2c-f0bd-49d3-9284-e6ae13952461",
+        "job_id": "5e70c987-d7c1-4a63-b653-9a183485d21b",
         "reused": false,
         "stage": "downloading",
         "video_key": "kCc8FmEb1nY"
@@ -69,7 +69,7 @@
     },
     "read_counted_once": true,
     "home": {
-      "url": "http://127.0.0.1:4988/",
+      "url": "http://127.0.0.1:4989/",
       "text": "\n     영상보관함설정 영상 주소  열기   ▶ 유튜브 영상 재생 자막 준비됨 · 4.1원 설명 기록 영상감지 어텐션만 있으면 됩니다.  자막 준비됨 · 4.1원 강의 요약 요약 제목과 원문 자막으로 Gemini가 요약합니다. 몇 원 정도의 비용이 들고, 영상 비용에 더해집니다.  \n  \n\n"
     },
     "after_explain": {
@@ -98,23 +98,23 @@
     }
   },
   "source": {
-    "head": "5ded96e2c077eba6d03a14298fcfa5d3f4c9e53b",
-    "tree": "f162cfe450180ccb18390ff462f5ce22965d9cb2",
+    "head": "06cad0629ca5b1a426f33e3c9a9bdd4725b33a04",
+    "tree": "0da2089502493ff6b8200db8165154e364dd2270",
     "dirty": []
   },
   "executable": {
     "path": "./target/debug/vto-web.exe",
-    "sha256": "e9d40fe1a42a7c947841ea49604f435556497b11fe23bd52b4b77bbb83546cd3"
+    "sha256": "7034943788ab19c62faf71607e2971e2dcc88123bbc29568b4169cd846189e16"
   },
   "build": {
-    "head": "5ded96e2c077eba6d03a14298fcfa5d3f4c9e53b",
-    "pid": 26320
+    "head": "06cad0629ca5b1a426f33e3c9a9bdd4725b33a04",
+    "pid": 2836
   },
-  "stand_in": "http://127.0.0.1:51931",
+  "stand_in": "http://127.0.0.1:59973",
   "captures": {
     "browser-1280-before.png": "1569083dacf83072553676659d5a0143ea467207524a420a7289f48ae5c9759f",
     "browser-384-before.png": "9aefe3ba405dd8ecb3a37b56d3368ff71cd97428f28b80288e6a7a992652ab03",
-    "browser-1280-after.png": "b24572975cec183df51184657ec0ad1fea89f79bea7ae353a65a945179671f4a",
+    "browser-1280-after.png": "05ce8e304974589333b7edd6c6b3349406167c4212be19c7969d454dd5d41ddc",
     "browser-384-sheet.png": "67e9629507a8e8d83437024099512f6933e729493218181b9f9ac9e00b2a7e28",
     "browser-384-collapsed.png": "5282129a0abbde65e2354550c9a35892f84ef6043afab5bd4b91652cc85d4de8"
   }
