@@ -1,0 +1,27 @@
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-12-04T04:18:41Z
+
+$ uname -a
+MINGW64_NT-10.0-26200 DESKTOP-HTM3VOH 3.4.6.x86_64 2023-05-18 20:39 UTC x86_64 Msys
+
+$ node -v
+v24.18.0
+
+$ npm -v
+11.16.0
+
+$ npx vitest --version
+vitest/5.1.0 win32-x64 node-v24.18.0
+
+$ node package versions
+playwright 1.61.0
+svelte 5.57.3
+vite 8.3.8
+quickjs-emscripten-core 0.32.0
+@jitl/quickjs-singlefile-browser-release-sync 0.32.0
+
+$ node chromium version (playwright)
+chromium 149.0.7827.55
+
+$ cpu
+12th Gen Intel(R) Core(TM) i7-12700F

@@ -1,0 +1,29 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오후 1:14:36 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+ ✓ |chromium| tests/ui/visual-renderer.test.ts (12 tests) 3137ms
+   ✓ an answer runs one visual at a time and restores state after switching 517ms
+   ✓ two answers share the one worker slot and hand it over in turn 385ms
+   ✓ valid visual ids that are inherited object property names start from their initial state 954ms
+ ✓ |chromium| tests/ui/visual-sandbox.test.ts (16 tests) 10136ms
+   ✓ generated code runs with no host capability beyond init and update 311ms
+   ✓ process, Softmax and gradient demonstrations share one runtime without topic branches 720ms
+   ✓ control changes and restored state make no model or network request 381ms
+   ✓ an infinite initialization loop fails to the fallback while trusted controls stay responsive 2254ms
+   ✓ an update that never returns fails safely and leaves the screen usable 376ms
+   ✓ allocation exhaustion fails to the fallback 2703ms
+   ✓ oversized view output and interaction state fail safely 384ms
+   ✓ unsafe markup fails as a whole and no part of it reaches the DOM 334ms
+   ✓ resource-bearing style values are denied across every property that could carry one 846ms
+   ✓ every rapid button click reaches the program, in order 749ms
+
+ Test Files  2 passed (2)
+      Tests  28 passed (28)
+   Start at  13:14:36
+   Duration  12.74s (tests 85%, worker 12%, import 3%)
+
+JUNIT report written to C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/artifacts/visual-round2-junit.xml

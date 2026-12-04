@@ -1,0 +1,23 @@
+$ npm run build
+
+> video-translate-overlay-2@0.1.9 build
+> vite build
+
+오후 1:15:57 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 138 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.59 kB │ gzip:  0.39 kB
+dist/assets/index-lOFtOQEd.css   29.23 kB │ gzip:  6.41 kB
+dist/assets/index-DUgXnFgI.js   134.30 kB │ gzip: 45.18 kB
+
+✓ built in 885ms
+
+meta from dist/index.html:
+name="wiki-build-head" content="f762d77758dd65a144a1b9af3961c6dd32278e2a"
+
+dist/assets:
+index-DUgXnFgI.js
+index-lOFtOQEd.css
