@@ -5,13 +5,13 @@
 (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
   - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
 Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
-오후 12:54:15 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+오후 1:15:01 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
 
  RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
 
 
  Test Files  13 passed (13)
-      Tests  178 passed (178)
-   Start at  12:54:15
-   Duration  21.20s (tests 93%, worker 4%, import 3%)
+      Tests  181 passed (181)
+   Start at  13:15:02
+   Duration  21.24s (tests 91%, worker 5%, import 4%)
 

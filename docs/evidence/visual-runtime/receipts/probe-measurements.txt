@@ -1,0 +1,9 @@
+{
+  "html remote refs": 0,
+  "worker url-like strings": 0,
+  "worker importScripts": 0,
+  "worker XMLHttpRequest": 0,
+  "worker fetch(": 0,
+  "worker WebAssembly references": 4,
+  "app new Worker(": 1
+}
