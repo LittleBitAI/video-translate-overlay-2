@@ -13,7 +13,8 @@ param(
   [int]$X = 0,
   [int]$Y = 0,
   [int]$Rel = 1,
-  [int]$Button = 6
+  # 0 finds the dialog without answering it; 6 is Yes and 7 is No.
+  [int]$Button = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -231,8 +232,11 @@ switch ($Action) {
     # clicked from outside the page, which is exactly what a page cannot do.
     $d = [Native]::FindDialog($Title)
     if ($d -eq [IntPtr]::Zero) { [ordered]@{ found = $false; title = $Title } | ConvertTo-Json -Compress; exit 0 }
-    $clicked = [Native]::ClickButton($d, $Button)
-    Start-Sleep -Milliseconds 150
+    $clicked = $false
+    if ($Button -ne 0) {
+      $clicked = [Native]::ClickButton($d, $Button)
+      Start-Sleep -Milliseconds 150
+    }
     [ordered]@{ found = $true; button = $Button; clicked = $clicked; open = [Native]::IsWindow($d) } | ConvertTo-Json -Compress
   }
   default {

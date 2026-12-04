@@ -186,8 +186,13 @@ impl Browser for TauriBrowser {
             // Only the site window's external page asks. The app's own watch
             // screen is the person's own choice already and never needs a grant.
             let Some(site) = app.get_webview(SITE) else { return false; };
-            if !site.url().is_ok_and(|u| u.as_str() == caller) { return false; }
-            return embedded_confirmation(&app, caller, title);
+            if !site.url().is_ok_and(|u| u.as_str() == caller) {
+                vto::log(format!("embedded confirmation skipped: caller is not the site page"));
+                return false;
+            }
+            let answer = embedded_confirmation(&app, caller, title);
+            vto::log(format!("embedded confirmation answered {answer}"));
+            return answer;
         }
         #[cfg(not(windows))]
         {
@@ -773,7 +778,9 @@ fn embedded_confirmation(app: &AppHandle<Wry>, caller: &str, title: &str) -> boo
         let result = unsafe { MessageBoxW(parent as *mut _, text.as_ptr(), caption.as_ptr(), 0x4 | 0x20 | 0x100 | 0x10000) }; // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
         let _ = reply.send(result);
     });
-    shown.is_ok_and(|_| matches!(action.recv(), Ok(6)))
+    let answer = action.recv();
+    vto::log(format!("embedded confirmation dialog returned {answer:?}"));
+    shown.is_ok_and(|_| matches!(answer, Ok(6)))
 }
 
 fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::Window<Wry>, update: &crate::updates::Update) -> Result<bool, String> {
