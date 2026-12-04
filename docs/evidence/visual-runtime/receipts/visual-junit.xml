@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="25" failures="0" errors="0" time="10.9073">
+    <testsuite name="tests/ui/visual-renderer.test.ts" timestamp="2026-12-04T03:55:56.278Z" hostname="DESKTOP-HTM3VOH" tests="9" failures="0" errors="0" skipped="0" time="1.6358">
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a prose-only answer renders trusted text and starts no visual worker" time="0.017">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="trusted prose stays text while a visual block renders beside it" time="0.2259">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="controls work by keyboard and carry accessible names" time="0.296">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="reduced motion removes the visual entrance animation" time="0.0671">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="narrow and wide layouts keep the visual inside the page" time="0.1374">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a rejected visual shows its caption, fallback text and a trusted retry that still responds" time="0.1438">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="closing, switching and failure release workers, listeners and object URLs" time="0.2277">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="an answer runs one visual at a time and restores state after switching" time="0.4579">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a visual id that resembles a generated prose key does not collide with it" time="0.0619">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/visual-sandbox.test.ts" timestamp="2026-12-04T03:55:56.280Z" hostname="DESKTOP-HTM3VOH" tests="16" failures="0" errors="0" skipped="0" time="9.2715">
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="generated code runs with no host capability beyond init and update" time="0.2498">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="process, Softmax and gradient demonstrations share one runtime without topic branches" time="0.6648">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="Softmax supports 0.1 to 5 and matches an independent stable softmax within 0.0001" time="0.1499">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="control changes and restored state make no model or network request" time="0.3603">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an infinite initialization loop fails to the fallback while trusted controls stay responsive" time="2.3418">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an update that never returns fails safely and leaves the screen usable" time="0.4713">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="allocation exhaustion fails to the fallback" time="2.2431">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="excessive tree depth and node count are rejected at the sandbox boundary" time="0.173">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="oversized view output and interaction state fail safely" time="0.2474">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="unsafe markup fails as a whole and no part of it reaches the DOM" time="0.3089">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a forged event on the root or a plain node never reaches the guest" time="0.2363">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="resource-bearing style values are denied across every property that could carry one" time="0.759">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a replacement view resets edited text and checkbox state, not only attributes" time="0.2282">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="every rapid button click reaches the program, in order" time="0.7126">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a saved null state is restored instead of the initial state" time="0.0625">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an absent saved state starts from the initial state" time="0.0615">
+        </testcase>
+    </testsuite>
+</testsuites>
