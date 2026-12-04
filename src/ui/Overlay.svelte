@@ -19,6 +19,14 @@
     cost_limit: '비용 한도(1시간에 1,000원 안팎)를 넘어 번역을 멈췄습니다.',
     translate_failed: '번역하지 못했습니다. 잠시 뒤에 영상감지를 다시 눌러 주세요.',
   };
+
+  /** The YouTube embed's own player, which the app screen cannot read as a <video>. */
+  export type EmbedPlayer = {
+    pause(): void;
+    play(): void;
+    playing(): boolean;
+    alive(): boolean;
+  };
 </script>
 
 <script lang="ts">
@@ -27,6 +35,9 @@
   import { videoArea, SUBTITLE_SIZE } from '../overlay/geometry';
   import { request, won } from './api';
   import Link from './Link.svelte';
+  import Explainer from './explainer/Explainer.svelte';
+  import SelectionBand from './explainer/SelectionBand.svelte';
+  import type { ExplainerHost, PlayerSession } from './explainer/types';
 
   type Props = {
     /** The page the video is on: the job is made and looked up by it. */
@@ -37,6 +48,8 @@
     timeMs?: number;
     durationMs?: number;
     video?: HTMLVideoElement;
+    /** A YouTube embed's player, when the stage shows one instead of a <video>. */
+    embed?: EmbedPlayer;
     /** Loads the player when it is not yet, and gives its length (0 when it cannot). */
     prepare?: () => Promise<number>;
     /** In the app 영상감지 is on the site's own overlay; this one only follows the job. */
@@ -48,9 +61,11 @@
     /** Told whether this overlay plays the video's subtitles: a ready job's, or a failed job's saved ones. */
     onplaying?: (playing: boolean) => void;
   };
-  let { pageUrl, title = '', mediaUrl = null, timeMs = 0, durationMs = 0, video, prepare, remote = false, initial, onjob, onplaying }: Props = $props();
+  let { pageUrl, title = '', mediaUrl = null, timeMs = 0, durationMs = 0, video, embed, prepare, remote = false, initial, onjob, onplaying }: Props = $props();
 
   let overlay = $state<HTMLDivElement>();
+  /** The video image's width: the top panel moves below the frame when it is too narrow for both. */
+  let areaWidth = $state(0);
   $effect(() => {
     const node = overlay;
     const player = video;
@@ -60,6 +75,7 @@
       const box = parent.getBoundingClientRect();
       const area = player ? videoArea(player) : new DOMRect(box.left, box.top, box.width, box.width * 9 / 16);
       node.style.cssText = `left:${area.left - box.left}px;top:${area.top - box.top}px;width:${area.width}px;height:${area.height}px;--w:${area.width}px;--h:${area.height}px`;
+      areaWidth = area.width;
     };
     place();
     const observer = new ResizeObserver(place);
@@ -97,7 +113,7 @@
   let accountRetired = $state(false);
   let generation = 0;
   let loadedJob = '';
-  let videoKey: string | undefined;
+  let videoKey = $state<string | undefined>(undefined);
   // A deletion can arrive before the first job response identifies this video.
   const deletedKeys = new Set<string>();
   let deletionToken = $state<string | null>(null);
@@ -109,6 +125,67 @@
   const ad = $derived(mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
   const cue = $derived(ready && !ad ? findCue(cues, timeMs) : undefined);
 
+  // ---- the shared explanation reader
+  let digest = $state<string | null>(null);
+  let frozenCue = $state<Cue | null>(null);
+  let readerOpen = $state(false);
+  let explainer = $state<{
+    press(cue: Cue): boolean;
+    explain(cue: Cue, start: number, end: number): void;
+    abort(): void;
+    dismiss(): void;
+    selectCurrent(): void;
+    history(): void;
+  } | null>(null);
+
+  /** The reading session's captured player: this <video>, or the YouTube embed. */
+  function beginSession(): PlayerSession | null {
+    const el = video;
+    if (el) {
+      let was = false;
+      let dead = false;
+      return {
+        pause() {
+          was = !el.paused;
+          try { el.pause(); } catch { /* already gone */ }
+        },
+        alive() { return !dead && el.isConnected && video === el && !ad; },
+        wasPlaying() { return was; },
+        resume() { if (!dead && was && el.isConnected && video === el && !ad) el.play().catch(() => {}); },
+        retire() { dead = true; },
+      };
+    }
+    const e = embed;
+    if (e) {
+      let was = false;
+      let dead = false;
+      return {
+        pause() { was = e.playing(); e.pause(); },
+        alive() { return !dead && e.alive() && !ad; },
+        wasPlaying() { return was; },
+        resume() { if (!dead && was && e.alive() && !ad) e.play(); },
+        retire() { dead = true; },
+      };
+    }
+    return null;
+  }
+
+  const host: ExplainerHost = {
+    request,
+    videoKey: () => videoKey ?? null,
+    digest: () => digest,
+    currentCue: () => (cue ?? null),
+    cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
+    begin: beginSession,
+    expanded: (open) => (readerOpen = open),
+  };
+
+  function dismissReader() {
+    explainer?.dismiss();
+    frozenCue = null;
+    readerOpen = false;
+  }
+
   async function loadSubtitles(videoKey: string) {
     const mine = generation;
     subs = 'loading';
@@ -118,6 +195,7 @@
       subs = 'none';
       cues = [...(r.body.cues as Cue[])].sort((a, b) => a.start_ms - b.start_ms);
       mainMs = r.body.duration_ms || 0;
+      digest = r.body.subtitle_version_digest ?? null;
       if (!cues.length) notice = { text: '자막으로 옮길 말이 없었습니다.' };
     } else if (job?.stage === 'failed') {
       subs = 'none';
@@ -152,7 +230,8 @@
       return;
     }
     if (r.status === 404 || r.status === 410) {
-      generation++; cues = []; loadedJob = ''; subs = 'none';
+      generation++; cues = []; loadedJob = ''; subs = 'none'; digest = null;
+      dismissReader();
       deletionToken = r.body?.deletion_token ?? null;
       if (r.status === 410) notice = { text: r.body.message };
       return follow(null);
@@ -203,7 +282,8 @@
       if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
       deletedKeys.add(key);
       if (!videoKey) return;
-      generation++; job = null; cues = []; loadedJob = ''; starting = false;
+      generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
+      dismissReader();
       if (timer) clearTimeout(timer);
       poll();
     };
@@ -212,9 +292,10 @@
     window.addEventListener('vto-video-deleted', invalidate);
     const accountChanged = () => {
       accountRetired = true;
-      generation++; job = null; cues = []; loadedJob = ''; starting = false;
+      generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
       deletionToken = null; subs = 'none'; look = 'failed';
       notice = { text:'계정 상태가 바뀌었습니다. 앱에서 영상을 다시 열어 주세요.' };
+      dismissReader();
       if (timer) clearTimeout(timer);
     };
     window.addEventListener('vto-account-changed', accountChanged);
@@ -293,36 +374,71 @@
 {/snippet}
 
 <div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between gap-2 p-2">
-  <div class="flex items-start justify-end gap-2 sm:justify-between">
-    <div class="hidden min-w-0 sm:block sm:max-w-[70%]">{@render panel()}</div>
+  <div class="flex items-start justify-end gap-2">
+    {#if areaWidth >= 480}
+      <div class="mr-auto hidden min-w-0 sm:block sm:max-w-[70%]">{@render panel()}</div>
+    {/if}
 
     {#if remote}
       {#if !active && !ready && look !== 'checking'}
         <p class="max-w-[50%] rounded-lg bg-surface/90 px-2 py-1 text-sm">영상 창의 영상감지 버튼을 누르세요</p>
       {/if}
     {:else}
-      <!-- Always on the overlay: off while a job runs or its subtitles load; on a ready video it is a quiet outline, since it only shows the saved subtitles again (R25). -->
-      <button
-        type="button"
-        data-feature="detect-video"
-        class="pointer-events-auto min-h-11 shrink-0 rounded-lg px-4 py-2 text-base font-semibold disabled:bg-ink/15 disabled:text-ink/50 disabled:shadow-none {ready
-          ? 'border border-ink/30 bg-surface/80 text-ink'
-          : 'bg-primary text-surface shadow'}"
-        disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
-        onclick={detect}>{starting ? '확인하는 중' : '영상감지'}</button
-      >
+      <div class="flex flex-wrap items-start justify-end gap-2">
+        {#if ready && videoKey}
+          <button
+            type="button"
+            data-feature="explain-selection"
+            aria-label="자막 설명"
+            class="pointer-events-auto min-h-11 shrink-0 rounded-lg border border-ink/30 bg-surface/80 px-3 py-2 text-sm text-ink disabled:opacity-50"
+            disabled={!cue || readerOpen}
+            onclick={() => explainer?.selectCurrent()}>설명</button
+          >
+          <button
+            type="button"
+            data-feature="explain-history"
+            aria-label="설명 기록"
+            class="pointer-events-auto min-h-11 shrink-0 rounded-lg border border-ink/30 bg-surface/80 px-3 py-2 text-sm text-ink"
+            onclick={() => explainer?.history()}>기록</button
+          >
+        {/if}
+        <!-- Always on the overlay: off while a job runs or its subtitles load; on a ready video it is a quiet outline, since it only shows the saved subtitles again (R25). -->
+        <button
+          type="button"
+          data-feature="detect-video"
+          class="pointer-events-auto min-h-11 shrink-0 rounded-lg px-4 py-2 text-base font-semibold disabled:bg-ink/15 disabled:text-ink/50 disabled:shadow-none {ready
+            ? 'border border-ink/30 bg-surface/80 text-ink'
+            : 'bg-primary text-surface shadow'}"
+          disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
+          onclick={detect}>{starting ? '확인하는 중' : '영상감지'}</button
+        >
+      </div>
     {/if}
   </div>
 
-  {#if cue}
-    <p data-feature="watch-subtitles" class="{line} text-ink" style:font-size={SUBTITLE_SIZE} style:line-height="1.4">
-      {cue.text_ko}
-    </p>
+  {#if frozenCue || cue}
+    <SelectionBand
+      cue={frozenCue ?? cue ?? null}
+      interactive={!remote && ready && !!videoKey}
+      textClass="{line} text-ink"
+      textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
+      onfreeze={(c) => {
+        const ok = explainer?.press(c) ?? false;
+        if (ok) frozenCue = c;
+        return ok;
+      }}
+      onselect={(c, start, end) => explainer?.explain(c, start, end)}
+      onempty={() => explainer?.abort()}
+      oncancel={() => explainer?.abort()}
+    />
   {:else if !ready && look === 'done' && subs === 'none'}
     <!-- Where the subtitles will be; they come only once the whole job is done (R11). -->
     <p data-feature="watch-subtitles" class="{line} text-sm text-ink/70">
       {active ? '자막은 작업이 다 끝나면 여기에 뜹니다' : '한국어 자막이 여기에 뜹니다'}
     </p>
   {/if}
+
+  <Explainer bind:this={explainer} {host} onclosed={() => (frozenCue = null)} />
 </div>
-<div class="mt-2 sm:hidden">{@render panel()}</div>
+<!-- A narrow video image cannot hold the status panel and the controls on one row: it goes below the frame, as on a phone. -->
+<div class="mt-2 {areaWidth >= 480 ? 'sm:hidden' : ''}">{@render panel()}</div>

@@ -1,0 +1,407 @@
+//! P27 `player_report`: the narrow report a video page may make about its own
+//! player so the app-owned companion can follow it. It carries geometry, cue
+//! identity and playback state, never subtitle text; this module resolves the
+//! served text from the library, and the operation cannot spend, read a
+//! conversation or reach the key.
+//!
+//! The companion itself (the app-owned child webview over the Windows site
+//! window) is [`crate::Browser::companion_report`]; this module decides what is
+//! true about the report before any window is touched.
+
+use crate::api::{self, ApiResult};
+use crate::Core;
+use serde_json::{json, Value};
+
+/// A rectangle in the page's CSS pixels, relative to its viewport.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Rect {
+    fn read(value: &Value) -> Option<Self> {
+        let n = |k: &str| value[k].as_f64().filter(|v| v.is_finite());
+        let (left, top, width, height) = (n("left")?, n("top")?, n("width")?, n("height")?);
+        (width > 0.0 && height > 0.0 && width <= 100_000.0 && height <= 100_000.0 && left.abs() <= 100_000.0 && top.abs() <= 100_000.0)
+            .then_some(Self { left, top, width, height })
+    }
+
+    /// Kept inside a viewport: a part of a band beyond the shown page is not hit by the person.
+    pub fn clamp(self, viewport: Rect) -> Self {
+        let left = self.left.max(viewport.left);
+        let top = self.top.max(viewport.top);
+        let right = (self.left + self.width).min(viewport.left + viewport.width);
+        let bottom = (self.top + self.height).min(viewport.top + viewport.height);
+        Self { left, top, width: (right - left).max(0.0), height: (bottom - top).max(0.0) }
+    }
+}
+
+/// One report from the page's overlay. Unknown keys are ignored; a value of the
+/// wrong type is not a report this app uses.
+#[derive(Clone, Debug, Default)]
+pub struct PlayerReport {
+    pub page_url: String,
+    pub navigation: u64,
+    pub player: String,
+    pub playing: bool,
+    pub ad: bool,
+    pub cue_seq: Option<i64>,
+    pub digest: Option<String>,
+    pub video_rect: Option<Rect>,
+    pub subtitle_rect: Option<Rect>,
+    pub viewport: Option<Rect>,
+    pub dpr: Option<f64>,
+    pub font_px: Option<f64>,
+    pub action: Option<String>,
+}
+
+impl PlayerReport {
+    pub fn read(raw: &Value) -> Option<Self> {
+        let page_url = raw["page_url"].as_str()?.to_string();
+        let url = url::Url::parse(&page_url).ok()?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return None;
+        }
+        let rect = |k: &str| raw.get(k).filter(|v| v.is_object()).and_then(Rect::read);
+        // The page reports its viewport as a size, not a positioned rect.
+        let viewport = raw.get("viewport").filter(|v| v.is_object()).and_then(|v| {
+            let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
+            let (width, height) = (n("width")?, n("height")?);
+            (width > 0.0 && height > 0.0 && width <= 100_000.0 && height <= 100_000.0)
+                .then_some(Rect { left: n("left").unwrap_or(0.0), top: n("top").unwrap_or(0.0), width, height })
+        });
+        let finite = |k: &str, low: f64, high: f64| raw[k].as_f64().filter(|v| v.is_finite() && *v >= low && *v <= high);
+        let action = match raw["action"].as_str() {
+            None | Some("") => None,
+            Some(a @ ("open_select" | "open_history" | "retire")) => Some(a.to_string()),
+            Some(_) => return None,
+        };
+        let cue_seq = match raw["cue_seq"].as_i64() {
+            Some(seq) if seq >= 0 => Some(seq),
+            Some(_) => return None,
+            None => None,
+        };
+        Some(Self {
+            page_url,
+            navigation: raw["navigation"].as_u64().unwrap_or(0),
+            // The page gives each mounted player a random id; it only has to be a short token.
+            player: raw["player"].as_str().filter(|p| (1..=64).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).unwrap_or_default().to_string(),
+            playing: raw["playing"] == true,
+            ad: raw["ad"] == true,
+            cue_seq,
+            digest: raw["subtitle_version_digest"].as_str().filter(|d| d.len() == 64).map(str::to_string),
+            video_rect: rect("video_rect"),
+            subtitle_rect: rect("subtitle_rect"),
+            viewport,
+            dpr: finite("dpr", 0.5, 4.0),
+            font_px: finite("font_px", 6.0, 240.0),
+            action,
+        })
+    }
+}
+
+/// The state one companion shows: everything the page's report and the library
+/// say. `text` is resolved here, never sent by the page.
+pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: i64, cue: &Value, title: &str) -> Value {
+    let text = cue["text_ko"].as_str().unwrap_or_default();
+    json!({
+        "active": true,
+        "video_key": video_key,
+        "title": title,
+        "subtitle_version_digest": digest,
+        "cue_seq": cue_seq,
+        "cue_start_ms": cue["start_ms"].as_i64().unwrap_or(0),
+        "cue_end_ms": cue["end_ms"].as_i64().unwrap_or(0),
+        "cue_text": text,
+        "playing": report.playing,
+        "ad": report.ad,
+        "navigation": report.navigation,
+        "player": report.player,
+        "video_rect": report.video_rect.map(|r| json!({"left": r.left, "top": r.top, "width": r.width, "height": r.height})),
+        "subtitle_rect": report.subtitle_rect.map(|r| json!({"left": r.left, "top": r.top, "width": r.width, "height": r.height})),
+        "viewport": report.viewport.map(|r| json!({"width": r.width, "height": r.height})),
+        "dpr": report.dpr,
+        "font_px": report.font_px,
+        "action": report.action,
+    })
+}
+
+/// P27. The answer says whether the page should keep drawing its own subtitle
+/// (`overlay_subtitles`) and whether a companion is there at all.
+pub fn report(core: &Core, generation: Option<u64>, raw: &Value) -> ApiResult {
+    let Some(report) = PlayerReport::read(raw) else {
+        return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
+    };
+    // A retired page asks for the companion to go: no library read is needed.
+    if report.action.as_deref() == Some("retire") {
+        retire(core);
+        return Ok(json!({"companion": false, "overlay_subtitles": true}));
+    }
+    // The active video is resolved from the page the report names, exactly as P7
+    // does; the page never chooses a video key or supplies subtitle text.
+    let jobs = api::library_request(core, generation, "get_job", &json!({"page_url": report.page_url}));
+    let job = match jobs {
+        Ok(value) => Some(value),
+        Err(e) if e.status == 404 => None,
+        Err(e) => return Err(e),
+    };
+    let Some(job) = job.filter(|j| matches!(j["stage"].as_str(), Some("ready" | "failed"))) else {
+        // No playable subtitle for this page: the companion shows nothing, and
+        // the page's own overlay stays exactly as it was.
+        let active = core.svc.browser.companion_hide();
+        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
+    };
+    let video_key = job["video_key"].as_str().unwrap_or_default().to_string();
+    let (Some(cue_seq), Some(digest)) = (report.cue_seq, report.digest.clone()) else {
+        let active = core.svc.browser.companion_hide();
+        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
+    };
+    let subtitles = api::library_request(core, generation, "get_subtitles", &json!({"video_key": &video_key}))?;
+    if subtitles["subtitle_version_digest"].as_str() != Some(digest.as_str()) {
+        // A selection against a replaced version is not shown in the companion.
+        let active = core.svc.browser.companion_hide();
+        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
+    }
+    let Some(cue) = subtitles["cues"].as_array().and_then(|cues| cues.iter().find(|c| c["seq"].as_i64() == Some(cue_seq))) else {
+        let active = core.svc.browser.companion_hide();
+        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
+    };
+    if cue["text_ko"].as_str().is_none_or(|t| t.is_empty()) {
+        let active = core.svc.browser.companion_hide();
+        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
+    }
+    let title = job["title"].as_str().unwrap_or_default();
+    let body = payload(&report, &video_key, &digest, cue_seq, cue, title);
+    let overlay_subtitles = core.svc.browser.companion_report(&body).unwrap_or(true);
+    Ok(json!({"companion": !overlay_subtitles, "overlay_subtitles": overlay_subtitles, "active": true}))
+}
+
+/// The site page went away, or the app has nothing left to show over it.
+pub fn retire(core: &Core) {
+    core.svc.browser.companion_retire();
+}
+
+/// The message the site page's overlay hears when the companion pauses or
+/// resumes the captured player. Every frame passes it on, so a nested player
+/// hears it too; only the player with this id and navigation acts.
+pub(crate) fn playback_script(action: &str, player: &str, navigation: u64) -> String {
+    format!(
+        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
+        action = action, player = player, navigation = navigation
+    )
+}
+
+/// P28: the companion's own report: it is loaded, its reader covers the video,
+/// or it asks the page's player to pause/play. Local content only.
+pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
+    match raw["action"].as_str().unwrap_or_default() {
+        "ready" => {
+            core.svc.browser.companion_ready();
+            Ok(json!({"ready": true}))
+        }
+        "mode" => {
+            let panel = raw["panel"] == true;
+            core.svc.browser.companion_mode(panel);
+            Ok(json!({"mode": if panel { "panel" } else { "band" }}))
+        }
+        action @ ("pause" | "play") => {
+            // The id is interpolated into the page's script: accept only the
+            // token P27 hands out, never arbitrary text.
+            let player = raw["player"].as_str().unwrap_or_default();
+            if !(1..=64).contains(&player.len()) || !player.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                return Err(api::err(400, "bad_companion_action", "지원하지 않는 동반 화면 요청입니다."));
+            }
+            let navigation = raw["navigation"].as_u64().unwrap_or(0);
+            core.svc.browser.companion_playback(action, player, navigation);
+            Ok(json!({"playback": action}))
+        }
+        _ => Err(api::err(400, "bad_companion_action", "지원하지 않는 동반 화면 요청입니다.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use crate::pipeline::worker_tests::idle_core;
+
+    const PAGE: &str = "https://www.youtube.com/watch?v=kCc8FmEb1nY";
+    const KEY: &str = "kCc8FmEb1nY";
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!("vto-p27-{name}-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn seeded(name: &str) -> (crate::Core, String) {
+        let core = idle_core(&temp_dir(name), "");
+        core.store.create_job("j", KEY, PAGE, "youtube", "Attention", 60_000, None, "gemini").unwrap();
+        core.store.save_window("j", KEY, 0, &[crate::sentences::Cue { start_ms: 0, end_ms: 4_000, text: "Attention is all you need.".into() }], None, None).unwrap();
+        core.store.set_translations("j", &[(0, "어텐션만 있으면 됩니다.".into())]).unwrap();
+        core.store.finish("j").unwrap();
+        let digest = crate::explanation::subtitle_version_digest(&core.store.cues(KEY).unwrap());
+        (core, digest)
+    }
+
+    fn raw(digest: &str, overrides: Value) -> Value {
+        let mut report = json!({
+            "page_url": PAGE, "navigation": 3, "player": "player-1", "playing": true, "ad": false,
+            "cue_seq": 0, "subtitle_version_digest": digest,
+            "video_rect": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "subtitle_rect": {"left": 400, "top": 760, "width": 800, "height": 64},
+            "viewport": {"width": 1600, "height": 900},
+            "dpr": 1.25, "font_px": 48,
+        });
+        if let (Some(base), Some(extra)) = (report.as_object_mut(), overrides.as_object()) {
+            for (k, v) in extra {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+        report
+    }
+
+    #[derive(Default)]
+    struct Capture {
+        reports: Arc<Mutex<Vec<Value>>>,
+        calls: Arc<Mutex<Vec<String>>>,
+        subtitle: Arc<Mutex<bool>>,
+    }
+
+    impl crate::Browser for Capture {
+        fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+        fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+        fn companion_report(&self, report: &Value) -> Result<bool, String> {
+            self.reports.lock().unwrap().push(report.clone());
+            Ok(*self.subtitle.lock().unwrap())
+        }
+        fn companion_ready(&self) { self.calls.lock().unwrap().push("ready".into()); }
+        fn companion_mode(&self, panel: bool) { self.calls.lock().unwrap().push(if panel { "panel" } else { "band" }.into()); }
+        fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
+            self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
+        }
+        fn companion_retire(&self) { self.calls.lock().unwrap().push("retire".into()); }
+    }
+
+    #[test]
+    fn the_report_resolves_the_served_text_and_never_creates_or_reads_a_conversation() {
+        let (mut core, digest) = seeded("resolve");
+        let reply = report(&core, None, &raw(&digest, json!({}))).unwrap();
+        // No companion on this platform: the page keeps its own ordinary subtitle.
+        assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true, "active": true}));
+
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let reports = capture.reports.clone();
+        core.svc.browser = Box::new(capture);
+        let reply = report(&core, None, &raw(&digest, json!({}))).unwrap();
+        assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
+        let payload = reports.lock().unwrap().pop().unwrap();
+        // The page sent no text; the served Korean is resolved from the library.
+        assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
+        assert_eq!(payload["subtitle_version_digest"], digest);
+        assert_eq!(payload["video_key"], KEY);
+        assert_eq!(payload["active"], true);
+        assert_eq!(payload["viewport"]["width"], 1600.0);
+        // No explanation conversation, turn, attempt or charge came from a report.
+        assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
+    }
+
+    #[test]
+    fn a_stale_or_missing_cue_hides_the_band_without_reaching_the_companion() {
+        let (mut core, digest) = seeded("stale");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let reports = capture.reports.clone();
+        core.svc.browser = Box::new(capture);
+        let reply = report(&core, None, &raw(&"a".repeat(64), json!({}))).unwrap();
+        assert_eq!(reply["active"], false);
+        assert_eq!(reply["overlay_subtitles"], true);
+        let reply = report(&core, None, &raw(&digest, json!({"cue_seq": 7}))).unwrap();
+        assert_eq!(reply["active"], false);
+        assert!(reports.lock().unwrap().is_empty(), "no band for a cue that is not served");
+        // A page URL that is not a web page is refused before any library read.
+        assert_eq!(report(&core, None, &raw(&digest, json!({"page_url": "file:///C:/secret"}))).unwrap_err().status, 400);
+    }
+
+    #[test]
+    fn a_retire_report_drops_the_companion_and_needs_no_library_read() {
+        let (mut core, digest) = seeded("retire");
+        let capture = Capture::default();
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        let reply = report(&core, None, &raw(&digest, json!({"action": "retire"}))).unwrap();
+        assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true}));
+        assert_eq!(*calls.lock().unwrap(), ["retire"]);
+    }
+
+    #[test]
+    fn the_companion_actions_are_its_lifecycle_only() {
+        let (mut core, _digest) = seeded("actions");
+        let capture = Capture::default();
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        assert_eq!(companion_action(&core, &json!({"action": "ready"})).unwrap(), json!({"ready": true}));
+        assert_eq!(companion_action(&core, &json!({"action": "mode", "panel": true})).unwrap(), json!({"mode": "panel"}));
+        assert_eq!(companion_action(&core, &json!({"action": "pause", "player": "p", "navigation": 2})).unwrap(), json!({"playback": "pause"}));
+        assert_eq!(*calls.lock().unwrap(), ["ready", "panel", "pause:p:2"]);
+        assert_eq!(companion_action(&core, &json!({"action": "spend"})).unwrap_err().status, 400);
+        // A player string that is not the token P27 hands out never reaches the page's script.
+        for bad in ["", "a\"b", "a;alert(1)", &"x".repeat(65)] {
+            assert_eq!(companion_action(&core, &json!({"action": "play", "player": bad, "navigation": 0})).unwrap_err().status, 400);
+        }
+    }
+
+    #[test]
+    fn the_playback_script_is_valid_and_names_only_its_player() {
+        let js = playback_script("play", "player-1", 4);
+        assert!(js.starts_with("(function(){"), "{js}");
+        assert!(js.ends_with("})()"), "{js}");
+        // An unbalanced brace is a script that never runs: the parser stops at the stray one.
+        assert_eq!(js.matches('{').count(), js.matches('}').count(), "{js}");
+        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4}}"#), "{js}");
+    }
+
+    #[test]
+    fn a_report_reads_only_its_own_fields_and_rejects_bad_shapes() {
+        let base = json!({
+            "page_url": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
+            "navigation": 3, "player": "player-1", "playing": true, "ad": false,
+            "cue_seq": 2, "subtitle_version_digest": "a".repeat(64),
+            "video_rect": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "subtitle_rect": {"left": 100, "top": 700, "width": 800, "height": 60},
+            "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "dpr": 1.25, "font_px": 48,
+        });
+        let report = PlayerReport::read(&base).unwrap();
+        assert_eq!((report.navigation, report.cue_seq, report.playing, report.ad), (3, Some(2), true, false));
+        assert_eq!(report.subtitle_rect.unwrap().width, 800.0);
+        assert_eq!(report.viewport.unwrap().width, 1600.0);
+        assert_eq!(report.dpr, Some(1.25));
+        // A page that names a scheme the app never opens is refused.
+        let mut bad = base.clone();
+        bad["page_url"] = json!("file:///C:/secret.txt");
+        assert!(PlayerReport::read(&bad).is_none());
+        // A negative cue or an unknown action is not silently used.
+        let mut bad = base.clone();
+        bad["cue_seq"] = json!(-1);
+        assert!(PlayerReport::read(&bad).is_none());
+        let mut bad = base;
+        bad["action"] = json!("spend");
+        assert!(PlayerReport::read(&bad).is_none());
+    }
+
+    #[test]
+    fn a_band_is_kept_inside_the_viewport() {
+        let viewport = Rect { left: 0.0, top: 0.0, width: 100.0, height: 100.0 };
+        let band = Rect { left: 80.0, top: 90.0, width: 40.0, height: 30.0 }.clamp(viewport);
+        assert_eq!((band.left, band.top, band.width, band.height), (80.0, 90.0, 20.0, 10.0));
+        let outside = Rect { left: 200.0, top: 200.0, width: 10.0, height: 10.0 }.clamp(viewport);
+        assert_eq!((outside.width, outside.height), (0.0, 0.0));
+    }
+}

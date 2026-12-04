@@ -12,6 +12,7 @@ pub mod android;
 pub mod app;
 pub mod audio;
 pub mod commands;
+pub mod companion;
 pub mod db;
 // MPEG-TS everywhere; every other format off Windows.
 mod decode;
@@ -119,6 +120,26 @@ pub trait Browser: Send + Sync {
     fn navigate(&self, url: &str, overlay: bool) -> Result<(), String>;
     /// Deletes cookies and site storage.
     fn clear_site_data(&self) -> Result<(), String>;
+    /// P27: shows the page's resolved subtitle band and reader in the app-owned
+    /// companion over the site window. False when the page must keep drawing its
+    /// own subtitles (no companion on this platform, or it could not be made).
+    fn companion_report(&self, _report: &serde_json::Value) -> Result<bool, String> {
+        Ok(true)
+    }
+    /// Nothing on this page should stay in the companion (no subtitle, a replaced version).
+    /// True when a companion is up.
+    fn companion_hide(&self) -> bool {
+        false
+    }
+    /// The companion's page finished loading and can be given reports.
+    fn companion_ready(&self) {}
+    /// The reader covers the video (`panel`) or only the subtitle band.
+    fn companion_mode(&self, _panel: bool) {}
+    /// The companion asks the page's own player to pause or play, for the player
+    /// identity it captured; the page never gets a general playback command.
+    fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}
+    /// Drops the companion when its page or window goes away.
+    fn companion_retire(&self) {}
 }
 
 /// The notification shade.

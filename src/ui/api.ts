@@ -30,6 +30,8 @@ const COMMANDS: Record<string, string> = {
   'GET /jobs': 'get_job',
   'GET /playback': 'get_job',
   'PUT /playback': 'get_job',
+  // The companion's own lifecycle (it is bundled app content; site pages never get it).
+  'POST /companion/action': 'companion_action',
 };
 
 const invoke = (): Invoke | undefined => (globalThis as any).__TAURI_INTERNALS__?.invoke;
@@ -39,7 +41,7 @@ export const inApp = (): boolean => !!invoke();
 
 const UNREACHABLE: Reply = { status: 0, body: { error: 'unreachable', message: '앱에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.' } };
 
-const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation']);
+const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation', 'video_explanations', 'get_explanation', 'create_explanation_turn', 'save_explanation_visual_state']);
 let accountGeneration: number | undefined;
 let accountEpoch = 0;
 window.addEventListener('vto-account-changed', () => { accountGeneration = undefined; accountEpoch++; });
@@ -76,10 +78,25 @@ export async function request(method: string, path: string, body?: Record<string
 async function viaIpc(call: Invoke, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
   const subs = /^\/videos\/([^/]+)\/subtitles$/.exec(path);
   const summary = /^\/videos\/([^/]+)\/summary$/.exec(path);
-  const cmd = subs && method === 'GET' ? 'get_subtitles' : summary && (method === 'GET' || method === 'POST') ? 'video_summary' : COMMANDS[`${method} ${path}`];
+  const explanations = /^\/videos\/([^/]+)\/explanations$/.exec(path);
+  const conversation = /^\/explanations\/([0-9a-f]{32})$/.exec(path);
+  const turns = /^\/explanations\/([0-9a-f]{32})\/turns$/.exec(path);
+  const visual = /^\/explanations\/([0-9a-f]{32})\/visual-state$/.exec(path);
+  const reason =
+    subs && method === 'GET' ? 'get_subtitles'
+    : summary && (method === 'GET' || method === 'POST') ? 'video_summary'
+    : explanations && (method === 'GET' || method === 'POST') ? 'video_explanations'
+    : conversation && method === 'GET' ? 'get_explanation'
+    : turns && method === 'POST' ? 'create_explanation_turn'
+    : visual && method === 'PUT' ? 'save_explanation_visual_state'
+    : COMMANDS[`${method} ${path}`];
+  const cmd = reason;
   if (!cmd) return { status: 404, body: { error: 'no_route', message: `${method} ${path}` } };
   let args: Record<string, unknown> = subs ? { video_key: decodeURIComponent(subs[1]) } : path === '/library/data' && method === 'POST' ? { action: body } : (body ?? {});
   if (summary) args = { video_key: decodeURIComponent(summary[1]), summary_action: method === 'GET' ? 'get' : body?.again ? 'again' : 'make' };
+  if (explanations) args = { ...(body ?? {}), video_key: decodeURIComponent(explanations[1]), explanation_action: method === 'GET' ? 'get' : 'create' };
+  if (conversation || turns || visual) args = { ...(body ?? {}), conversation_id: (conversation ?? turns ?? visual)![1] };
+  if (path === '/companion/action') args = { action: body ?? {} };
   if (path === '/library/recommendations' && method === 'GET') args = { ...args, recommendation_action: 'get' };
   if (path === '/playback') args = {...args, playback_action:method === 'GET' ? 'get' : 'set'};
   const scoped = LIBRARY_COMMANDS.has(cmd);

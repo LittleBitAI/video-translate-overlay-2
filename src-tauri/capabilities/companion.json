@@ -1,0 +1,17 @@
+{
+  "identifier": "companion",
+  "description": "The app-owned companion over the Windows site window: the subtitle band and the explanation reader. Bundled app content; never settings, the key or another page.",
+  "local": true,
+  "windows": ["site"],
+  "webviews": ["companion"],
+  "platforms": ["windows"],
+  "permissions": [
+    "allow-companion-action",
+    "allow-get-google-account",
+    "allow-get-subtitles",
+    "allow-video-explanations",
+    "allow-get-explanation",
+    "allow-create-explanation-turn",
+    "allow-save-explanation-visual-state"
+  ]
+}

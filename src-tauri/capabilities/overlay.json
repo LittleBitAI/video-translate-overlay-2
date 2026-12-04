@@ -1,8 +1,8 @@
 {
   "identifier": "overlay",
-  "description": "The overlay on visited site pages: start a job, read its progress and its subtitles. Never settings or the key.",
+  "description": "The overlay on visited site pages: start a job, read its progress and its subtitles, and report the player so the app-owned companion can follow it. Never settings, the key, explanations or the library.",
   "local": false,
   "remote": { "urls": ["https://*", "http://*", "https://*:*", "http://*:*"] },
   "windows": ["site"],
-  "permissions": ["allow-create-job", "allow-get-job", "allow-get-subtitles"]
+  "permissions": ["allow-create-job", "allow-get-job", "allow-get-subtitles", "allow-player-report"]
 }

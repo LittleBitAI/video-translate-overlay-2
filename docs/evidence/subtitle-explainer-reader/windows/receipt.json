@@ -1,0 +1,355 @@
+{
+  "fixture": "loopback Gemini stand-in",
+  "page_url": "http://127.0.0.1:8194/saved.mp4",
+  "os": "10.0.26200",
+  "at": "2026-12-04T06:43:24.208Z",
+  "steps": {
+    "build": "d37e1c4d8074e957667a60ddbf3f69e82f6e592c",
+    "key_set": true,
+    "account": {
+      "state": "signed_out",
+      "generation": 1
+    },
+    "opened": {
+      "account_gate": false,
+      "account_generation": 1,
+      "opened_url": "http://127.0.0.1:8194/saved.mp4",
+      "site": "other"
+    },
+    "companion": "http://tauri.localhost/companion.html",
+    "companion_errors": [],
+    "companion_debug": {
+      "href": "http://tauri.localhost/companion.html",
+      "type": "text/html",
+      "ready": "complete",
+      "text": "저장된 어텐션 자막입니다.",
+      "internals": true,
+      "report": "function"
+    },
+    "companion_ready": {
+      "r": {
+        "ready": true
+      },
+      "seen": [
+        {
+          "action": null,
+          "active": true,
+          "ad": false,
+          "cue_end_ms": 1500,
+          "cue_seq": 0,
+          "cue_start_ms": 0,
+          "cue_text": "저장된 어텐션 자막입니다.",
+          "dpr": 1,
+          "font_px": 38.4,
+          "navigation": 0,
+          "player": "87juc30kmx8mao67",
+          "playing": true,
+          "subtitle_rect": {
+            "height": 61.765625,
+            "left": 401.09375,
+            "top": 618.234375,
+            "width": 477.8125
+          },
+          "subtitle_version_digest": "67c6a93e5ddf9f272b66c447d1bf4afa83f230eb3006a09434169a07dc22cab4",
+          "title": "Saved attention",
+          "video_key": "d9dc082db2edd1bc2618babce73b76795fe3b8e67c4059688d78134cd83698af",
+          "video_rect": {
+            "height": 720,
+            "left": 0,
+            "top": 40,
+            "width": 1280
+          },
+          "viewport": {
+            "height": 800,
+            "width": 1280
+          }
+        },
+        {
+          "action": null,
+          "active": true,
+          "ad": false,
+          "cue_end_ms": 1500,
+          "cue_seq": 0,
+          "cue_start_ms": 0,
+          "cue_text": "저장된 어텐션 자막입니다.",
+          "dpr": 1,
+          "font_px": 38.4,
+          "navigation": 0,
+          "player": "87juc30kmx8mao67",
+          "playing": true,
+          "subtitle_rect": {
+            "height": 61.765625,
+            "left": 401.09375,
+            "top": 618.234375,
+            "width": 477.8125
+          },
+          "subtitle_version_digest": "67c6a93e5ddf9f272b66c447d1bf4afa83f230eb3006a09434169a07dc22cab4",
+          "title": "Saved attention",
+          "video_key": "d9dc082db2edd1bc2618babce73b76795fe3b8e67c4059688d78134cd83698af",
+          "video_rect": {
+            "height": 720,
+            "left": 0,
+            "top": 40,
+            "width": 1280
+          },
+          "viewport": {
+            "height": 800,
+            "width": 1280
+          }
+        }
+      ]
+    },
+    "p28_pause": {
+      "playback": "pause"
+    },
+    "p28_pause_result": {
+      "seen": [
+        {
+          "action": "pause",
+          "player": "87juc30kmx8mao67",
+          "navigation": 0
+        }
+      ],
+      "paused": true
+    },
+    "p28_play": {
+      "playback": "play"
+    },
+    "p28_play_result": {
+      "seen": [
+        {
+          "action": "pause",
+          "player": "87juc30kmx8mao67",
+          "navigation": 0
+        },
+        {
+          "action": "play",
+          "player": "87juc30kmx8mao67",
+          "navigation": 0
+        }
+      ],
+      "paused": false
+    },
+    "report_wrap": true,
+    "companion_after_ready": {
+      "text": "저장된 어텐션 자막입니다.",
+      "band": true
+    },
+    "after-band-narrow.png": "fb15031954e2e13ad2cc260c2251afadb6667f3a66e67146d2a30f538a98be33",
+    "site-band.png": "5d26d3f4a74018f0688354250a9491cbe7479eee7488b797284d14ba0e17a0ae",
+    "page_explain_capability": "video_explanations not allowed on window \"site\", webview \"site\", URL: http://127.0.0.1:8194/\n\nallowed on: [windows: \"site\", webviews: \"companion\", URL: local], [windows: \"main\", URL: local]\n\nreferenced by: capability: companion, permission: allow-video-explanations || capability: main, permission: allow-video-explanations",
+    "seen_after_pause": [
+      {
+        "action": "pause",
+        "player": "87juc30kmx8mao67",
+        "navigation": 0
+      },
+      {
+        "action": "play",
+        "player": "87juc30kmx8mao67",
+        "navigation": 0
+      },
+      {
+        "action": "pause",
+        "player": "87juc30kmx8mao67",
+        "navigation": 0
+      }
+    ],
+    "first_call": {
+      "calls": 1,
+      "kinds": [
+        {
+          "kind": "initial",
+          "question": null
+        }
+      ]
+    },
+    "after-reader.png": "dc9e1a893ad48fa4843b8ba4499baec105f2ac354eaa16e58feede87ae9669f3",
+    "visual_state": {
+      "v1": {
+        "step": 2
+      }
+    },
+    "after-visual.png": "bcf80f69cd30ca381819c9b877461c8778295bfc4cb7ad420f506235d9c286c6",
+    "return_debug": {
+      "seen": [
+        {
+          "action": "play",
+          "player": "87juc30kmx8mao67",
+          "navigation": 0
+        },
+        {
+          "action": "play",
+          "player": "87juc30kmx8mao67",
+          "navigation": 0
+        }
+      ],
+      "paused": false,
+      "readerOpen": false,
+      "reports": [
+        {
+          "active": true,
+          "playing": true,
+          "player": "87juc30kmx8mao67",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": false,
+          "player": "87juc30kmx8mao67",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": false,
+          "player": "87juc30kmx8mao67",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": true,
+          "player": "87juc30kmx8mao67",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": true,
+          "player": "87juc30kmx8mao67",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        }
+      ],
+      "errors": []
+    },
+    "return_resumed": true,
+    "history_reused": {
+      "calls": 1,
+      "kinds": [
+        {
+          "kind": "initial",
+          "question": null
+        }
+      ]
+    },
+    "follow_up": {
+      "calls": 2,
+      "kinds": [
+        {
+          "kind": "initial",
+          "question": null
+        },
+        {
+          "kind": "followup",
+          "question": "왜 그런가요?"
+        }
+      ]
+    },
+    "after-follow-up.png": "c915ba80ab6c939d1bbad8fc81a53cbdae69a48382e408b104be747192fc5289",
+    "close_left_paused": true,
+    "keyboard": {
+      "calls": 3,
+      "kinds": [
+        {
+          "kind": "initial",
+          "question": null
+        },
+        {
+          "kind": "followup",
+          "question": "왜 그런가요?"
+        },
+        {
+          "kind": "initial",
+          "question": null
+        }
+      ]
+    },
+    "escape_left_paused": true,
+    "cancel_press": true,
+    "cancel": {
+      "calls": 3,
+      "reader": false,
+      "paused": false
+    },
+    "fullscreen": {
+      "width": 1920,
+      "height": 1080,
+      "video": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080,
+        "top": 0,
+        "right": 1920,
+        "bottom": 1080,
+        "left": 0
+      }
+    },
+    "fullscreen_companion": {
+      "width": 707,
+      "height": 89,
+      "band": {
+        "x": 0,
+        "y": 0,
+        "width": 707,
+        "height": 89,
+        "top": 0,
+        "right": 707,
+        "bottom": 89,
+        "left": 0
+      }
+    },
+    "after-fullscreen-band.png": "ed78f8c1d692e49445df1efa8f951bb4188b4a0f7df8f29be481e81a1d5c1558",
+    "dpr": {
+      "width": 545,
+      "height": 72,
+      "band": {
+        "x": 0,
+        "y": 0,
+        "width": 545,
+        "height": 72,
+        "top": 0,
+        "right": 545,
+        "bottom": 72,
+        "left": 0
+      }
+    },
+    "after-dpr-band.png": "fec5f0fbfa6f62e0997087f95d7b208af92d6fc26aee0492dfaf82e387d253dd",
+    "account_before": {
+      "state": "signed_out",
+      "generation": 1
+    },
+    "account_left_paused": true,
+    "restart": {
+      "calls": 3,
+      "kinds": [
+        {
+          "kind": "initial",
+          "question": null
+        },
+        {
+          "kind": "followup",
+          "question": "왜 그런가요?"
+        },
+        {
+          "kind": "initial",
+          "question": null
+        }
+      ]
+    },
+    "after-restart.png": "5ca43f3c4db5a6b05b482a0ea86a44edc4e07e79fe2f239945b43834f68722da"
+  },
+  "profile": "2ea86866ecbfb4212dba5fb9eae6909399f3f5ab4602a6ae57f5fdbc44f3e5bc",
+  "app": {
+    "exe": "6dbb6af2869963b64f84c11c42928c3099bbac7df318884bc95835f16b2aa615",
+    "pid": 43488
+  }
+}

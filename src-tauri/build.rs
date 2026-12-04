@@ -62,7 +62,7 @@ fn app() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = manifest.parent().unwrap();
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("overlay");
-    for p in ["src/overlay", "src/ui", "index.html", "vite.config.ts", "vite.overlay.config.ts"] {
+    for p in ["src/overlay", "src/ui", "src/companion", "index.html", "companion.html", "vite.config.ts", "vite.overlay.config.ts"] {
         println!("cargo:rerun-if-changed={}", root.join(p).display());
     }
     for (config, what) in [("vite.config.ts", "the screens"), ("vite.overlay.config.ts", "the overlay")] {
@@ -77,6 +77,6 @@ fn app() {
     }
 
     // The same commands commands::COMMANDS registers, as `allow-<command>` permissions.
-    const COMMANDS: &[&str] = &["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state"];
+    const COMMANDS: &[&str] = &["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action"];
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))).expect("tauri-build");
 }

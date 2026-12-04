@@ -6,9 +6,33 @@
 
 use crate as vto;
 use crate::{commands, whisper::Whisper, youtube, Browser, Config, Core, Notifier, Services};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_notification::NotificationExt;
+
+/// The companion webview's label inside the site window.
+const COMPANION: &str = "companion";
+
+/// Everything the app knows about the app-owned companion over the site window.
+/// `webview` is `None` until the first report asks for one; `failed` means it
+/// could not be made, and the page keeps drawing its own subtitles.
+#[derive(Default)]
+struct CompanionSlot {
+    webview: Option<tauri::Webview<Wry>>,
+    ready: bool,
+    failed: bool,
+    panel: bool,
+    last: Option<serde_json::Value>,
+}
+
+impl CompanionSlot {
+    /// Drops a webview whose window has gone (or whose calls fail): the next
+    /// report makes a new one if there is a site window to attach it to.
+    fn drop_webview(&mut self) {
+        self.webview = None;
+        self.ready = false;
+    }
+}
 
 /// src/overlay/inject.ts bundled by build.rs.
 const OVERLAY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/overlay/overlay.js"));
@@ -26,21 +50,87 @@ const SITE: &str = if cfg!(mobile) { "main" } else { "site" };
 /// The site window. Its overlay script runs in every frame of every page it
 /// loads and keeps the overlay off Google's sign-in pages itself (it puts only
 /// a skip button there), so `overlay` needs no switch here.
-struct TauriBrowser(Handle);
+struct TauriBrowser(Handle, Mutex<CompanionSlot>);
+
+/// Every webview, including the app-owned companion beside a site page. A
+/// window that holds more than one webview is no longer a `WebviewWindow`,
+/// so this lists webviews rather than windows.
+fn eval_all(app: &AppHandle<Wry>, js: &str) -> Result<(), String> {
+    for webview in app.webviews().values() {
+        webview.eval(js).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+impl TauriBrowser {
+    /// The companion's page is bundled app content; it may not navigate anywhere else.
+    fn make_companion(app: &AppHandle<Wry>) -> tauri::Result<tauri::Webview<Wry>> {
+        let window = app.get_window(SITE).ok_or_else(|| tauri::Error::WindowNotFound)?;
+        // Transparent outside the band and the panel, so the lecture stays visible.
+        let builder = tauri::webview::WebviewBuilder::new(COMPANION, WebviewUrl::App("companion.html".into())).transparent(true);
+        // A 1×1 offscreen page loads the reader; reports size it before it is seen.
+        window.add_child(builder, tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(1.0, 1.0))
+    }
+
+    /// CSS pixels of the page become the window's logical pixels: the page's
+    /// device pixel ratio over the window scale is any browser zoom as well.
+    fn bounds(css: crate::companion::Rect, dpr: Option<f64>, scale: f64) -> tauri::LogicalPosition<f64> {
+        let k = dpr.unwrap_or(scale) / scale.max(0.01);
+        tauri::LogicalPosition::new(css.left * k, css.top * k)
+    }
+
+    fn logical_size(css: crate::companion::Rect, dpr: Option<f64>, scale: f64) -> tauri::LogicalSize<f64> {
+        let k = dpr.unwrap_or(scale) / scale.max(0.01);
+        tauri::LogicalSize::new(css.width * k, css.height * k)
+    }
+
+    /// Applies the last report's geometry: the whole site window while the
+    /// reader is open, otherwise the subtitle band the page reported.
+    fn place(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        let Some(view) = slot.webview.as_ref() else { return Ok(()) };
+        let Some(report) = slot.last.clone() else { return Ok(()) };
+        let window = app.get_window(SITE).ok_or("no site window")?;
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let dpr = report["dpr"].as_f64();
+        let (position, size) = if slot.panel {
+            let inner = window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
+            (tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(inner.width, inner.height))
+        } else {
+            let rect = report["subtitle_rect"].as_object().and_then(|r| {
+                let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
+                Some(crate::companion::Rect { left: n("left")?, top: n("top")?, width: n("width")?, height: n("height")? })
+            });
+            let Some(rect) = rect else { return Ok(()) };
+            let viewport = report["viewport"].as_object().and_then(|r| {
+                let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
+                Some(crate::companion::Rect { left: 0.0, top: 0.0, width: n("width")?, height: n("height")? })
+            });
+            let rect = viewport.map_or(rect, |v| rect.clamp(v));
+            if rect.width < 1.0 || rect.height < 1.0 {
+                let _ = view.hide();
+                return Ok(());
+            }
+            (Self::bounds(rect, dpr, scale), Self::logical_size(rect, dpr, scale))
+        };
+        view.set_position(position).map_err(|e| e.to_string())?;
+        view.set_size(size).map_err(|e| e.to_string())?;
+        view.show().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn send(&self, _app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        let Some(view) = slot.webview.as_ref() else { return Ok(()) };
+        let Some(report) = slot.last.clone() else { return Ok(()) };
+        view.eval(format!("window.vtoReport && window.vtoReport({report})")).map_err(|e| e.to_string())
+    }
+}
 
 impl Browser for TauriBrowser {
     fn refresh_library(&self) -> Result<(), String> {
-        for window in app(&self.0)?.webview_windows().values() {
-            window.eval("window.dispatchEvent(new Event('vto-library-changed'))").map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        eval_all(app(&self.0)?, "window.dispatchEvent(new Event('vto-library-changed'))")
     }
     fn invalidate_account(&self, generation: u64) -> Result<(), String> {
-        for window in app(&self.0)?.webview_windows().values() {
-            window.eval(format!("window.dispatchEvent(new CustomEvent('vto-account-changed',{{detail:{generation}}}))"))
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-account-changed',{{detail:{generation}}}))"))
     }
     fn open_download(&self, url: &str) -> Result<(), String> {
         #[cfg(target_os = "android")]
@@ -55,16 +145,14 @@ impl Browser for TauriBrowser {
         app(&self.0)?.state::<crate::android::Mobile>().open_privacy_policy()
     }
     fn invalidate_video(&self, key: &str) -> Result<(), String> {
-        for w in app(&self.0)?.webview_windows().values() {
-            w.eval(format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
+        self.companion_retire();
         let app = app(&self.0)?;
         let url: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
-        if let Some(w) = app.get_webview_window(SITE) {
+        // The site webview keeps its own label even beside the companion.
+        if let Some(w) = app.get_webview(SITE) {
             w.navigate(url).map_err(|e| e.to_string())?;
             let _ = w.show();
             let _ = w.set_focus();
@@ -76,12 +164,129 @@ impl Browser for TauriBrowser {
         b.build().map(|_| ()).map_err(|e| e.to_string())
     }
 
+    #[cfg(windows)]
+    fn companion_report(&self, report: &serde_json::Value) -> Result<bool, String> {
+        let app = app(&self.0)?;
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.failed {
+            return Ok(true);
+        }
+        if slot.webview.is_none() {
+            match Self::make_companion(app) {
+                Ok(view) => {
+                    slot.webview = Some(view);
+                    slot.ready = false;
+                }
+                Err(e) => {
+                    vto::log(format!("companion: {e}"));
+                    slot.failed = true;
+                    return Ok(true);
+                }
+            }
+        }
+        slot.last = Some(report.clone());
+        if report["action"].as_str().is_some_and(|a| !a.is_empty()) {
+            // A keyboard or history action opens the reader: the companion needs
+            // the whole window before the page draws it.
+            slot.panel = true;
+        }
+        if let Err(e) = self.place(app, &mut slot) {
+            vto::log(format!("companion place: {e}"));
+            slot.drop_webview();
+            return Ok(true);
+        }
+        if slot.ready {
+            if let Err(e) = self.send(app, &mut slot) {
+                vto::log(format!("companion report: {e}"));
+                slot.drop_webview();
+                return Ok(true);
+            }
+            if report["action"].as_str().is_some_and(|a| !a.is_empty()) {
+                if let Some(view) = slot.webview.as_ref() {
+                    let _ = view.set_focus();
+                }
+            }
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    #[cfg(windows)]
+    fn companion_hide(&self) -> bool {
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.webview.is_none() || slot.failed {
+            return false;
+        }
+        // A person reading an answer keeps the panel even if the current cue
+        // disappears (a pause between cues); only the band waits for a cue.
+        if slot.panel {
+            return true;
+        }
+        let Some(view) = slot.webview.as_ref() else { return false };
+        let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
+        let _ = view.hide();
+        slot.last = None;
+        slot.ready
+    }
+
+    #[cfg(windows)]
+    fn companion_ready(&self) {
+        let Ok(app) = app(&self.0) else { return };
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        slot.ready = true;
+        if let Err(e) = self.place(&app, &mut slot).and_then(|_| self.send(&app, &mut slot)) {
+            vto::log(format!("companion ready: {e}"));
+        }
+    }
+
+    #[cfg(windows)]
+    fn companion_mode(&self, panel: bool) {
+        let Ok(app) = app(&self.0) else { return };
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        slot.panel = panel;
+        if let Err(e) = self.place(&app, &mut slot) {
+            vto::log(format!("companion mode: {e}"));
+        }
+        // Focus follows the reader into the companion and back to the page.
+        if let Some(view) = slot.webview.as_ref() {
+            if panel {
+                let _ = view.set_focus();
+            } else if let Some(site) = app.get_webview(SITE) {
+                let _ = site.set_focus();
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
+        let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
+        // The site window also holds the companion webview, so it is no longer a
+        // `WebviewWindow`; the site page itself is still found by its label.
+        let Some(webview) = app.get_webview(SITE) else { vto::log("companion playback: no site"); return };
+        // Every frame's overlay hears this; only the captured player acts, and
+        // each frame passes it on to its own frames, so a nested player hears it.
+        if let Err(e) = webview.eval(crate::companion::playback_script(action, player, navigation)) {
+            vto::log(format!("companion playback: {e}"));
+        }
+    }
+
+    #[cfg(windows)]
+    fn companion_retire(&self) {
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(view) = slot.webview.as_ref() {
+            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
+            let _ = view.hide();
+        }
+        slot.last = None;
+        slot.panel = false;
+    }
+
     fn clear_site_data(&self) -> Result<(), String> {
         let app = app(&self.0)?;
         #[cfg(target_os = "android")]
         app.state::<crate::android::Mobile>().clear_site_data()?;
         // Every window shares the webview profile, so clearing through one clears all.
-        let w = app.get_webview_window(SITE).or_else(|| app.get_webview_window("main")).ok_or("no webview")?;
+        let w = app.get_webview(SITE).or_else(|| app.get_webview("main")).ok_or("no webview")?;
         w.clear_all_browsing_data().map_err(|e| e.to_string())
     }
 }
@@ -165,9 +370,13 @@ impl Notifier for TauriNotifier {
     }
 }
 
-/// Opens the finished video in the site window (F4).
+/// Opens the finished video in the site window (F4), through the one browser
+/// service so the companion slot seen by P27 is the one `navigate` resets.
 fn open_video(h: &Handle, url: &str) {
-    if let Err(e) = TauriBrowser(h.clone()).navigate(url, true) {
+    let result = app(h).and_then(|app| {
+        app.try_state::<Arc<Core>>().ok_or_else(|| "the app core is not available".to_string()).and_then(|core| core.svc.browser.navigate(url, true))
+    });
+    if let Err(e) = result {
         vto::log(format!("open {url}: {e}"));
     }
 }
@@ -328,6 +537,8 @@ pub fn run() {
                 return;
             }
             if let Some(core) = webview.app_handle().try_state::<Arc<Core>>() {
+                // A new page has no selection; its own overlay reports what it needs.
+                crate::companion::retire(&core);
                 if let Err(e) = crate::api::youtube_page_loaded(&core, payload.url().as_str()) {
                     vto::log(format!("remember YouTube page: {e}"));
                 }
@@ -366,7 +577,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),

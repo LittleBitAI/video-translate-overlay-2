@@ -1,0 +1,235 @@
+<!-- The app-owned companion page over the Windows site window.
+     Two states, both app content:
+      - band: the child webview is sized to the page's subtitle band and this page
+        draws that one line, so a right-drag selects an exact UTF-16 range.
+      - panel: the child webview covers the site window and the shared reader
+        shows beside the (still visible) lecture.
+     The page's overlay reports geometry and cue identity through P27; the app
+     resolves the text and evaluates `window.vtoReport(payload)` here. The reader
+     itself calls P23-P26; the site page never sees or spends anything. -->
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { request } from '../ui/api';
+  import Explainer from '../ui/explainer/Explainer.svelte';
+  import SelectionBand from '../ui/explainer/SelectionBand.svelte';
+  import type { ExplainerHost, PlayerSession, Cue } from '../ui/explainer/types';
+
+  type Report = {
+    active?: boolean;
+    video_key?: string;
+    title?: string;
+    subtitle_version_digest?: string;
+    cue_seq?: number;
+    cue_start_ms?: number;
+    cue_end_ms?: number;
+    cue_text?: string;
+    playing?: boolean;
+    was_playing?: boolean | null;
+    ad?: boolean;
+    navigation?: number;
+    player?: string;
+    video_rect?: { left: number; top: number; width: number; height: number } | null;
+    subtitle_rect?: { left: number; top: number; width: number; height: number } | null;
+    viewport?: { width: number; height: number } | null;
+    dpr?: number | null;
+    font_px?: number | null;
+    action?: string | null;
+  };
+
+  let report = $state<Report | null>(null);
+  let readerOpen = $state(false);
+  let explainer = $state<{
+    press(cue: Cue): boolean;
+    explain(cue: Cue, start: number, end: number): void;
+    abort(): void;
+    dismiss(): void;
+    selectCurrent(): void;
+    history(): void;
+  } | null>(null);
+  let cues = $state<Cue[]>([]);
+  let loadedFor = '';
+  let session: PlayerSession | null = null;
+
+  const cue = $derived.by<Cue | null>(() => {
+    if (!report?.cue_text || report.cue_seq == null) return null;
+    return { seq: report.cue_seq, start_ms: report.cue_start_ms ?? 0, end_ms: report.cue_end_ms ?? 0, text_ko: report.cue_text };
+  });
+
+  const bandStyle = $derived.by(() => {
+    const size = report?.font_px ?? 16;
+    return `font-size:${size}px;line-height:1.4`;
+  });
+
+  function action(body: Record<string, unknown>): void {
+    request('POST', '/companion/action', body).catch(() => {});
+  }
+
+  /** The app's own child webview: it follows the page, and the page follows it. */
+  function begin(): PlayerSession | null {
+    if (!report?.player) return null;
+    const player = report.player;
+    const navigation = report.navigation ?? 0;
+    let was = !!report.playing;
+    let dead = false;
+    const next: PlayerSession = {
+      pause() {
+        was = !!report?.playing;
+        action({ action: 'pause', player, navigation });
+      },
+      alive() {
+        return !dead && !!report && report.player === player && (report.navigation ?? 0) === navigation && !report.ad;
+      },
+      wasPlaying() { return was; },
+      resume() {
+        if (!dead && was && report && report.player === player && (report.navigation ?? 0) === navigation && !report.ad) {
+          action({ action: 'play', player, navigation });
+        }
+      },
+      retire() { dead = true; },
+      note(playing: boolean) { was = playing; },
+    };
+    session = next;
+    return next;
+  }
+
+  const host: ExplainerHost = {
+    request,
+    videoKey: () => report?.video_key ?? null,
+    digest: () => report?.subtitle_version_digest ?? null,
+    currentCue: () => cue,
+    cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
+    begin,
+    expanded: (open) => {
+      readerOpen = open;
+      action({ action: 'mode', panel: open });
+    },
+  };
+
+  function loadCues(): void {
+    const key = report?.video_key;
+    const digest = report?.subtitle_version_digest;
+    if (!key || !digest || loadedFor === `${key}:${digest}`) return;
+    loadedFor = `${key}:${digest}`;
+    request('GET', `/videos/${encodeURIComponent(key)}/subtitles`).then((r) => {
+      if (r.status === 200 && Array.isArray(r.body?.cues)) {
+        cues = [...(r.body.cues as Cue[])].sort((a, b) => a.start_ms - b.start_ms);
+      }
+    });
+  }
+
+  function show(next: Report | null): void {
+    const previous = report;
+    // A replaced player, a navigation or an ad invalidates the reading session's
+    // pending resume; the stored answer stays readable.
+    if (previous && next && next.player && previous.player && next.player !== previous.player && readerOpen) explainer?.dismiss();
+    report = next;
+    if (!next?.active) {
+      explainer?.dismiss();
+      readerOpen = false;
+      report = null;
+      return;
+    }
+    if (readerOpen && session && !session.alive()) session.retire();
+    const action = next.action;
+    if (action === 'open_select') explainer?.selectCurrent();
+    else if (action === 'open_history') explainer?.history();
+    if (next.video_key) loadCues();
+  }
+
+  function onAccount(): void {
+    explainer?.dismiss();
+    session?.retire();
+    session = null;
+    report = null;
+    readerOpen = false;
+  }
+
+  onMount(() => {
+    (window as any).vtoReport = (payload: Report) => {
+      if (payload?.active === false) {
+        show(null);
+        return;
+      }
+      // The page confirms the companion's pause: remember whether it was playing.
+      if (session && payload.player === (report?.player ?? '') && payload.playing === false && typeof payload.was_playing === 'boolean') {
+        session.note?.(payload.was_playing);
+      }
+      show(payload);
+    };
+    window.addEventListener('vto-account-changed', onAccount);
+    action({ action: 'ready' });
+  });
+
+  onDestroy(() => {
+    delete (window as any).vtoReport;
+    window.removeEventListener('vto-account-changed', onAccount);
+    session?.retire();
+    session = null;
+  });
+
+  function press(c: Cue): boolean {
+    // The controller calls host.begin(), which records the session here too.
+    return explainer?.press(c) ?? false;
+  }
+</script>
+
+<div class="vto-companion" class:panel={readerOpen}>
+  {#if !readerOpen && cue}
+    <SelectionBand
+      cue={cue}
+      interactive
+      textClass="vto-cue"
+      textStyle={bandStyle}
+      feature="companion-subtitle"
+      onfreeze={press}
+      onselect={(c, start, end) => explainer?.explain(c, start, end)}
+      onempty={() => explainer?.abort()}
+      oncancel={() => explainer?.abort()}
+    />
+  {/if}
+  <Explainer bind:this={explainer} {host} onclosed={() => (readerOpen = false)} />
+</div>
+
+<style>
+  :global(html),
+  :global(body) {
+    margin: 0;
+    min-height: 0;
+    padding: 0;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  }
+  .vto-companion {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: transparent;
+  }
+  .vto-companion.panel {
+    background: transparent;
+  }
+  /* The band the page reported: same band as the injected overlay's, in that box. */
+  .vto-companion :global(.vto-cue) {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.78);
+    color: #fff;
+    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+    white-space: pre-wrap;
+    text-wrap: balance;
+    user-select: none;
+  }
+</style>

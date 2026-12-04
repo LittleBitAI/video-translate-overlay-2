@@ -1,0 +1,206 @@
+# Subtitle reader — shared reading interface
+
+This is the interface the Android task integrates. It is part 3 of the
+four-part subtitle explainer; the backend and the visual runtime are separate
+tasks, and nothing here declares the whole feature finished.
+
+The reader lives in `src/ui/explainer/`:
+
+| File | What it is |
+| --- | --- |
+| `types.ts` | The host contract, the P23-P26 view types, the submission id, `timestamp`, `won`, `offsetsInside`, `caretOffset`, `conversationCost`, `failedAttempts` and the 16 KiB visual-state bound. |
+| `SelectionBand.svelte` | One subtitle line whose text can be right-dragged into an exact UTF-16 range, with the keyboard-free band also used by the injected page and the Windows companion. |
+| `Explainer.svelte` | The reader: the selection step, the conversation, history, follow-ups, costs, saved visual state, focus and the panel/sheet layout. |
+
+The watch screen (`src/ui/Overlay.svelte`) and the Windows companion
+(`src/companion/Companion.svelte`) mount the same two components. Nothing in
+the reader knows which host it runs in.
+
+## Host adapter
+
+A host passes an `ExplainerHost`:
+
+- `request(method, path, body)` — the app's account-scoped P23-P26 client.
+  The reader never builds a provider request and never sees a key.
+- `videoKey()` and `digest()` — the video whose subtitles P8 served, and the
+  served `subtitle_version_digest`. A request is refused when either is
+  missing.
+- `currentCue()` and `cueStart(seq)` — the cue under the player now, and the
+  start time stored for a conversation's cue. The cue text is never taken from
+  a remote page: the backend resolves the selected range from the stored
+  version.
+- `begin()` — a `PlayerSession` for the player the selection was made on.
+- `expanded(open)` — the reader opened or closed and the host may resize its
+  selection surface.
+
+A `PlayerSession` is the only playback authority the reader has:
+
+```ts
+type PlayerSession = {
+  pause(): void;          // pauses and records whether it was playing
+  alive(): boolean;       // the same player, not an ad, not replaced
+  wasPlaying(): boolean;  // refined while the pause lands
+  resume(): void;         // only from Return to video
+  retire(): void;         // navigation, account change, ad, replacement
+  note?(wasPlaying: boolean): void;
+};
+```
+
+`Return to video` calls `resume()` only when `alive()` and `wasPlaying()`.
+Close, Escape, an account change, a deletion or a failure dismissal never call
+it. A new selection that begins while the player is paused captures that
+state, so its Return does not start playback either. A host that cannot prove
+the same player is still on screen returns `alive() === false` — the reader
+then keeps the answer readable but leaves playback paused.
+
+## Selection
+
+- A right-button press inside the subtitle line freezes that cue in the host
+  and pauses the captured player before the reader shows. A drag paints only
+  that line's text; release of a nonempty selection opens the reader and sends
+  exactly one P23 request with `(digest, cue_seq, start_utf16, end_utf16,
+  submission_id)`.
+- An ordinary right-click, an empty or whitespace-only selection, Escape, or
+  a pointer leaving the line sends nothing and resumes a player that was
+  playing.
+- One `submissionId()` is minted per gesture. The backend's duplicate rule
+  answers the first request for the same id; the reader also refuses a second
+  gesture while a session is open, so a repeated delivery cannot spend twice.
+- The hit test of browsers' caret API needs the line to be hit-testable. A
+  host whose overlay inherits `pointer-events: none` (so a left click reaches
+  its player) turns pointers back on for the line for the duration of the
+  drag only; the gesture itself is taken at the window's capture phase.
+- The keyboard path is the host's `자막 설명` action (`selectCurrent()`): it
+  freezes the current cue and opens the same reader with a readonly textarea
+  of that cue, `선택한 부분 설명` and `자막 전체 설명`. Offsets are the
+  textarea's own UTF-16 `selectionStart`/`selectionEnd`; no pointer is needed.
+  The action is 44 px high and disabled while no cue is under the clock or the
+  reader is open.
+
+## What the reader shows
+
+- The selected wording and the cue's start time (`m:ss`, or `h:mm:ss`), then
+  continuous prose, code and equations, and optional visual blocks rendered by
+  the existing sandboxed `src/ui/visual/` runtime. Visual state comes from
+  P24's `visual_state` and is saved back with P26 at most 16 KiB for the whole
+  conversation.
+- A follow-up textarea and button. A posted follow-up sends only the message
+  and a fresh submission id; the backend adds the stored passage and earlier
+  turns. Turn numbers are the backend's. A failed follow-up keeps every
+  earlier answer on screen and shows the failure; a context-limit failure
+  offers no retry.
+- The conversation's cost, or `든 비용 일부를 알 수 없음` when any dispatched
+  attempt has an unknown cost. Failed attempts that stored no turn are listed
+  with their message and known charge.
+- History (P23 list, then P24 for the chosen entry), reachable without making
+  a new selection. Reopening a stored conversation, with its saved visual
+  state, makes no model call. A list entry shows the selected text, the cue
+  time, the turn count and the stored cost.
+- Loading, `no_key`, `stale_version`, `context_too_large`, unreachable and
+  provider errors with a retry only where a retry is meaningful. A
+  `account_changed` reply retires the session and closes the reader.
+- `영상으로 돌아가기` and `닫기` (Escape is Close). Focus moves to the close
+  control when the reader opens, and back to the element that opened it when
+  it closes without a replacement.
+
+## Layout
+
+The reader is a side panel of the video area when the window is at least
+768 px wide and at least as wide as tall (`(min-width: 768px) and
+(min-aspect-ratio: 1/1)`), and an expandable bottom sheet otherwise. The sheet
+has a 44 px handle with `aria-expanded`, keeps `env(safe-area-inset-bottom)`
+padding, caps at 85 dvh (34 dvh collapsed), and its body scrolls independently
+of the header and footer. The panel covers the right side of the video area
+with the same independence. Every primary control is at least 44 px, focus is
+visible, and the palette and type scale are the application's
+(`DESIGN.md`) — no separate theme.
+
+## Watch screen
+
+`src/ui/Overlay.svelte` hosts the reader for both the app's direct-media
+player and its existing YouTube embed:
+
+- Direct media: `begin()` captures the `<video>`, `pause()` records
+  `!paused`, and `alive()` requires the same connected element and no ad
+  (a player duration that differs from P8's lecture length by more than 1 s).
+- YouTube embed: `begin()` captures the embed adapter; `pause()`/`play()` post
+  `pauseVideo`/`playVideo` to the nocookie iframe, `playing()` reads the
+  embed's reported player state, and an embed that is no longer connected is
+  not alive.
+- The `설명` and `기록` controls sit on the video overlay (accessible names
+  `자막 설명` and `설명 기록`). When the video image is narrower than 480 CSS
+  px, the job status panel moves below the frame so the controls stay on one
+  row and the subtitle keeps its automatic-size bottom clearance. This is the
+  same rule the phone layout already used; the video image's width is the
+  criterion.
+
+## Windows companion
+
+On Windows the site page runs in the `site` window's webview and is not
+trusted with explanation access. The app adds a second, app-owned child
+webview over that window (`src-tauri/src/app.rs`, `COMPANION`), loading the
+bundled `companion.html` with a transparent background. The site window
+keeps its injected overlay and the app's ordinary subtitles when the
+companion cannot initialize.
+
+The site overlay receives only the two narrow commands:
+
+- **P27 `player_report`** (`src-tauri/src/companion.rs`): the page reports
+  the active video's geometry, the cue identity (`cue_seq`, digest), the
+  player id, navigation generation, playing/ad state, viewport, device pixel
+  ratio and font size, and an optional action (`open_select`, `open_history`,
+  `retire`). The command validates the caller, the active video and the
+  account, resolves the served text from the backend (it never accepts
+  transcript text), and cannot create or read an explanation, spend, or read
+  a credential. The reply carries the resolved cue, whether the band or panel
+  is wanted, and whether the app will draw the subtitles itself.
+- **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
+  companion's own lifecycle. `pause`/`play` carry the player id and
+  navigation; the app forwards them to the site overlay as `__vtoPlayback` in
+  every frame only when that player generation still matches. The companion's
+  capability (`capabilities/companion.json`) holds P28, `get_google_account`,
+  `get_subtitles` (P8) and the reader's P23-P26 commands, and nothing that
+  reads or changes the key, settings or another page. The site overlay's
+  capability adds P27 but no explanation, history or credential command; the
+  page cannot spend or read a conversation because P23-P26 are not in it.
+
+The child webview is attached to the `site` window and follows its client
+area. That window holds two webviews, so Tauri no longer reports it as a
+`WebviewWindow`; the app addresses the page's webview by its `site` label
+(`get_webview`) for navigation, focus, clearing data and P28 delivery. The
+overlay reports the subtitle band in CSS pixels with the device pixel ratio
+and zoom already applied; the app converts to logical window coordinates,
+clamps the band inside the viewport, and sizes the webview to the band while
+selecting and to the whole window while the reader is expanded.
+The companion draws the selected line in the band (so the page's own caption
+stays hidden there) and the same shared reader in panel mode. The captured
+account generation, video key and digest, player identity, navigation
+generation and prior playback state belong to the reading session; a late
+reply from another generation is ignored, and the backend remains the owner
+of durable conversations. Returning to video resumes only the same player
+captured by the selection; Close, Escape, an ad, a navigation, a replaced
+player or an account change leaves it paused. The site page cannot submit a
+selection, read history, spend, or read a key.
+
+The page-load, navigation, window-resize, DPI and fullscreen handling is in
+`app.rs`; the acceptance evidence under `docs/evidence/subtitle-explainer-reader/`
+lists the native states actually observed.
+
+## What the Android task provides
+
+Android mounts these same two Svelte components and implements the same
+`ExplainerHost` against its own player and service client. It does not
+re-create the reader, the histories, the follow-up rules, the costs or the
+visual rendering. It must supply:
+
+- the account-scoped `request` and the P8 video key/digest of the subtitles
+  it displays;
+- a `PlayerSession` that pauses and resumes only the player the selection was
+  made on, and reports it not alive after an ad, a replacement, navigation or
+  an account change;
+- the expanded/closed layout call, with 44 px controls, visible focus and the
+  bottom-sheet arrangement in portrait.
+
+The Android layout can use the whole window for the sheet; the desktop
+companion's band mode is Windows-specific and not part of the shared
+interface.

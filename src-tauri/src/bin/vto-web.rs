@@ -270,6 +270,19 @@ mod stand_in {
             json!({"results":rows})
         } else if order["task"] == "glossary" {
             json!({"terms": [{"source": "attention", "target": "어텐션"}, {"source": "token", "target": "토큰"}, {"source": "transformer", "target": "트랜스포머"}]})
+        } else if order["task"] == "explain" {
+            // The version-1 answer envelope the explanation service validates.
+            json!({
+                "version": 1,
+                "blocks": [
+                    {"kind": "prose", "text": "선택한 표현은 어텐션의 가중합을 가리킵니다."},
+                    {"kind": "visual", "id": "v1", "caption": "가중합 단계", "fallback": "그림을 그리지 못했습니다.",
+                     "program": "function view(state) { return { tag: 'div', children: [{ tag: 'p', text: '단계 ' + state.step }, { tag: 'button', attrs: { 'aria-label': '다음 단계' }, on: { click: 'next' }, text: '다음' }] }; } function init(input) { var step = input && input.step || 1; return { state: { step: step }, view: view({ step: step }) }; } function update(state, event) { var step = state.step + (event.name === 'next' ? 1 : 0); return { state: { step: step }, view: view({ step: step }) }; }",
+                     "initial_state": {"step": 1}},
+                ],
+            })
+        } else if order["task"] == "explain_followup" {
+            json!({"version": 1, "blocks": [{"kind": "prose", "text": "가중치의 합이기 때문입니다."}]})
         } else if order["task"] == "summary" {
             // Each summary is numbered, so a screen can tell the one a call stored from an earlier one.
             static SUMMARIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

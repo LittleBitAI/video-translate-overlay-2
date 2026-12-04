@@ -23,6 +23,11 @@ export const request: Request = async (method, path, body) => {
   const subs = /^\/videos\/([^/]+)\/subtitles$/.exec(path);
   if (method === 'POST' && path === '/jobs') cmd = 'create_job';
   else if (method === 'GET' && path === '/jobs') cmd = 'get_job';
+  else if (method === 'POST' && path === '/player/report') {
+    cmd = 'player_report';
+    // The command takes the report as one value; the account ticket rides beside it.
+    args = { report: args };
+  }
   else if (path === '/playback' && (method === 'GET' || method === 'PUT')) {
     cmd = 'get_job'; args = {...args, playback_action:method === 'GET' ? 'get' : 'set'};
   }

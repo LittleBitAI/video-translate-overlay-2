@@ -13,22 +13,26 @@ use tauri::ipc::RuntimeAuthority;
 use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved, APP_ACL_KEY};
 use tauri::{Runtime, State};
 
-/// Every registered command, P1 to P26.
-pub const COMMANDS: [&str; 26] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state"];
+/// Every registered command, P1 to P28.
+pub const COMMANDS: [&str; 28] =
+    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action"];
 
-/// The commands a site page (the overlay) may call.
-pub const OVERLAY_COMMANDS: [&str; 3] = ["create_job", "get_job", "get_subtitles"];
+/// The commands a site page (the overlay) may call. The last one reports the
+/// player so the app can follow it; it cannot spend, read a conversation or
+/// reach the key (P27).
+pub const OVERLAY_COMMANDS: [&str; 4] = ["create_job", "get_job", "get_subtitles", "player_report"];
 
 pub const MAIN_CAPABILITY: &str = include_str!("../capabilities/main.json");
 pub const OVERLAY_CAPABILITY: &str = include_str!("../capabilities/overlay.json");
 /// Android shows site pages in the one `main` window; resolved only on Android.
 pub const OVERLAY_ANDROID_CAPABILITY: &str = include_str!("../capabilities/overlay-android.json");
+/// The app-owned companion webview over the Windows site window; resolved only on Windows.
+pub const COMPANION_CAPABILITY: &str = include_str!("../capabilities/companion.json");
 
-/// The app's ACL: one `allow-<command>` permission per command, and the two capability files.
+/// The app's ACL: one `allow-<command>` permission per command, and the capability files.
 pub fn authority() -> RuntimeAuthority {
     let acl = authority_acl();
-    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY]
+    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY, COMPANION_CAPABILITY]
         .iter()
         .map(|s| serde_json::from_str::<Capability>(s).expect("capability file"))
         .map(|c| (c.identifier.clone(), c))
@@ -265,6 +269,23 @@ pub async fn save_explanation_visual_state(core: Shared<'_>, conversation_id: St
     blocking(move || api::library_request(&core, account_generation, "save_explanation_visual_state", &json!({"conversation_id":conversation_id,"state":state}))).await
 }
 
+/// P27: a video page reports its player's geometry, cue identity and playback
+/// state. The active video and its text are resolved here; the page never sends
+/// either. Available to site pages, and unable to spend or read a conversation.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn player_report(core: Shared<'_>, report: Value, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || crate::companion::report(&core, account_generation, &report)).await
+}
+
+/// P28: the app-owned companion's own lifecycle: loaded, reader covers the
+/// video, or asks the page's player to pause or play. Local screens only.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn companion_action(core: Shared<'_>, action: Value) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || crate::companion::companion_action(&core, &action)).await
+}
+
 /// Registers the commands and their state on a builder.
 pub fn register<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::Builder<R> {
     handlers(builder.manage(core))
@@ -304,7 +325,9 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         video_explanations,
         get_explanation,
         create_explanation_turn,
-        save_explanation_visual_state
+        save_explanation_visual_state,
+        player_report,
+        companion_action
     ])
 }
 
@@ -321,6 +344,8 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("POST", "/updates/open") => "open_update",
         ("POST", "/browser/open") => "browser_open",
         ("GET", "/browser") => "get_browser",
+        ("POST", "/player/report") => "player_report",
+        ("POST", "/companion/action") => "companion_action",
         ("GET", "/library/data") => "get_library",
         ("POST", "/library/data") => { args = json!({"action":args}); "library_action" },
         ("DELETE", "/browser/site-data") => "clear_site_data",
@@ -385,7 +410,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlay_capability_grants_only_p6_to_p8() {
+    fn overlay_capability_grants_only_p6_to_p8_and_the_narrow_report() {
         let cap: Capability = serde_json::from_str(OVERLAY_CAPABILITY).unwrap();
         let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
         granted.sort();
@@ -393,7 +418,23 @@ mod tests {
         want.sort();
         assert_eq!(granted, want);
         assert!(!cap.local, "the overlay capability must not apply to the app's own screen");
-        let _ = authority(); // both files resolve
+        // The one added report must stay unable to touch explanations or settings.
+        for forbidden in ["video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
+            assert!(!granted.contains(&forbidden.to_string()), "site pages must not be granted {forbidden}");
+        }
+        let _ = authority(); // every capability file resolves
+    }
+
+    /// The companion is app content in the site window: it reads the reader's
+    /// commands and its own action, nothing else.
+    #[test]
+    fn the_companion_capability_is_local_and_reads_only_the_reader() {
+        let cap: Capability = serde_json::from_str(COMPANION_CAPABILITY).unwrap();
+        assert!(cap.local, "the companion is bundled app content");
+        let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
+        granted.sort();
+        assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "save_explanation_visual_state", "video_explanations"]);
+        assert_eq!(cap.webviews, vec!["companion".to_string()]);
     }
 
     /// The property, over every operation of the design document: its
@@ -445,6 +486,8 @@ mod tests {
             ("GET", "/videos/yt-abc/subtitles"),
             ("GET", "/videos/yt-abc/summary"),
             ("GET", "/browser"),
+            ("POST", "/player/report"),
+            ("POST", "/companion/action"),
             ("GET", "/library/data"),
             ("POST", "/library/data"),
             ("POST", "/videos/yt-abc/explanations"),
