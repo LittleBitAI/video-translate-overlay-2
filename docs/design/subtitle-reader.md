@@ -197,13 +197,19 @@ The site overlay receives only the two narrow commands:
   answer that arrives after its document was reloaded or navigated away grants
   nothing. A report whose document was replaced while it was being resolved is
   refused with 403 instead of opening the reader or showing its cue on the
-  replacement document's companion. The generation read at the report's entry
+  replacement document's companion. P27 reads the invoking webview's address
+  and its document generation before it dispatches the worker, so a report that
+  waits behind validation or the library still carries the document that sent
+  it; a caller-bound report without a document is refused. That generation
   travels with every companion mutation — the band/reader payload, the hide
   and the retire — and the app re-reads it at the companion slot, after any
   wait for that slot, discarding a mutation whose document was replaced in the
-  meantime; the stale report gets the same 403. `create_job` reads its
-  generation at the command's entry, before its backend work, so a reload
-  during the job lookup or the dialog earns no pair. A finished page load
+  meantime; the stale report gets the same 403. When the companion page
+  signals ready, the saved report's owner is re-read after placement, before
+  the replay is sent, so a replacement during the placement gets neither the
+  previous cue nor its opener. `create_job` reads its generation at the
+  command's entry, before its backend work, so a reload during the job lookup
+  or the dialog earns no pair. A finished page load
   retires only the companion an earlier document left: the reader the finished
   document opened during its own load is that document's and stays, and a
   cleanup worker whose document has since been replaced does nothing (the

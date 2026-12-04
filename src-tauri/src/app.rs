@@ -369,7 +369,24 @@ impl Browser for TauriBrowser {
             slot.owner = None;
         }
         slot.ready = true;
-        if let Err(e) = self.place(&app, &mut slot).and_then(|_| self.send(&app, &mut slot)) {
+        if let Err(e) = self.place(&app, &mut slot) {
+            vto::log(format!("companion ready: {e}"));
+            return;
+        }
+        // Placement can wait on the window: re-read the saved report's owner
+        // before the replay, so a document replaced during the wait gets no
+        // cue or opener from the previous one.
+        if !mutation_is_current(slot.owner, self.document_generation()) {
+            vto::log("companion ready discarded: the document that reported was replaced");
+            if let Some(view) = slot.webview.as_ref() {
+                let _ = view.hide();
+            }
+            slot.last = None;
+            slot.panel = false;
+            slot.owner = None;
+            return;
+        }
+        if let Err(e) = self.send(&app, &mut slot) {
             vto::log(format!("companion ready: {e}"));
         }
     }

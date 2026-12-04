@@ -306,8 +306,12 @@ pub async fn player_report<R: Runtime>(core: Shared<'_>, webview: tauri::Webview
     // The invoking page is the only page its report can be about. A page whose
     // address cannot be read is refused, never trusted.
     let caller = webview.url().map_err(|_| api::err(403, "unknown_caller", "이 창의 주소를 확인하지 못했습니다."))?.to_string();
+    // The document that sent the report, read before the worker is dispatched:
+    // the worker may wait behind validation and the library, and must not
+    // adopt a document that replaced this one in the meantime.
+    let document = core.svc.browser.document_generation();
     let core = core.inner().clone();
-    blocking(move || crate::companion::report(&core, account_generation, Some(&caller), &report)).await
+    blocking(move || crate::companion::report(&core, account_generation, Some(&caller), Some(document), &report)).await
 }
 
 /// P28: the app-owned companion's own lifecycle: loaded, reader covers the
@@ -585,6 +589,8 @@ mod tests {
             "dpr": 1.25, "font_px": 48,
         });
         let ask = || tauri::async_runtime::block_on(create_job(app.state::<Arc<Core>>(), app.get_webview("site").unwrap(), PAGE.into(), None, None, Some(60_000), None, None, None)).unwrap();
+        // A page report as P27 sends it: the document is read before dispatch.
+        let report_now = |caller: &str, body: &Value| crate::companion::report(&core, None, Some(caller), Some(core.svc.browser.document_generation()), body);
 
         // Asking for the job is not the answer: declined, nothing is granted
         // and the report is refused as a foreign page's.
@@ -592,7 +598,7 @@ mod tests {
         assert_eq!(reply["reused"], true);
         assert_eq!(prompts.lock().unwrap().len(), 1, "the person is asked about the pair");
         assert!(grant.lock().unwrap().is_none(), "a declined prompt granted the pair");
-        let denied = crate::companion::report(&core, None, Some(&caller), &body).unwrap_err();
+        let denied = report_now(&caller, &body).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
 
         // The person's answer is the grant: the same pair now reports and the
@@ -601,7 +607,7 @@ mod tests {
         let _ = ask();
         assert_eq!(*grant.lock().unwrap(), Some((caller.clone(), KEY.to_string())));
         assert_eq!(prompts.lock().unwrap()[1].2, "Attention");
-        let ok = crate::companion::report(&core, None, Some(&caller), &body).unwrap();
+        let ok = report_now(&caller, &body).unwrap();
         assert_eq!(ok["active"], true);
         let payload = reports.lock().unwrap().pop().unwrap();
         assert_eq!((payload["video_key"].as_str(), payload["cue_text"].as_str()), (Some(KEY), Some("어텐션만 있으면 됩니다.")));
@@ -609,7 +615,7 @@ mod tests {
         // The pair is one caller and one video: neither another lecture page
         // nor another YouTube video borrows it.
         for (other_caller, page) in [("https://lectures.example.org/another", PAGE), (LECTURE, OTHER_VIDEO)] {
-            let borrowed = crate::companion::report(&core, None, Some(other_caller), &json!({ "page_url": page, "navigation": 3, "player": "player-1", "playing": true, "ad": false, "cue_seq": 0, "subtitle_version_digest": digest, "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900} })).unwrap_err();
+            let borrowed = report_now(other_caller, &json!({ "page_url": page, "navigation": 3, "player": "player-1", "playing": true, "ad": false, "cue_seq": 0, "subtitle_version_digest": digest, "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900} })).unwrap_err();
             assert_eq!(borrowed.status, 403, "{other_caller} borrowed the pair for {page}");
         }
 
@@ -623,7 +629,7 @@ mod tests {
         assert_eq!(late["reused"], true);
         assert_eq!(prompts.lock().unwrap().len(), 3, "the person is asked for the new document");
         assert!(grant.lock().unwrap().is_none(), "a late answer recorded the pair");
-        let denied = crate::companion::report(&core, None, Some(&caller), &body).unwrap_err();
+        let denied = report_now(&caller, &body).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a late answer granted the replacement document");
     }
 

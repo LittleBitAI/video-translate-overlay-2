@@ -226,11 +226,13 @@ fn replaced(core: &Core, document: Option<u64>) -> bool {
 /// (`overlay_subtitles`) and whether a companion is there at all.
 ///
 /// `caller` is the address of the webview that invoked the command; a report is
-/// only about the page that made it. `None` is the browser host (`web.rs`),
-/// which has no site page and no companion to steer. A reader or history action
+/// only about the page that made it. `document` is the site-document generation
+/// that address belonged to when the command was invoked, read before the
+/// worker is dispatched. `None` is the browser host (`web.rs`), which has no
+/// site page and no companion to steer. A reader or history action
 /// from an unconfirmed embedded pair may ask the person first; no other form
 /// does.
-pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &Value) -> ApiResult {
+pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, document: Option<u64>, raw: &Value) -> ApiResult {
     let Some(report) = PlayerReport::read(raw) else {
         return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
     };
@@ -238,15 +240,14 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     // a page without the current account's ticket must not close its reader.
     api::require_ticket(core, generation)?;
     let _ = core.library(generation)?;
-    // A report belongs to the document that sent it. Read that document now,
-    // before a confirmation can hold this worker through a reload, so the
-    // report cannot act on the companion of the document that replaced it.
-    // The same generation travels to the grant, the slot mutation and the
-    // delivered payload: none of them may happen for a replaced document.
-    let mut document = None;
+    // A report belongs to the document that sent it. The invoking command read
+    // that document before dispatching the worker (`commands::player_report`),
+    // so a report that waited behind validation, the library or a reload still
+    // carries the document that asked, and the same generation travels to the
+    // grant, the slot mutation and the delivered payload. A caller-bound report
+    // without one cannot be proven current and is refused.
     if let Some(caller) = caller {
-        let current = core.svc.browser.document_generation();
-        document = Some(current);
+        let Some(document) = document else { return Err(denied()) };
         if !may_report(core.svc.browser.as_ref(), caller, &report.page_url) {
             // A reader or history control is the person's own action, so the app
             // may ask in its own window whether this page may show the stored
@@ -256,7 +257,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
             let opener = matches!(report.action.as_deref(), Some("open_select" | "open_history"));
             if !opener
                 || !embedded_pair(caller, &report.page_url)
-                || !confirm_stored_video(core, generation, caller, &report.page_url, current)?
+                || !confirm_stored_video(core, generation, caller, &report.page_url, document)?
             {
                 return Err(denied());
             }
@@ -400,6 +401,13 @@ mod tests {
         (core, digest)
     }
 
+    /// A report as the page sends it: the document is read before the report
+    /// is dispatched, exactly as `commands::player_report` does.
+    fn sent(core: &crate::Core, generation: Option<u64>, caller: Option<&str>, raw: &Value) -> ApiResult {
+        let document = caller.map(|_| core.svc.browser.document_generation());
+        report(core, generation, caller, document, raw)
+    }
+
     fn raw(digest: &str, overrides: Value) -> Value {
         let mut report = json!({
             "page_url": PAGE, "navigation": 3, "player": "player-1", "playing": true, "ad": false,
@@ -510,7 +518,7 @@ mod tests {
     #[test]
     fn the_report_resolves_the_served_text_and_never_creates_or_reads_a_conversation() {
         let (mut core, digest) = seeded("resolve");
-        let reply = report(&core, None, None, &raw(&digest, json!({}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({}))).unwrap();
         // No companion on this platform: the page keeps its own ordinary subtitle.
         assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true, "active": true}));
 
@@ -518,7 +526,7 @@ mod tests {
         capture.subtitle = Arc::new(Mutex::new(false));
         let reports = capture.reports.clone();
         core.svc.browser = Box::new(capture);
-        let reply = report(&core, None, None, &raw(&digest, json!({"was_playing": true}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({"was_playing": true}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         // The page sent no text; the served Korean is resolved from the library.
@@ -542,7 +550,7 @@ mod tests {
         core.svc.browser = Box::new(capture);
         // An ad has no cue, but its transition must reach the reader so Return
         // cannot start the ad later.
-        let reply = report(&core, None, None, &raw(&digest, json!({"cue_seq": null, "ad": true}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({"cue_seq": null, "ad": true}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         assert_eq!(payload["active"], true);
@@ -550,17 +558,17 @@ mod tests {
         assert!(payload["cue_seq"].is_null());
         assert_eq!(payload["cue_text"], "");
         // Between cues: the lifecycle still reaches the companion, without a band.
-        let reply = report(&core, None, None, &raw(&digest, json!({"cue_seq": 7}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({"cue_seq": 7}))).unwrap();
         assert_eq!(reply["active"], true);
         assert!(reports.lock().unwrap().pop().unwrap()["cue_seq"].is_null());
         // A selection against a replaced version is no band either, but the
         // companion still hears about the player.
-        let reply = report(&core, None, None, &raw(&"a".repeat(64), json!({}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&"a".repeat(64), json!({}))).unwrap();
         assert_eq!(reply["active"], true);
         assert!(reports.lock().unwrap().pop().unwrap()["cue_seq"].is_null());
         assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
         // A page URL that is not a web page is refused before any library read.
-        assert_eq!(report(&core, None, None, &raw(&digest, json!({"page_url": "file:///C:/secret"}))).unwrap_err().status, 400);
+        assert_eq!(sent(&core, None, None, &raw(&digest, json!({"page_url": "file:///C:/secret"}))).unwrap_err().status, 400);
     }
 
     #[test]
@@ -569,7 +577,7 @@ mod tests {
         let capture = Capture::default();
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
-        let reply = report(&core, None, None, &raw(&digest, json!({"action": "retire"}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({"action": "retire"}))).unwrap();
         assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true}));
         assert_eq!(*calls.lock().unwrap(), ["retire"]);
     }
@@ -585,13 +593,13 @@ mod tests {
         // A page reporting another page's video, in any form, changes nothing.
         // (Another page's *YouTube* player is the embedded form, allowed below.)
         for raw in [raw(&digest, json!({"page_url": borrowed})), raw(&digest, json!({"page_url": borrowed, "action": "retire"}))] {
-            assert_eq!(report(&core, None, Some(caller), &raw).unwrap_err().status, 403);
+            assert_eq!(sent(&core, None, Some(caller), &raw).unwrap_err().status, 403);
         }
         assert!(calls.lock().unwrap().is_empty(), "a foreign report reached the companion");
         // The page that names itself is accepted.
-        assert_eq!(report(&core, None, Some(PAGE), &raw(&digest, json!({}))).unwrap()["active"], true);
+        assert_eq!(sent(&core, None, Some(PAGE), &raw(&digest, json!({}))).unwrap()["active"], true);
         // A retired account cannot close the current account's companion.
-        let stale = report(&core, Some(u64::MAX), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap_err();
+        let stale = sent(&core, Some(u64::MAX), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap_err();
         assert_eq!(stale.status, 409);
         assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"));
     }
@@ -684,7 +692,7 @@ mod tests {
             "viewport": {"left": 100, "top": 200, "width": 800, "height": 450},
             "subtitle_rect": {"left": 180, "top": 550, "width": 600, "height": 50},
         }));
-        report(&core, None, None, &raw).unwrap();
+        sent(&core, None, None, &raw).unwrap();
         let payload = reports.lock().unwrap().pop().unwrap();
         assert_eq!(payload["viewport"], json!({"left": 100.0, "top": 200.0, "width": 800.0, "height": 450.0}));
         let viewport = viewport_of(&payload).unwrap();
@@ -710,13 +718,13 @@ mod tests {
         // A page without the account's ticket cannot reach the companion, in
         // either a plain report or a retirement.
         for extra in [json!({"action": "retire"}), json!({})] {
-            let denied = report(&core, None, Some(PAGE), &raw(&digest, extra)).unwrap_err();
+            let denied = sent(&core, None, Some(PAGE), &raw(&digest, extra)).unwrap_err();
             assert_eq!((denied.status, denied.error.as_str()), (409, "account_required"));
             assert_eq!(denied.account_generation, Some(generation));
         }
         assert!(calls.lock().unwrap().is_empty(), "a ticketless report reached the companion");
         // The ticket the refusal names makes the retirement act.
-        let reply = report(&core, Some(generation), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap();
+        let reply = sent(&core, Some(generation), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap();
         assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true}));
         assert_eq!(*calls.lock().unwrap(), ["retire"]);
     }
@@ -739,7 +747,7 @@ mod tests {
             (other_youtube, PAGE, "a YouTube page naming another video"),
             (lecture, other_youtube, "a video this page never confirmed"),
         ] {
-            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
+            let denied = sent(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
             assert_eq!(denied.status, 403, "{form} was accepted without the confirmation");
         }
         assert!(reports.lock().unwrap().is_empty());
@@ -749,7 +757,7 @@ mod tests {
         // the frame's own URL is then accepted and the served text is resolved.
         let document = core.svc.browser.document_generation();
         assert!(core.svc.browser.grant_video_if_current(lecture, KEY, document));
-        let reply = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
+        let reply = sent(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         assert_eq!(payload["video_key"], KEY);
@@ -758,7 +766,7 @@ mod tests {
         // The grant is one page and one video: neither a different lecture nor
         // a different YouTube video borrows it.
         for (caller, page) in [(other_lecture, PAGE), (lecture, other_youtube)] {
-            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
+            let denied = sent(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
             assert_eq!(denied.status, 403, "a grant was borrowed by {caller}");
         }
         assert!(reports.lock().unwrap().is_empty());
@@ -767,7 +775,7 @@ mod tests {
         // Started event in app.rs) inherits nothing: the pair is gone and the
         // report is refused until the person answers for the new document.
         core.svc.browser.forget_video_grant();
-        let denied = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap_err();
+        let denied = sent(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
         assert!(reports.lock().unwrap().is_empty());
     }
@@ -787,7 +795,7 @@ mod tests {
         // Lifecycle forms never ask the person, and never reach the companion:
         // only the reader's own opener actions may ask.
         for overrides in [json!({}), json!({"action": "retire"})] {
-            let denied = report(&core, None, Some(lecture), &raw(&digest, overrides.clone())).unwrap_err();
+            let denied = sent(&core, None, Some(lecture), &raw(&digest, overrides.clone())).unwrap_err();
             assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "{overrides}");
         }
         assert!(prompts.lock().unwrap().is_empty(), "a lifecycle form asked the person");
@@ -795,7 +803,7 @@ mod tests {
         // A declined opener asks once, with the library's title, and leaves no
         // grant, no companion and no stored conversation behind.
         let select = json!({"action": "open_select"});
-        let denied = report(&core, None, Some(lecture), &raw(&digest, select.clone())).unwrap_err();
+        let denied = sent(&core, None, Some(lecture), &raw(&digest, select.clone())).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
         assert_eq!(*prompts.lock().unwrap(), [(lecture.to_string(), PAGE.to_string(), "Attention".to_string())]);
         assert!(!core.svc.browser.video_granted(lecture, KEY));
@@ -805,7 +813,7 @@ mod tests {
         // stored cue and the action travel to the companion, with no new job or
         // translation behind it.
         *allow.lock().unwrap() = true;
-        let reply = report(&core, None, Some(lecture), &raw(&digest, json!({"action": "open_history"}))).unwrap();
+        let reply = sent(&core, None, Some(lecture), &raw(&digest, json!({"action": "open_history"}))).unwrap();
         assert_eq!(reply["active"], true);
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
@@ -813,7 +821,7 @@ mod tests {
         assert_eq!(payload["action"], "open_history");
         assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
         // The answer is now the grant: the next opener asks nothing new.
-        assert_eq!(report(&core, None, Some(lecture), &raw(&digest, select)).unwrap()["active"], true);
+        assert_eq!(sent(&core, None, Some(lecture), &raw(&digest, select)).unwrap()["active"], true);
         assert_eq!(prompts.lock().unwrap().len(), 2);
         // Reopening is free: no explanation, turn or charge came with it.
         assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
@@ -824,7 +832,7 @@ mod tests {
             (lecture, "https://www.youtube.com/watch?v=zzzzzzzzzzz"),
             ("https://www.youtube.com/watch?v=zzzzzzzzzzz", PAGE),
         ] {
-            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page, "action": "open_select"}))).unwrap_err();
+            let denied = sent(&core, None, Some(caller), &raw(&digest, json!({"page_url": page, "action": "open_select"}))).unwrap_err();
             assert_eq!(denied.status, 403, "{caller} -> {page} was asked about");
         }
         assert_eq!(prompts.lock().unwrap().len(), 2, "an unstored or non-embedded pair was asked about");
@@ -847,7 +855,7 @@ mod tests {
         // dialog was open: the generation moved, so nothing is granted or shown.
         *allow.lock().unwrap() = true;
         *replace.lock().unwrap() = true;
-        let denied = report(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
+        let denied = sent(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a late answer reached the companion");
         assert_eq!(prompts.lock().unwrap().len(), 1, "the person was not asked");
         assert!(!core.svc.browser.video_granted(lecture, KEY), "a late answer recorded the pair");
@@ -856,7 +864,7 @@ mod tests {
         // The same action from the new document, answered while it is current,
         // records and opens: the refusal was the replacement, not a lockout.
         *replace.lock().unwrap() = false;
-        let reply = report(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
+        let reply = sent(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
         assert_eq!(reply["active"], true);
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
@@ -880,7 +888,7 @@ mod tests {
         // lookup: the answer is for the document the report came from.
         *allow.lock().unwrap() = true;
         *replace.lock().unwrap() = true;
-        let denied = report(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
+        let denied = sent(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
         assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a lookup-time replacement kept the answer");
         assert_eq!(prompts.lock().unwrap().len(), 1, "the person was not asked");
         assert!(*reads.lock().unwrap() >= 2, "the replacement was never reached");
@@ -889,11 +897,54 @@ mod tests {
 
         // The same opener answered for a current document records and opens.
         *replace.lock().unwrap() = false;
-        let reply = report(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
+        let reply = sent(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
         assert_eq!(reply["active"], true);
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
         assert_eq!(reports.lock().unwrap().pop().unwrap()["action"], "open_history");
+    }
+
+    /// A report that was queued before its document was replaced carries the
+    /// old document's generation: it may not retire the replacement
+    /// document's reader, and the replacement's own report still acts.
+    #[test]
+    fn a_queued_report_cannot_act_on_the_replacement_documents_companion() {
+        let (mut core, digest) = seeded("queued");
+        let capture = Capture::default();
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        let old = core.svc.browser.document_generation();
+        // The document reloads while the old report waits; the replacement
+        // document (same page, same video) opens its own reader.
+        core.svc.browser.forget_video_grant();
+        let opened = sent(&core, None, Some(PAGE), &raw(&digest, json!({}))).unwrap();
+        assert_eq!(opened["active"], true);
+        // The queued report still names the old document: its retire is
+        // refused before the companion, and the replacement reader stays.
+        let denied = report(&core, None, Some(PAGE), Some(old), &raw(&digest, json!({"action": "retire"}))).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a queued report retired the replacement reader");
+        assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"));
+        // The replacement document's own retire is current and acts.
+        let ok = sent(&core, None, Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap();
+        assert_eq!(ok, json!({"companion": false, "overlay_subtitles": true}));
+        assert!(calls.lock().unwrap().iter().any(|c| c == "retire"));
+    }
+
+    /// A caller-bound report without the document it was sent from cannot be
+    /// proven current: every form is refused without touching the companion.
+    #[test]
+    fn a_caller_report_without_its_document_is_refused_in_every_form() {
+        let (mut core, digest) = seeded("no-document");
+        let capture = Capture::default();
+        let (calls, reports, hides) = (capture.calls.clone(), capture.reports.clone(), capture.hides.clone());
+        core.svc.browser = Box::new(capture);
+        for overrides in [json!({}), json!({"action": "retire"}), json!({"cue_seq": null})] {
+            let denied = report(&core, None, Some(PAGE), None, &raw(&digest, overrides.clone())).unwrap_err();
+            assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "{overrides}");
+        }
+        assert!(calls.lock().unwrap().is_empty());
+        assert!(reports.lock().unwrap().is_empty());
+        assert_eq!(*hides.lock().unwrap(), 0);
     }
 
     /// A confirmation, a hide and a retire all wait for the companion slot.
@@ -916,7 +967,7 @@ mod tests {
                 "retire" => raw(&digest, json!({"action": "retire"})),
                 _ => raw(&digest, json!({})),
             };
-            let denied = report(&core, None, Some(PAGE), &report_raw).unwrap_err();
+            let denied = sent(&core, None, Some(PAGE), &report_raw).unwrap_err();
             assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "{form}: a replaced document was served");
             assert!(reports.lock().unwrap().is_empty(), "{form}: a stale payload was delivered");
             assert_eq!(*hides.lock().unwrap(), 0, "{form}: a stale hide closed the companion");
@@ -932,12 +983,12 @@ mod tests {
         let hides = capture.hides.clone();
         core.svc.browser = Box::new(capture);
         // The served video has a companion band.
-        assert_eq!(report(&core, None, None, &raw(&digest, json!({}))).unwrap()["active"], true);
+        assert_eq!(sent(&core, None, None, &raw(&digest, json!({}))).unwrap()["active"], true);
         // Its library entry is deleted; the page's next lifecycle report names
         // the same video, and 410 from the job lookup is absence: the companion
         // is hidden (the companion dismisses its reader and drops the resume).
         core.store.begin_delete(KEY, "delete-token").unwrap();
-        let gone = report(&core, None, None, &raw(&digest, json!({"cue_seq": null}))).unwrap();
+        let gone = sent(&core, None, None, &raw(&digest, json!({"cue_seq": null}))).unwrap();
         assert_eq!(gone, json!({"companion": true, "overlay_subtitles": true, "active": false}));
         assert_eq!(*hides.lock().unwrap(), 1);
     }

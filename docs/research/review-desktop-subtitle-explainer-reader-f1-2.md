@@ -341,10 +341,36 @@ artifacts/late-final6` → PASS): Yes answered, one re-delivered ask declined,
 screens passed (`browser.mjs 4983 artifacts/reader-browser-final13`,
 `vto-web.exe` `6d9fbb7f…c836322d`, 12,760,576 bytes).
 
+Round 8 closed two more boundaries of the same ownership. P27's command read
+the invoking URL before dispatch but the document generation only inside
+`companion::report`, after the worker dispatch, account validation and the
+library open; a report queued through those steps bound to whichever document
+was current when it resumed, so an old document's `retire` could close the
+replacement document's reader with every slot check accepting it. `player_report`
+now reads the generation beside the caller URL, before dispatch, and passes it
+into `report`; a caller-bound report without a document is refused, and the
+value is never re-read after validation. Tests:
+`companion::tests::a_queued_report_cannot_act_on_the_replacement_documents_companion`
+(a retire carrying the pre-reload generation is 403 and retires nothing; the
+same page's current retire still acts) and
+`a_caller_report_without_its_document_is_refused_in_every_form` (plain,
+lifecycle and retire forms) — companion 19 passed; commands 5 passed; window 5
+passed.
+
+The ready-time replay in `companion_ready` checked the saved report's owner
+before placement and then sent without checking again, so a document replaced
+during placement still received the previous cue or opener. The owner rule
+(`mutation_is_current`, the same one the slot mutations use) is now evaluated
+again after `place`, before `send`; a changed owner hides and clears the slot
+instead of replaying. The rule now governs the command capture, the
+report-without-document refusal, both grants, the report/hide/retire slot
+checks, the ready pre/post-placement checks and the finished-load cleanup.
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
-영상을 무료로 다시 연다" that carries the round-6 result, and the round-7
-commit "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새
-읽기를 닫지 않게 한다".
+영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
+"설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
+닫지 않게 한다", and the round-8 commit "설명 읽기의 P27 보고서가 파견 전에 읽은
+문서 세대를 끝까지 들고 가게 한다".
 
 ## Unresolved limits
 
