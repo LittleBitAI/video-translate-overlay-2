@@ -239,6 +239,26 @@ lifecycle reports and `retire` never ask. Test:
 `open_history` reach the companion; the next opener asks nothing;
 `explanation_cost` stays `(0.0, 0, 0)`).
 
+Round 6 carried the lifetime one step further: a dialog left open across a
+reload. On the round-5 binary (`303e0f3`) the focused probe
+(`artifacts/build-env/embed-late-probe.mjs 8215 9365 artifacts/embed-late1`)
+found the dialog, reloaded the site document with no error, answered Yes, and
+the replacement document's report returned `{"active":true,...}` — the late
+answer re-granted a document the person never answered for. The fix reads the
+document generation before the dialog and records the pair only while it is
+still current (`Browser::grant_video_if_current`, used by both issuers);
+`report` also carries the generation it started under and refuses (`403
+wrong_page`) once the document has been replaced, so a stale opener and its
+cue never reach the new companion. Tests:
+`companion::tests::a_confirmation_answered_after_its_document_was_replaced_grants_nothing`
+(late Yes: the person is asked, no pair recorded, no companion report, 403;
+the next current answer reopens) and the extended
+`commands::tests::create_job_asks_the_person_before_granting_a_foreign_youtube_video`
+(the same late answer at the create_job issuer: no pair, report 403);
+`… --lib companion --jobs 2` → 15 passed, `… --features app --lib
+commands::tests --jobs 2` → 5 passed, `… --features app --lib window_tests
+--jobs 2` → 3 passed (Started advances the generation, Finished does not).
+
 The Windows acceptance carries the experiment (head `303e0f3`, built from a
 clean tree; `collect.mjs 8214 9364 artifacts/reader-native-final14` → PASS):
 `collect.mjs` reloads the confirmed site document, requires the post-reload
@@ -249,7 +269,9 @@ found in the foreground and answered Yes; the companion receives
 reloads again and requires `create_job` to ask the dialog again before the
 report is accepted with the stored job reused. The receipt (`source.head
 303e0f3e…`, `dirty: []`) and the three dialog PNGs are committed under
-`docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`).
+`docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`). The
+re-run for round 6 adds `embedded_late`: a dialog left open across a reload,
+answered Yes, with the replacement document's report still `403 wrong_page`.
 
 Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries this result.

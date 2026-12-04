@@ -191,7 +191,13 @@ The site overlay receives only the two narrow commands:
   before any of the new document's scripts run (the page-load `Started` event,
   WebView2 ContentLoading), while a same-document navigation (fragment,
   pushState) keeps it. So a reloaded or reopened page asks again (direct
-  YouTube pages need none). The command requires
+  YouTube pages need none). A pending answer is bound to the document that
+  asked: the app reads that document's generation before showing the dialog
+  and records the pair only while the generation is still current, so an
+  answer that arrives after its document was reloaded or navigated away grants
+  nothing. A report whose document was replaced while it was being resolved is
+  refused with 403 instead of opening the reader or showing its cue on the
+  replacement document's companion. The command requires
   the account ticket before anything changes, retire included, resolves the
   served text from the backend (it never accepts transcript text), and cannot
   create or read an explanation, spend, or read a credential. The reply

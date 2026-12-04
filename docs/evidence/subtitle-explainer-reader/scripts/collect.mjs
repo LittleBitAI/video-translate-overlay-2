@@ -597,6 +597,28 @@ try {
   if (reaskedReport?.reply?.active !== true) throw new Error(`the confirmed report after reload was refused: ${JSON.stringify(reaskedReport)}`);
   receipt.steps.embedded_reload.reasked = { dialog: reasked.dialog, png: reasked.png, reused: reaskedJob.reply.reused, report: reaskedReport };
 
+  // A confirmation dialog can stay open across a reload. The answer then
+  // belongs to a document that no longer exists: the replacement document must
+  // still be refused, with no grant recorded by the late answer.
+  await site.reload();
+  await until(() => site.evaluate(() => document.readyState), (s) => s === 'complete', 'document before the late-confirmation step');
+  await askEmbed();
+  const latePending = await until(() => display('-Action', 'dialog', '-Title', EMBED_PROMPT), (d) => d.found === true, 'confirmation dialog before the reload', 20_000);
+  let lateReloadError = null;
+  try {
+    await site.reload({ timeout: 20_000 });
+  } catch (error) {
+    lateReloadError = String(error?.message ?? error).slice(0, 300);
+  }
+  await until(() => site.evaluate(() => document.readyState), (s) => s === 'complete', 'reloaded document with the dialog open', 20_000);
+  const lateAnswer = display('-Action', 'dialog', '-Title', EMBED_PROMPT, '-Button', '6'); // IDYES
+  await new Promise((r) => setTimeout(r, 2000));
+  const afterLate = await embedReport();
+  if (afterLate?.status !== 403 || afterLate?.error !== 'wrong_page') {
+    throw new Error(`a dialog answered after its document was replaced granted the new one: ${JSON.stringify(afterLate)}`);
+  }
+  receipt.steps.embedded_late = { pending: latePending, reload_error: lateReloadError, answer: lateAnswer, after_answer: afterLate };
+
   // Account retirement closes the reader and leaves the player paused.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();

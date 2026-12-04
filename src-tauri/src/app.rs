@@ -47,13 +47,22 @@ fn app(h: &Handle) -> Result<&AppHandle<Wry>, String> {
 /// app has one webview, "main" (the back button returns to the app's screens).
 const SITE: &str = if cfg!(mobile) { "main" } else { "site" };
 
+/// The person's confirmation for the site webview's current document. The
+/// generation advances whenever a new document starts, so a dialog answered
+/// after the document that asked has gone records nothing.
+#[derive(Default)]
+struct Grant {
+    document: u64,
+    pair: Option<(String, String)>,
+}
+
 /// The site window. Its overlay script runs in every frame of every page it
 /// loads and keeps the overlay off Google's sign-in pages itself (it puts only
 /// a skip button there), so `overlay` needs no switch here.
 ///
 /// The last field is the page/video association a frame player reports under:
 /// the page that made the job through this webview. It is dropped on navigation.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Option<(String, String)>>);
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>);
 
 /// The window and the page inside it. A window that also holds the companion is
 /// no longer a `WebviewWindow` (Tauri requires one webview per window for that),
@@ -173,14 +182,25 @@ impl Browser for TauriBrowser {
     fn invalidate_video(&self, key: &str) -> Result<(), String> {
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
-    fn grant_video(&self, caller: &str, video_key: &str) {
-        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((caller.to_string(), video_key.to_string()));
-    }
     fn video_granted(&self, caller: &str, video_key: &str) -> bool {
-        self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
+        self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pair.as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
+    }
+    fn document_generation(&self) -> u64 {
+        self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).document
+    }
+    fn grant_video_if_current(&self, caller: &str, video_key: &str, document: u64) -> bool {
+        let mut grant = self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if grant.document != document {
+            vto::log("embedded confirmation discarded: the document that asked was replaced");
+            return false;
+        }
+        grant.pair = Some((caller.to_string(), video_key.to_string()));
+        true
     }
     fn forget_video_grant(&self) {
-        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        let mut grant = self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        grant.document = grant.document.wrapping_add(1);
+        grant.pair = None;
     }
     fn confirm_embedded(&self, caller: &str, _page_url: &str, title: &str) -> bool {
         #[cfg(windows)]
@@ -856,17 +876,26 @@ mod window_tests {
 
         #[derive(Default)]
         struct Document {
+            document: Arc<Mutex<u64>>,
             grant: Arc<Mutex<Option<(String, String)>>>,
             calls: Arc<Mutex<Vec<String>>>,
         }
         impl Browser for Document {
             fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
             fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
-            fn grant_video(&self, caller: &str, key: &str) { *self.grant.lock().unwrap() = Some((caller.into(), key.into())); }
             fn video_granted(&self, caller: &str, key: &str) -> bool {
                 self.grant.lock().unwrap().as_ref().is_some_and(|(c, k)| c == caller && k == key)
             }
-            fn forget_video_grant(&self) { *self.grant.lock().unwrap() = None; }
+            fn document_generation(&self) -> u64 { *self.document.lock().unwrap() }
+            fn grant_video_if_current(&self, caller: &str, key: &str, document: u64) -> bool {
+                if self.document_generation() != document { return false; }
+                *self.grant.lock().unwrap() = Some((caller.into(), key.into()));
+                true
+            }
+            fn forget_video_grant(&self) {
+                *self.document.lock().unwrap() += 1;
+                *self.grant.lock().unwrap() = None;
+            }
             fn companion_retire(&self) { self.calls.lock().unwrap().push("retire".into()); }
         }
 
@@ -874,19 +903,24 @@ mod window_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut core = idle_core(&dir, "");
         let document = Document::default();
-        let (grant, calls) = (document.grant.clone(), document.calls.clone());
+        let (generation, grant, calls) = (document.document.clone(), document.grant.clone(), document.calls.clone());
         core.svc.browser = Box::new(document);
         let caller = "https://lectures.example.org/course/attention";
         let key = "kCc8FmEb1nY";
+        // Over the two events: Started advances the generation (so a dialog
+        // still open cannot answer for the old document) and touches no
+        // companion; Finished retires the companion and does not advance.
         let observe = |event| {
             *grant.lock().unwrap() = None;
-            core.svc.browser.grant_video(caller, key);
+            let before = *generation.lock().unwrap();
+            assert!(core.svc.browser.grant_video_if_current(caller, key, before));
             calls.lock().unwrap().clear();
             site_page_load(&core, event, caller);
-            (core.svc.browser.video_granted(caller, key), calls.lock().unwrap().clone())
+            let advanced = *generation.lock().unwrap() - before;
+            (core.svc.browser.video_granted(caller, key), calls.lock().unwrap().clone(), advanced)
         };
-        assert_eq!(observe(tauri::webview::PageLoadEvent::Started), (false, vec![]), "a new document inherited the answer");
-        assert_eq!(observe(tauri::webview::PageLoadEvent::Finished), (true, vec!["retire".to_string()]), "a finished load touched the answer or skipped the companion");
+        assert_eq!(observe(tauri::webview::PageLoadEvent::Started), (false, vec![], 1), "a new document inherited the answer or kept its generation");
+        assert_eq!(observe(tauri::webview::PageLoadEvent::Finished), (true, vec!["retire".to_string()], 0), "a finished load touched the answer, the generation or the companion");
     }
 
     /// The mock runtime reports every window visible, so the hidden-window

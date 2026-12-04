@@ -193,8 +193,12 @@ pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>
                         .ok()
                         .and_then(|job| job["title"].as_str().map(str::to_string))
                         .unwrap_or_default();
+                    // The answer belongs to the document that asked: record it
+                    // only if that document is still current once the dialog
+                    // closes. A reload may have replaced it while it was open.
+                    let document = core.svc.browser.document_generation();
                     if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) {
-                        core.svc.browser.grant_video(&caller, key);
+                        core.svc.browser.grant_video_if_current(&caller, key, document);
                     }
                 }
             }
@@ -521,17 +525,32 @@ mod tests {
             prompts: std::sync::Arc<Mutex<Vec<(String, String, String)>>>,
             grant: std::sync::Arc<Mutex<Option<(String, String)>>>,
             reports: std::sync::Arc<Mutex<Vec<Value>>>,
+            document: std::sync::Arc<Mutex<u64>>,
+            /// Simulates the document being replaced while the dialog is open.
+            replace_on_confirm: std::sync::Arc<Mutex<bool>>,
         }
         impl crate::Browser for Person {
             fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
             fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
             fn confirm_embedded(&self, caller: &str, page: &str, title: &str) -> bool {
                 self.prompts.lock().unwrap().push((caller.into(), page.into(), title.into()));
+                if *self.replace_on_confirm.lock().unwrap() {
+                    self.forget_video_grant();
+                }
                 *self.allow.lock().unwrap()
             }
-            fn grant_video(&self, caller: &str, key: &str) { *self.grant.lock().unwrap() = Some((caller.into(), key.into())); }
             fn video_granted(&self, caller: &str, key: &str) -> bool {
                 self.grant.lock().unwrap().as_ref().is_some_and(|(c, k)| c == caller && k == key)
+            }
+            fn document_generation(&self) -> u64 { *self.document.lock().unwrap() }
+            fn grant_video_if_current(&self, caller: &str, key: &str, document: u64) -> bool {
+                if self.document_generation() != document { return false; }
+                *self.grant.lock().unwrap() = Some((caller.into(), key.into()));
+                true
+            }
+            fn forget_video_grant(&self) {
+                *self.document.lock().unwrap() += 1;
+                *self.grant.lock().unwrap() = None;
             }
             fn companion_report(&self, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
             fn companion_hide(&self) -> bool { true }
@@ -548,7 +567,7 @@ mod tests {
         core.store.finish("j").unwrap();
         let digest = crate::explanation::subtitle_version_digest(&core.store.cues(KEY).unwrap());
         let person = Person::default();
-        let (allow, prompts, grant, reports) = (person.allow.clone(), person.prompts.clone(), person.grant.clone(), person.reports.clone());
+        let (allow, prompts, grant, reports, replace) = (person.allow.clone(), person.prompts.clone(), person.grant.clone(), person.reports.clone(), person.replace_on_confirm.clone());
         core.svc.browser = Box::new(person);
         let core = Arc::new(core);
         let app = mock_builder().manage(Arc::clone(&core)).build(mock_context(noop_assets())).unwrap();
@@ -592,6 +611,19 @@ mod tests {
             let borrowed = crate::companion::report(&core, None, Some(other_caller), &json!({ "page_url": page, "navigation": 3, "player": "player-1", "playing": true, "ad": false, "cue_seq": 0, "subtitle_version_digest": digest, "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900} })).unwrap_err();
             assert_eq!(borrowed.status, 403, "{other_caller} borrowed the pair for {page}");
         }
+
+        // An answer that arrives after the asking document was replaced grants
+        // nothing: this path answers the same dialog Yes, but the document
+        // generation moved while it was open, so create_job records no pair
+        // and the replacement document's report stays refused.
+        core.svc.browser.forget_video_grant();
+        *replace.lock().unwrap() = true;
+        let late = ask();
+        assert_eq!(late["reused"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 3, "the person is asked for the new document");
+        assert!(grant.lock().unwrap().is_none(), "a late answer recorded the pair");
+        let denied = crate::companion::report(&core, None, Some(&caller), &body).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a late answer granted the replacement document");
     }
 
     #[test]

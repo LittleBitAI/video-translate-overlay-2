@@ -197,12 +197,28 @@ fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page
         return Ok(false);
     }
     let title = job["title"].as_str().unwrap_or_default();
+    // The answer belongs to the document that asked: read its generation
+    // before the dialog and record only while it is still current. A reload
+    // can replace the document while the person is answering.
+    let document = core.svc.browser.document_generation();
     if !core.svc.browser.confirm_embedded(caller, page, title) {
         return Ok(false);
     }
     let Ok(page_url) = url::Url::parse(page) else { return Ok(false) };
-    core.svc.browser.grant_video(caller, &api::video_key(&page_url));
-    Ok(true)
+    Ok(core.svc.browser.grant_video_if_current(caller, &api::video_key(&page_url), document))
+}
+
+/// The refusal a page gets when its report does not belong to the site
+/// webview's current document or video.
+fn denied() -> api::ApiError {
+    api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다.")
+}
+
+/// Whether the site document that sent a report was replaced while the report
+/// was being handled. Such a report may not act on the new document's
+/// companion: its opener, retire or cue belongs to a document that is gone.
+fn replaced(core: &Core, document: Option<u64>) -> bool {
+    document.is_some_and(|document| core.svc.browser.document_generation() != document)
 }
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
@@ -221,6 +237,10 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     // a page without the current account's ticket must not close its reader.
     api::require_ticket(core, generation)?;
     let _ = core.library(generation)?;
+    // A report belongs to the document that sent it. Read that document now,
+    // before a confirmation can hold this worker through a reload, so the
+    // report cannot act on the companion of the document that replaced it.
+    let document = caller.map(|_| core.svc.browser.document_generation());
     if let Some(caller) = caller {
         if !may_report(core.svc.browser.as_ref(), caller, &report.page_url) {
             // A reader or history control is the person's own action, so the app
@@ -233,12 +253,15 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
                 || !embedded_pair(caller, &report.page_url)
                 || !confirm_stored_video(core, generation, caller, &report.page_url)?
             {
-                return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
+                return Err(denied());
             }
         }
     }
     // A retired page asks for the companion to go.
     if report.action.as_deref() == Some("retire") {
+        if replaced(core, document) {
+            return Err(denied());
+        }
         retire(core);
         return Ok(json!({"companion": false, "overlay_subtitles": true}));
     }
@@ -255,6 +278,9 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     let Some(job) = job.filter(|j| matches!(j["stage"].as_str(), Some("ready" | "failed"))) else {
         // No playable subtitle for this page: the companion shows nothing, and
         // the page's own overlay stays exactly as it was.
+        if replaced(core, document) {
+            return Err(denied());
+        }
         let active = core.svc.browser.companion_hide();
         return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
     };
@@ -273,6 +299,12 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     };
     let digest = served_digest.unwrap_or_default();
     let body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
+    // The document may have been replaced while this report was resolved (or
+    // while its confirmation was open): its cue or opener must not land on the
+    // new document's companion.
+    if replaced(core, document) {
+        return Err(denied());
+    }
     let overlay_subtitles = core.svc.browser.companion_report(&body).unwrap_or(true);
     Ok(json!({"companion": !overlay_subtitles, "overlay_subtitles": overlay_subtitles, "active": true}))
 }
@@ -371,24 +403,39 @@ mod tests {
         subtitle: Arc<Mutex<bool>>,
         hides: Arc<Mutex<u32>>,
         grant: Arc<Mutex<Option<(String, String)>>>,
+        document: Arc<Mutex<u64>>,
         allow: Arc<Mutex<bool>>,
         prompts: Arc<Mutex<Vec<(String, String, String)>>>,
+        /// Simulates the document being replaced while the dialog is open: the
+        /// confirmer invalidates it, then still answers Yes.
+        replace_on_confirm: Arc<Mutex<bool>>,
     }
 
     impl crate::Browser for Capture {
         fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
         fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
-        fn grant_video(&self, caller: &str, video_key: &str) {
-            *self.grant.lock().unwrap() = Some((caller.into(), video_key.into()));
-        }
         fn video_granted(&self, caller: &str, video_key: &str) -> bool {
             self.grant.lock().unwrap().as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
         }
+        fn document_generation(&self) -> u64 {
+            *self.document.lock().unwrap()
+        }
+        fn grant_video_if_current(&self, caller: &str, video_key: &str, document: u64) -> bool {
+            if self.document_generation() != document {
+                return false;
+            }
+            *self.grant.lock().unwrap() = Some((caller.into(), video_key.into()));
+            true
+        }
         fn forget_video_grant(&self) {
+            *self.document.lock().unwrap() += 1;
             *self.grant.lock().unwrap() = None;
         }
         fn confirm_embedded(&self, caller: &str, page: &str, title: &str) -> bool {
             self.prompts.lock().unwrap().push((caller.into(), page.into(), title.into()));
+            if *self.replace_on_confirm.lock().unwrap() {
+                self.forget_video_grant();
+            }
             *self.allow.lock().unwrap()
         }
         fn companion_report(&self, report: &Value) -> Result<bool, String> {
@@ -647,7 +694,8 @@ mod tests {
         // The person confirmed the pair (the production issuer is covered by
         // commands::tests::create_job_asks_the_person_before_granting_a_foreign_youtube_video);
         // the frame's own URL is then accepted and the served text is resolved.
-        core.svc.browser.grant_video(lecture, KEY);
+        let document = core.svc.browser.document_generation();
+        assert!(core.svc.browser.grant_video_if_current(lecture, KEY, document));
         let reply = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
@@ -727,6 +775,39 @@ mod tests {
             assert_eq!(denied.status, 403, "{caller} -> {page} was asked about");
         }
         assert_eq!(prompts.lock().unwrap().len(), 2, "an unstored or non-embedded pair was asked about");
+    }
+
+    /// A confirmation dialog can stay open across a reload. The answer then
+    /// belongs to a document that no longer exists: the pair is not recorded
+    /// and the stale opener never reaches the replacement document's companion.
+    #[test]
+    fn a_confirmation_answered_after_its_document_was_replaced_grants_nothing() {
+        let (mut core, digest) = seeded("late-confirmation");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let (allow, prompts, reports, replace) = (capture.allow.clone(), capture.prompts.clone(), capture.reports.clone(), capture.replace_on_confirm.clone());
+        core.svc.browser = Box::new(capture);
+        let lecture = "https://lectures.example.org/course/attention";
+        let opener = json!({"action": "open_history"});
+
+        // Yes is answered, but the document that asked was replaced while the
+        // dialog was open: the generation moved, so nothing is granted or shown.
+        *allow.lock().unwrap() = true;
+        *replace.lock().unwrap() = true;
+        let denied = report(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a late answer reached the companion");
+        assert_eq!(prompts.lock().unwrap().len(), 1, "the person was not asked");
+        assert!(!core.svc.browser.video_granted(lecture, KEY), "a late answer recorded the pair");
+        assert!(reports.lock().unwrap().is_empty(), "a stale opener reached the companion");
+
+        // The same action from the new document, answered while it is current,
+        // records and opens: the refusal was the replacement, not a lockout.
+        *replace.lock().unwrap() = false;
+        let reply = report(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
+        assert_eq!(reply["active"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 2);
+        assert!(core.svc.browser.video_granted(lecture, KEY));
+        assert_eq!(reports.lock().unwrap().pop().unwrap()["action"], "open_history");
     }
 
     #[test]

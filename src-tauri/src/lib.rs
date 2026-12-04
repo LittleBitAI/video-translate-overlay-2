@@ -120,19 +120,29 @@ pub trait Browser: Send + Sync {
     fn navigate(&self, url: &str, overlay: bool) -> Result<(), String>;
     /// Deletes cookies and site storage.
     fn clear_site_data(&self) -> Result<(), String>;
-    /// The person answered, in app-owned UI a page cannot forge, that the page
-    /// at `caller` may show this video's companion. Only then is the pair
-    /// stored; a page asking for a job is not evidence of an embedded player.
-    fn grant_video(&self, _caller: &str, _video_key: &str) {}
     /// Whether the person confirmed this page/video pair for the site webview's
     /// current document. P27 accepts a YouTube player for another subject page
     /// only with it.
     fn video_granted(&self, _caller: &str, _video_key: &str) -> bool {
         false
     }
+    /// The site webview's current document generation. Every new document —
+    /// reload, link, redirect or history navigation — advances it, as does
+    /// `navigate`; a same-document navigation (fragment, pushState) keeps it.
+    fn document_generation(&self) -> u64 {
+        0
+    }
+    /// Records the person's answer for `document`, the generation that was
+    /// current when the dialog opened, and only while that document is still
+    /// current: an answer that arrives after the document that asked has gone
+    /// grants nothing. True when the pair is now confirmed.
+    fn grant_video_if_current(&self, _caller: &str, _video_key: &str, _document: u64) -> bool {
+        false
+    }
     /// The site webview started loading a new document: the answer belonged to
-    /// the document that is going away, so the next one must earn its own. A
-    /// same-document navigation (fragment, pushState) keeps the grant.
+    /// the document that is going away, so the next one must earn its own, and
+    /// a confirmation still waiting in its dialog is no longer answerable for
+    /// the document that asked.
     fn forget_video_grant(&self) {}
     /// Asks the person whether this external page may show this YouTube
     /// video's companion; `title` is the stored video's title. False when
