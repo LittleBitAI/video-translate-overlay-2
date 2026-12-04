@@ -1,10 +1,10 @@
 {
   "fixture": "loopback Gemini stand-in",
-  "page_url": "http://127.0.0.1:8262/saved.mp4",
+  "page_url": "http://127.0.0.1:8270/saved.mp4",
   "os": "10.0.26200",
-  "at": "2026-12-04T22:35:27.021Z",
+  "at": "2026-12-04T22:55:52.013Z",
   "steps": {
-    "build": "a9441f5303f075a07bd6b320b2577e89c0fa7668",
+    "build": "b38857fd441c31c96d556fee4839f38b29343aed",
     "key_set": true,
     "account": {
       "state": "signed_out",
@@ -13,15 +13,15 @@
     "opened": {
       "account_gate": false,
       "account_generation": 1,
-      "opened_url": "http://127.0.0.1:8262/saved.mp4",
+      "opened_url": "http://127.0.0.1:8270/saved.mp4",
       "site": "other"
     },
     "window_before_close": {
       "visible": true,
       "dpi": 96,
       "bounds": {
-        "left": 189,
-        "top": 182,
+        "left": 241,
+        "top": 234,
         "width": 1282,
         "height": 832
       }
@@ -31,8 +31,8 @@
       "visible": true,
       "dpi": 96,
       "bounds": {
-        "left": 189,
-        "top": 182,
+        "left": 241,
+        "top": 234,
         "width": 1282,
         "height": 832
       }
@@ -63,7 +63,43 @@
           "dpr": 1,
           "font_px": 38.4,
           "navigation": 0,
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
+          "playing": false,
+          "subtitle_rect": {
+            "height": 61.765625,
+            "left": 401.09375,
+            "top": 618.234375,
+            "width": 477.8125
+          },
+          "subtitle_version_digest": "67c6a93e5ddf9f272b66c447d1bf4afa83f230eb3006a09434169a07dc22cab4",
+          "title": "Saved attention",
+          "video_key": "2c111d8fa3a1fee013e3c9be60c8c32b96e5cb1cc1ad2bca6f6f3ea969e45529",
+          "video_rect": {
+            "height": 720,
+            "left": 0,
+            "top": 40,
+            "width": 1280
+          },
+          "viewport": {
+            "height": 800,
+            "left": 0,
+            "top": 0,
+            "width": 1280
+          },
+          "was_playing": null
+        },
+        {
+          "action": null,
+          "active": true,
+          "ad": false,
+          "cue_end_ms": 1500,
+          "cue_seq": 0,
+          "cue_start_ms": 0,
+          "cue_text": "저장된 어텐션 자막입니다.",
+          "dpr": 1,
+          "font_px": 38.4,
+          "navigation": 0,
+          "player": "gjlrowe3mx9l1bj8",
           "playing": true,
           "subtitle_rect": {
             "height": 61.765625,
@@ -73,7 +109,7 @@
           },
           "subtitle_version_digest": "67c6a93e5ddf9f272b66c447d1bf4afa83f230eb3006a09434169a07dc22cab4",
           "title": "Saved attention",
-          "video_key": "bac1c6be60a83ce1c10ae8657d4c7d28e86a7186aa8e5c3f77f553a52a2d0bdb",
+          "video_key": "2c111d8fa3a1fee013e3c9be60c8c32b96e5cb1cc1ad2bca6f6f3ea969e45529",
           "video_rect": {
             "height": 720,
             "left": 0,
@@ -97,7 +133,7 @@
       "seen": [
         {
           "action": "pause",
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0
         }
       ],
@@ -110,12 +146,12 @@
       "seen": [
         {
           "action": "pause",
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0
         },
         {
           "action": "play",
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0
         }
       ],
@@ -127,8 +163,8 @@
       "band": true
     },
     "after-band-narrow.png": "fb15031954e2e13ad2cc260c2251afadb6667f3a66e67146d2a30f538a98be33",
-    "site-band.png": "363227aa465e48ceaf1f6a0e2adfabf30d93d8b611ea8b74fe4e0936f020a5e8",
-    "page_explain_capability": "video_explanations not allowed on window \"site\", webview \"site\", URL: http://127.0.0.1:8262/\n\nallowed on: [windows: \"site\", webviews: \"companion\", URL: local], [windows: \"main\", URL: local]\n\nreferenced by: capability: companion, permission: allow-video-explanations || capability: main, permission: allow-video-explanations",
+    "site-band.png": "1a41c73e1c7342b222d9862d541dcbeb9675a25cc339056bddfa226b2931cdbc",
+    "page_explain_capability": "video_explanations not allowed on window \"site\", webview \"site\", URL: http://127.0.0.1:8270/\n\nallowed on: [windows: \"site\", webviews: \"companion\", URL: local], [windows: \"main\", URL: local]\n\nreferenced by: capability: companion, permission: allow-video-explanations || capability: main, permission: allow-video-explanations",
     "foreign_report": {
       "report": {
         "status": 403,
@@ -143,17 +179,17 @@
     "seen_after_pause": [
       {
         "action": "pause",
-        "player": "4oxt4yhjmx9kb3bs",
+        "player": "gjlrowe3mx9l1bj8",
         "navigation": 0
       },
       {
         "action": "play",
-        "player": "4oxt4yhjmx9kb3bs",
+        "player": "gjlrowe3mx9l1bj8",
         "navigation": 0
       },
       {
         "action": "pause",
-        "player": "4oxt4yhjmx9kb3bs",
+        "player": "gjlrowe3mx9l1bj8",
         "navigation": 0
       }
     ],
@@ -177,12 +213,12 @@
       "seen": [
         {
           "action": "play",
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0
         },
         {
           "action": "play",
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0
         }
       ],
@@ -192,7 +228,7 @@
         {
           "active": true,
           "playing": true,
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0,
           "ad": false,
           "action": null
@@ -200,7 +236,7 @@
         {
           "active": true,
           "playing": false,
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0,
           "ad": false,
           "action": null
@@ -208,7 +244,15 @@
         {
           "active": true,
           "playing": false,
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": false,
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0,
           "ad": false,
           "action": null
@@ -216,7 +260,15 @@
         {
           "active": true,
           "playing": true,
-          "player": "4oxt4yhjmx9kb3bs",
+          "player": "gjlrowe3mx9l1bj8",
+          "navigation": 0,
+          "ad": false,
+          "action": null
+        },
+        {
+          "active": true,
+          "playing": true,
+          "player": "gjlrowe3mx9l1bj8",
           "navigation": 0,
           "ad": false,
           "action": null
@@ -273,6 +325,293 @@
       "reader": false,
       "paused": false
     },
+    "reload_band": {
+      "companion": {
+        "width": 478,
+        "height": 62
+      },
+      "site": {
+        "width": 1280,
+        "height": 800
+      },
+      "window": {
+        "hwnd": 45024510,
+        "title": "영상",
+        "visible": true,
+        "foreground": false,
+        "dpi": 96,
+        "bounds": {
+          "left": 241,
+          "top": 234,
+          "width": 1282,
+          "height": 832
+        },
+        "monitor": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "hwnd": 3807480,
+            "class": "WRY_WEBVIEW",
+            "visible": true,
+            "left": 643,
+            "top": 883,
+            "width": 478,
+            "height": 62,
+            "dpi": 96
+          },
+          {
+            "hwnd": 2890264,
+            "class": "Chrome_WidgetWin_0",
+            "visible": true,
+            "left": 643,
+            "top": 883,
+            "width": 478,
+            "height": 62,
+            "dpi": 96
+          },
+          {
+            "hwnd": 66195312,
+            "class": "Chrome_WidgetWin_1",
+            "visible": true,
+            "left": 643,
+            "top": 883,
+            "width": 478,
+            "height": 62,
+            "dpi": 96
+          },
+          {
+            "hwnd": 50597158,
+            "class": "Chrome_RenderWidgetHostHWND",
+            "visible": true,
+            "left": 643,
+            "top": 883,
+            "width": 478,
+            "height": 62,
+            "dpi": 96
+          },
+          {
+            "hwnd": 3670184,
+            "class": "Intermediate D3D Window",
+            "visible": true,
+            "left": 643,
+            "top": 883,
+            "width": 478,
+            "height": 62,
+            "dpi": 96
+          },
+          {
+            "hwnd": 42732096,
+            "class": "WRY_WEBVIEW",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 19667446,
+            "class": "Chrome_WidgetWin_0",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 3670174,
+            "class": "Chrome_WidgetWin_1",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 9045256,
+            "class": "Chrome_RenderWidgetHostHWND",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 65013804,
+            "class": "Intermediate D3D Window",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          }
+        ]
+      },
+      "full_children": 1
+    },
+    "reload_press_hold_ms": 1000,
+    "reload_reader": {
+      "calls": {
+        "calls": 4,
+        "kinds": [
+          {
+            "kind": "initial",
+            "question": null
+          },
+          {
+            "kind": "followup",
+            "question": "왜 그런가요?"
+          },
+          {
+            "kind": "initial",
+            "question": null
+          },
+          {
+            "kind": "initial",
+            "question": null
+          }
+        ]
+      },
+      "companion": {
+        "width": 1280,
+        "height": 800
+      },
+      "site": {
+        "width": 1280,
+        "height": 800
+      },
+      "window": {
+        "hwnd": 45024510,
+        "title": "영상",
+        "visible": true,
+        "foreground": false,
+        "dpi": 96,
+        "bounds": {
+          "left": 241,
+          "top": 234,
+          "width": 1282,
+          "height": 832
+        },
+        "monitor": {
+          "left": 0,
+          "top": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "children": [
+          {
+            "hwnd": 3807480,
+            "class": "WRY_WEBVIEW",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 2890264,
+            "class": "Chrome_WidgetWin_0",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 66195312,
+            "class": "Chrome_WidgetWin_1",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 50597158,
+            "class": "Chrome_RenderWidgetHostHWND",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 3670184,
+            "class": "Intermediate D3D Window",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1536,
+            "height": 1280,
+            "dpi": 96
+          },
+          {
+            "hwnd": 42732096,
+            "class": "WRY_WEBVIEW",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 19667446,
+            "class": "Chrome_WidgetWin_0",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 3670174,
+            "class": "Chrome_WidgetWin_1",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 9045256,
+            "class": "Chrome_RenderWidgetHostHWND",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          },
+          {
+            "hwnd": 65013804,
+            "class": "Intermediate D3D Window",
+            "visible": true,
+            "left": 242,
+            "top": 265,
+            "width": 1280,
+            "height": 800,
+            "dpi": 96
+          }
+        ]
+      },
+      "full_children": 2
+    },
+    "after-companion-reload.png": "dc9e1a893ad48fa4843b8ba4499baec105f2ac354eaa16e58feede87ae9669f3",
     "fullscreen": {
       "width": 1920,
       "height": 1080,
@@ -304,7 +643,7 @@
     "after-fullscreen-band.png": "ed78f8c1d692e49445df1efa8f951bb4188b4a0f7df8f29be481e81a1d5c1558",
     "fullscreen_composite": {
       "window": {
-        "hwnd": 30019964,
+        "hwnd": 45024510,
         "title": "영상",
         "visible": true,
         "foreground": true,
@@ -323,7 +662,7 @@
         },
         "children": [
           {
-            "hwnd": 5315214,
+            "hwnd": 3807480,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 607,
@@ -333,7 +672,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 8788728,
+            "hwnd": 2890264,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 607,
@@ -343,7 +682,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 44041820,
+            "hwnd": 66195312,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 607,
@@ -353,7 +692,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 9247528,
+            "hwnd": 50597158,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 607,
@@ -363,17 +702,17 @@
             "dpi": 96
           },
           {
-            "hwnd": 36112530,
+            "hwnd": 3670184,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 607,
             "top": 875,
-            "width": 1024,
-            "height": 512,
+            "width": 1280,
+            "height": 800,
             "dpi": 96
           },
           {
-            "hwnd": 49810726,
+            "hwnd": 42732096,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 0,
@@ -383,7 +722,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 93979734,
+            "hwnd": 19667446,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 0,
@@ -393,7 +732,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 3218180,
+            "hwnd": 3670174,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 0,
@@ -403,7 +742,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 22089758,
+            "hwnd": 9045256,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 0,
@@ -413,7 +752,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 4331874,
+            "hwnd": 65013804,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 0,
@@ -425,8 +764,8 @@
         ]
       },
       "foreground": true,
-      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final26\\after-fullscreen-composite.png",
-      "sha256": "33f9fee0d7db28088425d1d82c6f3d6cef47234f49060a9aa96639489f7ac755"
+      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final30\\after-fullscreen-composite.png",
+      "sha256": "efa38191f43ba3ca341cccd9d7a3d28fe7dc4691677f96d5c5d88d630c24b04a"
     },
     "dpr": {
       "width": 545,
@@ -459,10 +798,10 @@
     "dpi_move": {
       "moved": true,
       "window": {
-        "hwnd": 30019964,
+        "hwnd": 45024510,
         "title": "영상",
         "visible": true,
-        "foreground": true,
+        "foreground": false,
         "dpi": 120,
         "bounds": {
           "left": 2008,
@@ -478,7 +817,7 @@
         },
         "children": [
           {
-            "hwnd": 5315214,
+            "hwnd": 3807480,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 2511,
@@ -488,7 +827,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 8788728,
+            "hwnd": 2890264,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 2511,
@@ -498,7 +837,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 44041820,
+            "hwnd": 66195312,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 2511,
@@ -508,7 +847,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 9247528,
+            "hwnd": 50597158,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 2511,
@@ -518,7 +857,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 36112530,
+            "hwnd": 3670184,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 2511,
@@ -528,7 +867,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 49810726,
+            "hwnd": 42732096,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 2009,
@@ -538,7 +877,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 93979734,
+            "hwnd": 19667446,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 2009,
@@ -548,7 +887,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 3218180,
+            "hwnd": 3670174,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 2009,
@@ -558,7 +897,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 22089758,
+            "hwnd": 9045256,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 2009,
@@ -568,7 +907,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 4331874,
+            "hwnd": 65013804,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 2009,
@@ -626,7 +965,7 @@
       },
       "children": [
         {
-          "hwnd": 5315214,
+          "hwnd": 3807480,
           "class": "WRY_WEBVIEW",
           "visible": true,
           "left": 2511,
@@ -636,7 +975,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 8788728,
+          "hwnd": 2890264,
           "class": "Chrome_WidgetWin_0",
           "visible": true,
           "left": 2511,
@@ -646,7 +985,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 44041820,
+          "hwnd": 66195312,
           "class": "Chrome_WidgetWin_1",
           "visible": true,
           "left": 2511,
@@ -656,7 +995,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 9247528,
+          "hwnd": 50597158,
           "class": "Chrome_RenderWidgetHostHWND",
           "visible": true,
           "left": 2511,
@@ -666,7 +1005,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 36112530,
+          "hwnd": 3670184,
           "class": "Intermediate D3D Window",
           "visible": true,
           "left": 2511,
@@ -676,7 +1015,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 49810726,
+          "hwnd": 42732096,
           "class": "WRY_WEBVIEW",
           "visible": true,
           "left": 2009,
@@ -686,7 +1025,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 93979734,
+          "hwnd": 19667446,
           "class": "Chrome_WidgetWin_0",
           "visible": true,
           "left": 2009,
@@ -696,7 +1035,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 3218180,
+          "hwnd": 3670174,
           "class": "Chrome_WidgetWin_1",
           "visible": true,
           "left": 2009,
@@ -706,7 +1045,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 22089758,
+          "hwnd": 9045256,
           "class": "Chrome_RenderWidgetHostHWND",
           "visible": true,
           "left": 2009,
@@ -716,7 +1055,7 @@
           "dpi": 120
         },
         {
-          "hwnd": 4331874,
+          "hwnd": 65013804,
           "class": "Intermediate D3D Window",
           "visible": true,
           "left": 2009,
@@ -733,7 +1072,7 @@
         "height": 78
       },
       "child": {
-        "hwnd": 5315214,
+        "hwnd": 3807480,
         "class": "WRY_WEBVIEW",
         "visible": true,
         "left": 2511,
@@ -745,7 +1084,7 @@
     },
     "dpi_capture": {
       "window": {
-        "hwnd": 30019964,
+        "hwnd": 45024510,
         "title": "영상",
         "visible": true,
         "foreground": true,
@@ -764,7 +1103,7 @@
         },
         "children": [
           {
-            "hwnd": 5315214,
+            "hwnd": 3807480,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 2511,
@@ -774,7 +1113,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 8788728,
+            "hwnd": 2890264,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 2511,
@@ -784,7 +1123,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 44041820,
+            "hwnd": 66195312,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 2511,
@@ -794,7 +1133,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 9247528,
+            "hwnd": 50597158,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 2511,
@@ -804,7 +1143,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 36112530,
+            "hwnd": 3670184,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 2511,
@@ -814,7 +1153,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 49810726,
+            "hwnd": 42732096,
             "class": "WRY_WEBVIEW",
             "visible": true,
             "left": 2009,
@@ -824,7 +1163,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 93979734,
+            "hwnd": 19667446,
             "class": "Chrome_WidgetWin_0",
             "visible": true,
             "left": 2009,
@@ -834,7 +1173,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 3218180,
+            "hwnd": 3670174,
             "class": "Chrome_WidgetWin_1",
             "visible": true,
             "left": 2009,
@@ -844,7 +1183,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 22089758,
+            "hwnd": 9045256,
             "class": "Chrome_RenderWidgetHostHWND",
             "visible": true,
             "left": 2009,
@@ -854,7 +1193,7 @@
             "dpi": 120
           },
           {
-            "hwnd": 4331874,
+            "hwnd": 65013804,
             "class": "Intermediate D3D Window",
             "visible": true,
             "left": 2009,
@@ -866,8 +1205,8 @@
         ]
       },
       "foreground": true,
-      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final26\\after-dpi-native.png",
-      "sha256": "07d3285af05b05f43754b5739805008004d884104ed978b16d33f61ac54f91fd"
+      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final30\\after-dpi-native.png",
+      "sha256": "dc1ffc5c1e04a453c9c1db14f68493534f56bd85d66c15a2002ffbe48c8c47cf"
     },
     "dpi_scale_restore": {
       "device": "DISPLAY2",
@@ -888,7 +1227,7 @@
     },
     "embedded_prompt_png": {
       "window": {
-        "hwnd": 36244534,
+        "hwnd": 9443536,
         "title": "자막 표시 확인",
         "visible": true,
         "foreground": true,
@@ -907,7 +1246,7 @@
         },
         "children": [
           {
-            "hwnd": 8784114,
+            "hwnd": 7346574,
             "class": "Button",
             "visible": true,
             "left": 1002,
@@ -917,7 +1256,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 3218054,
+            "hwnd": 2824260,
             "class": "Button",
             "visible": true,
             "left": 1084,
@@ -927,7 +1266,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 2693510,
+            "hwnd": 4069468,
             "class": "Static",
             "visible": true,
             "left": 784,
@@ -937,7 +1276,7 @@
             "dpi": 96
           },
           {
-            "hwnd": 28711400,
+            "hwnd": 10033176,
             "class": "Static",
             "visible": true,
             "left": 825,
@@ -949,7 +1288,7 @@
         ]
       },
       "foreground": true,
-      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final26\\embedded-confirmation.png",
+      "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final30\\embedded-confirmation.png",
       "sha256": "0d90d9822b4b66327b92cdaab6f1321ac533614ab8a72ee11255a7b52f0bced7"
     },
     "embedded_confirmation": {
@@ -983,7 +1322,6 @@
         }
       },
       "cues": [
-        "어텐션만 있으면 됩니다.",
         "어텐션만 있으면 됩니다."
       ]
     },
@@ -1001,7 +1339,7 @@
         },
         "png": {
           "window": {
-            "hwnd": 50598616,
+            "hwnd": 7674254,
             "title": "자막 표시 확인",
             "visible": true,
             "foreground": true,
@@ -1020,7 +1358,7 @@
             },
             "children": [
               {
-                "hwnd": 18551470,
+                "hwnd": 80609362,
                 "class": "Button",
                 "visible": true,
                 "left": 1002,
@@ -1030,7 +1368,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 3349126,
+                "hwnd": 2955332,
                 "class": "Button",
                 "visible": true,
                 "left": 1084,
@@ -1040,7 +1378,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 2824582,
+                "hwnd": 4200540,
                 "class": "Static",
                 "visible": true,
                 "left": 784,
@@ -1050,7 +1388,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 28842472,
+                "hwnd": 10164248,
                 "class": "Static",
                 "visible": true,
                 "left": 825,
@@ -1062,8 +1400,8 @@
             ]
           },
           "foreground": true,
-          "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final26\\embedded-reopen.png",
-          "sha256": "0d90d9822b4b66327b92cdaab6f1321ac533614ab8a72ee11255a7b52f0bced7"
+          "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final30\\embedded-reopen.png",
+          "sha256": "bccf74c54ebe2f5a116bb60d896c2ee6053c3897a99effb542a974ec3e8ae6b6"
         },
         "answer": {
           "reply": {
@@ -1087,7 +1425,7 @@
         },
         "png": {
           "window": {
-            "hwnd": 36899894,
+            "hwnd": 10230568,
             "title": "자막 표시 확인",
             "visible": true,
             "foreground": true,
@@ -1106,7 +1444,7 @@
             },
             "children": [
               {
-                "hwnd": 50664152,
+                "hwnd": 7739790,
                 "class": "Button",
                 "visible": true,
                 "left": 1002,
@@ -1116,7 +1454,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 28908008,
+                "hwnd": 10229784,
                 "class": "Button",
                 "visible": true,
                 "left": 1084,
@@ -1126,7 +1464,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 2890118,
+                "hwnd": 4266076,
                 "class": "Static",
                 "visible": true,
                 "left": 784,
@@ -1136,7 +1474,7 @@
                 "dpi": 96
               },
               {
-                "hwnd": 3414662,
+                "hwnd": 3020868,
                 "class": "Static",
                 "visible": true,
                 "left": 825,
@@ -1148,8 +1486,8 @@
             ]
           },
           "foreground": true,
-          "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final26\\embedded-reconfirm.png",
-          "sha256": "0d90d9822b4b66327b92cdaab6f1321ac533614ab8a72ee11255a7b52f0bced7"
+          "capture": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\artifacts\\reader-native-final30\\embedded-reconfirm.png",
+          "sha256": "bccf74c54ebe2f5a116bb60d896c2ee6053c3897a99effb542a974ec3e8ae6b6"
         },
         "reused": true,
         "report": {
@@ -1161,6 +1499,13 @@
         }
       }
     },
+    "account_pause_control": [
+      {
+        "action": "pause",
+        "player": "6qwr055ymx9l2c9f",
+        "navigation": 0
+      }
+    ],
     "account_before": {
       "state": "signed_out",
       "generation": 1
@@ -1178,8 +1523,19 @@
       "band": false,
       "text": ""
     },
+    "account_held_play": {
+      "sign_out_player": {
+        "player": "6qwr055ymx9l2c9f",
+        "navigation": 0
+      },
+      "reply": {
+        "playback": "play"
+      },
+      "seen": [],
+      "paused": true
+    },
     "restart": {
-      "calls": 3,
+      "calls": 4,
       "kinds": [
         {
           "kind": "initial",
@@ -1192,22 +1548,26 @@
         {
           "kind": "initial",
           "question": null
+        },
+        {
+          "kind": "initial",
+          "question": null
         }
       ]
     },
     "after-restart.png": "5ca43f3c4db5a6b05b482a0ea86a44edc4e07e79fe2f239945b43834f68722da"
   },
   "source": {
-    "head": "a9441f5303f075a07bd6b320b2577e89c0fa7668",
-    "tree": "a3f04bac9f449e7ae5caf26ad6f10ba48bd2c173",
+    "head": "b38857fd441c31c96d556fee4839f38b29343aed",
+    "tree": "c3b0396c42c5676a6532df1267c71b1eadd52d4e",
     "dirty": []
   },
   "app": {
     "path": "C:/vt/debug/video-translate-overlay.exe",
-    "sha256": "d4d4a35880a9c78a19106b28df4e99ad89b9cef07521be3bb8f1add9f2fddf90",
-    "bytes": 94872576,
-    "pid": 34324
+    "sha256": "aa1608f1b377285a3262a34f68bf302ee8d12d9acf5127933a608ecb17e84f5e",
+    "bytes": 94875648,
+    "pid": 20528
   },
   "display_script": "docs/evidence/subtitle-explainer-reader/scripts/display.ps1",
-  "profile": "b71f6d4f4fbaeeaaa0d868465e4111c1f4fbc13a7911a637e59e0a3573909ac4"
+  "profile": "7c67382a2a2e973a526c4c65b850b1ee96eb13d9aec1ba04c4cd1b408c7df08b"
 }

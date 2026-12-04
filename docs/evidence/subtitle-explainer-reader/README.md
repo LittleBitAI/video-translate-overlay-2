@@ -11,21 +11,32 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8262 9412 artifacts/reader-native-final26` | `a9441f5` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8263 9413 artifacts/late-final15` | `a9441f5` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8264 9414 artifacts/load-finished9` | `a9441f5` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4992 artifacts/reader-browser-final21` | `a9441f5` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8270 9420 artifacts/reader-native-final30` | `b38857f` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8273 9423 artifacts/late-final18` | `b38857f` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8274 9424 artifacts/load-finished11` | `b38857f` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4994 artifacts/reader-browser-final24` | `b38857f` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `d4d4a358…f2fddf90`, 94,872,576 bytes;
-`vto-web.exe` `614e5d59…63f49fca`, 12,765,696 bytes) and record the head the
+(`video-translate-overlay.exe` `aa1608f1…17e84f5e`, 94,875,648 bytes;
+`vto-web.exe` `05eb7e63…aeaa9cce`, 12,765,696 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`a9441f5`). All scripts start their own loopback stand-ins and seed a
+`b38857f`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
-profile.
+profile. The full acceptance passed on the second attempt at this head
+(`final30`); the first (`final29`) failed only the fullscreen composite
+capture because a PowerShell console held the foreground, the helper refused
+the image as documented below, and the run was repeated from the same clean
+head. Two earlier attempts (`final27`, `final28`) failed in the collector
+itself — its first reader-size assertion compared every OS child instead of
+the two `WRY_WEBVIEW` children, and its playback listener had died with the
+reloaded site document — so nothing from any failed attempt is used. One
+late-confirmation attempt (`late-final17`) was repeated because the first
+external dialog click was never processed (the app log records the ask, no
+answer; the run then waited out its own timeout); `late-final18` passed from
+the same clean head.
 
 ## Browser captures
 
@@ -63,6 +74,11 @@ path, both through the one `Explainer` component.
 - `after-reader.png`: the shared reader in the companion after the right-drag;
   `after-visual.png`, `after-follow-up.png` after the generated control and the
   stored follow-up.
+- `after-companion-reload.png`: the reader the reloaded companion page opened
+  after the first reader closed and the webview was reloaded. The replacement
+  page's own right-drag made the fourth model call and its reader covered the
+  whole site window (companion 1280×800, two full-size `WRY_WEBVIEW`
+  children) where the band had been 478×62.
 - `after-fullscreen-band.png`: the companion band over the page's fullscreen
   player (page 1920×1080; band 707×89). `after-fullscreen-composite.png` is the
   OS compositor's own image of the whole screen: the lecture and the
@@ -80,13 +96,13 @@ path, both through the one `Explainer` component.
   without emulation; the band's CSS box (479.2×62.4) equals the page's
   subtitle CSS box (478.5×61.8, within the 1 px tolerance already asserted);
   and the child `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted
-  at 1.25. An earlier attempt of this run failed exactly here when another
+  at 1.25. An earlier attempt failed exactly here when another
   application held the foreground: the helper threw instead of writing a
-  receipt, and the collector exited non-zero. This round's first full run
+  receipt, and the collector exited non-zero. The first full run of round 14
   (`artifacts/reader-native-final25`) failed the same way at the fullscreen
-  composite because Windows Search held the foreground; the run was repeated
-  from the same clean head (`final26`, the receipt here) and passed, so no
-  result is reused from the failed attempt.
+  composite because Windows Search held the foreground; that run was repeated
+  from the same clean head (`final26`) and passed, so no result is reused from
+  the failed attempt.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
 - `before-load-finished.png`: the reader open over the band while the page's
@@ -166,14 +182,26 @@ The receipt for the run records:
   companion kept its reader document and `window.vtoReport` a function
   (`settings_recovery`);
 - one right-drag → exactly one model call; the follow-up was call 2 and the
-  keyboard explanation call 3; history reopen and restart added none
-  (`restart.calls` is the same three);
+  keyboard explanation call 3; after the companion was reloaded, a second
+  held right-drag on the replacement page was call 4; history reopen and
+  restart added none (`restart.calls` is the same four calls);
+- the companion webview was reloaded after the first reader closed, the
+  ordering the review named: the replacement page replayed the band
+  (`reload_band`: companion 478×62, one full-size `WRY_WEBVIEW` child), its
+  right-drag held one second (`reload_press_hold_ms` 1000) opened its reader,
+  and the reader covered the whole site window (`reload_reader`: companion
+  1280×800 equals the site page, two full-size `WRY_WEBVIEW` children);
 - Close and Escape left the player paused; a cancelled drag sent no request,
   closed nothing and resumed the player it had paused; an account sign-out
   closed the reader and left the player paused, and the companion's `ready`
   action invoked after the sign-out delivered nothing — the band and reader
   stayed absent (`account_ready_replay`), because the cached report belonged
-  to the retired account;
+  to the retired account; a pause for the player the slot last showed was
+  delivered while the account was current (`account_pause_control`), and
+  after the sign-out the P28 `play` for that same player returned
+  `{"playback":"play"}` but no `__vtoPlayback` message reached the page and
+  the video stayed paused (`account_held_play`) — its captured account and
+  companion document were no longer current;
 - the saved visual state is `{"0:v1":{"step":2}}` (turn 0, block `v1`), and
   the stored follow-up `가중치의 합이기 때문입니다.` plus that visual state
   survived the restart history reopen.
@@ -219,7 +247,15 @@ The receipt for the run records:
   (`a_queued_report_cannot_act_on_the_replacement_documents_companion`,
   `a_caller_report_without_its_document_is_refused_in_every_form`, and the
   slot/ownership tables), not by a timed native suspension; the native runs
-  cover the reload-with-dialog and finished-load orderings.
+  cover the reload-with-dialog and finished-load orderings. The companion
+  page reload handoff and the playback ownership are proven at the slot by
+  `a_reloaded_companion_page_takes_over_while_the_departed_pages_updates_are_stale`,
+  `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads` and
+  `a_played_resume_needs_its_page_account_and_player`, and exercised natively
+  after the first reader closes (`reload_band`/`reload_reader`) and after the
+  sign-out (`account_held_play`). The native run cannot hold a worker across
+  the retirement, so the held ordering itself is the Rust test; the native
+  step shows the delayed command is refused at the slot.
 - A same-document player replacement is proven by the Rust tests, not by a
   timed native suspension: the old overlay's delayed retirement and the
   replacement's open reader

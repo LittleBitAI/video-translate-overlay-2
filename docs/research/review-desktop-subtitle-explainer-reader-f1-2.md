@@ -596,6 +596,58 @@ because Windows Search held the foreground — the helper refuses an image whose
 window is not the foreground root — and the run was repeated from the same
 clean head; nothing from that attempt is used.
 
+Round 15 closed the two lifetimes left around the companion document and the
+delayed Return. First, mode updates carried a page instance and sequence but
+no document handoff: `apply_mode` adopted the first page token it heard and the
+token reset only with the webview, so after the companion was reloaded once —
+after any reader had run — the replacement page's press, panel and release
+updates were rejected forever. Its reader stayed confined to the band-sized
+webview (or its claim was never released). The companion page-load `Started`
+now calls `Browser::companion_page_started`; the slot advances a companion
+document generation and drops the departed page's token, sequence, claim and
+panel. `CompanionMode` carries the generation read at the command's entry
+(`commands::companion_action` captures `companion_document()` before its
+worker), and `apply_mode` discards a mismatch, so the replacement page's first
+update is adopted on its own token and sequence while the departed page's
+delayed `mode` commands are stale; dropping the webview also clears the claim.
+Second, P28 `pause`/`play` carried only the player id and navigation, and the
+native playback forwarded them without checking the account, companion
+document or reading session: a Return whose worker waited through a sign-out
+started playback after the session ended. `CompanionPlayback` now carries the
+account generation and companion document read at the command's entry, and
+`companion_playback` forwards only when the document is still current, the
+account is still served (`account_is_current`) and the slot still shows that
+player (`playback_is_allowed`) — so a held Return after a sign-out, navigation,
+companion reload or player replacement is discarded. Tests: the extended
+`an_obsolete_or_foreign_mode_update_changes_nothing` (its reload section:
+replacement adopted, departed updates and claim stale) and the new table
+`a_played_resume_needs_its_page_account_and_player` — window 15;
+`a_reloaded_companion_page_takes_over_while_the_departed_pages_updates_are_stale`
+and `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads` —
+companion 29; commands 5; UI 41.
+
+The native acceptance moved the companion reload after the first reader
+closed, the ordering the review named. The replacement page's band replayed at
+478×62 with one full-size `WRY_WEBVIEW` child (`reload_band`); its second
+right-drag, held one second (`reload_press_hold_ms` 1000), made model call 4
+and its reader covered the whole site window — companion 1280×800 equal to
+the page, two full-size `WRY_WEBVIEW` children (`reload_reader`). For the
+retirement ordering, a pause for the player the slot last showed was delivered
+while the account was current (`account_pause_control`); after the sign-out
+the same player's `play` returned `{"playback":"play"}` but no
+`__vtoPlayback` message reached the page and the video stayed paused
+(`account_held_play`). At `b38857f` (clean tree) all four runs passed:
+`collect.mjs 8270 9420 artifacts/reader-native-final30` → PASS (`restart.calls`
+4; `windows/receipt.json`, app `aa1608f1…17e84f5e`, 94,875,648 bytes),
+`late-confirmation.mjs 8273 9423 artifacts/late-final18` → PASS,
+`load-finished.mjs 8274 9424 artifacts/load-finished11` → PASS, and
+`browser.mjs 4994 artifacts/reader-browser-final24` → PASS (`vto-web.exe`
+`05eb7e63…aeaa9cce`, 12,765,696 bytes). Two collector attempts
+(`final27`/`final28`) and one foreground capture attempt (`final29`, a
+PowerShell console in front) were repeated from the same head; one
+late-confirmation attempt (`late-final17`) hung in the external dialog click
+and was repeated; nothing from the failed attempts is used.
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
@@ -606,8 +658,11 @@ Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶�
 the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다", the
 round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다", the
 round-13 commit "설명 읽기의 드래그와 열린 읽기를 플레이어 소유 주장으로 지킨다",
-and the round-14 commit "설명 읽기의 모드 갱신을 페이지 순서와 온전한 보고서
-복원에 묶는다".
+the round-14 commit "설명 읽기의 모드 갱신을 페이지 순서와 온전한 보고서
+복원에 묶는다", the round-15 commit "설명 읽기의 동반 화면 문서 교체와 대기
+재생 소유를 지킨다", and its two collector follow-ups "설명 읽기의 재로드
+판정을 실제 웹뷰 자식 크기로 확인한다" and "설명 읽기의 재생 확인이 새
+문서에서도 재생 메시지를 듣게 한다".
 
 ## Unresolved limits
 
@@ -624,4 +679,12 @@ the document, account and deletion generation on entry after its wait, at the
 write, and before the send, compares the player session before a hide or
 retirement, and refuses another player's ordinary report while the reader is
 open; the interval after that last check is the residual window, and the
-acceptance covers the orderings the review named.
+acceptance covers the orderings the review named. The companion document
+generation is advanced in the page-load callback (wry maps Started to
+WebView2 ContentLoading, before the replacement page's scripts), so the
+companion reload handoff rests on the same engine event as the site document;
+the mock runtime cannot emit it and only the native reload exercises it. A
+playback's account and document are read at the command's entry and re-checked
+when the worker runs; the interval between those reads is what the
+held-worker test models, and the native run can only show the post-retirement
+refusal.
