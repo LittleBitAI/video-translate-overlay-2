@@ -249,7 +249,12 @@ The site overlay receives only the two narrow commands:
   longer current changes nothing. A new player takes the slot while the
   reader is closed and no gesture claims it (or when no report is saved), so
   the rule protects the open reader and the gesture without locking the
-  companion to a player the page has left. When
+  companion to a player the page has left. A reloaded companion is a new
+  document: its page-load `Started` advances the companion document
+  generation, drops the departed page's claim and panel, and lets the
+  replacement page's first update adopt its own page instance and sequence;
+  a delayed `mode` or `pause`/`play` dispatched by the departed document
+  carries the old generation and is discarded. When
   the companion page signals ready, the saved report's document, account and
   library-entry generation are re-read after placement, before the replay is
   sent, so a replacement during the placement gets neither the previous cue
@@ -299,8 +304,12 @@ The site overlay receives only the two narrow commands:
   document, account or library entry, or whose player retired, changes
   nothing. The claim is cleared by releasing the gesture or closing the
   reader. `pause`/`play` carry the player id and
-  navigation; the app forwards them to the site overlay as `__vtoPlayback` in
-  every frame only when that player generation still matches. The companion's
+  navigation, the account generation and the companion document that were
+  current when the command was invoked; the app forwards them to the site
+  overlay as `__vtoPlayback` in every frame only when that player is still
+  the slot's own, the account is still served and the companion document is
+  still current — a Return held behind a sign-out, a navigation or a
+  companion reload is discarded instead of starting playback. The companion's
   capability (`capabilities/companion.json`) holds P28, `get_google_account`,
   `get_subtitles` (P8), the reader's P23-P26 commands, and `open_preferences`,
   which only asks the app's screens window for its settings screen; nothing

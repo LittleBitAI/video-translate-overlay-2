@@ -5,7 +5,7 @@
 //! `main.rs` calls [`run`] on the desktop.
 
 use crate as vto;
-use crate::{commands, whisper::Whisper, youtube, Browser, CompanionMode, CompanionOwner, Config, Core, Notifier, Services};
+use crate::{commands, whisper::Whisper, youtube, Browser, CompanionMode, CompanionOwner, CompanionPlayback, Config, Core, Notifier, Services};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
@@ -46,6 +46,11 @@ struct CompanionSlot {
     /// delayed report of the replaced player may have become the slot's
     /// current report before the claim landed.
     reports: HashMap<String, SavedReport>,
+    /// The companion document generation: advanced when a companion page starts
+    /// loading, before its scripts run. P28 commands carry the generation read
+    /// at invocation, so a reloaded page takes over while the departed page's
+    /// delayed commands are discarded.
+    mode_document: u64,
     /// The companion page instance and the last sequence number applied. P28
     /// workers run independently; a held press, release or panel update must
     /// not resurrect a released claim, shrink an open reader back to the band
@@ -91,6 +96,9 @@ impl CompanionSlot {
         self.ready = false;
         self.mode_page = None;
         self.mode_seq = 0;
+        // The page that owned any gesture or reader is gone with it.
+        self.panel = false;
+        self.interaction = None;
     }
 
     /// Forgets the saved report and the ownership it carried; the webview (if
@@ -191,17 +199,34 @@ impl CompanionSlot {
         self.video = video;
     }
 
+    /// A companion page started loading: the page that loads next owns the
+    /// slot's mode identity and sequence, and commands captured from the
+    /// previous companion document are stale.
+    fn advance_page(&mut self) {
+        self.mode_document = self.mode_document.wrapping_add(1);
+        self.mode_page = None;
+        self.mode_seq = 0;
+        // The gesture and reader lived in the page that is gone; its successor
+        // mounts with neither, and the saved report is replayed by its ready.
+        self.panel = false;
+        self.interaction = None;
+    }
+
     /// Applies a companion mode update. The update must come from the companion
-    /// page the slot is listening to and be newer than the last one applied: a
-    /// held release may not clear a newer press, and a held band update may not
-    /// shrink the open reader back to the band. A press or reader claim must
-    /// name a player whose saved report is still current for the document,
-    /// account and library entry, and that has not retired; the claim then
-    /// restores that player's whole snapshot — payload, geometry and ownership
-    /// — because a delayed report of the replaced player may have taken them.
-    /// An obsolete or unowned update changes neither the layout nor the claim.
-    /// Returns the applied panel state.
+    /// page document the slot is listening to, from the page instance it is
+    /// listening to, and be newer than the last one applied: a held release may
+    /// not clear a newer press, and a held band update may not shrink the open
+    /// reader back to the band. A press or reader claim must name a player
+    /// whose saved report is still current for the document, account and
+    /// library entry, and that has not retired; the claim then restores that
+    /// player's whole snapshot — payload, geometry and ownership — because a
+    /// delayed report of the replaced player may have taken them. An obsolete
+    /// or unowned update changes neither the layout nor the claim. Returns the
+    /// applied panel state.
     fn apply_mode(&mut self, mode: CompanionMode<'_>, document: u64, account: Option<u64>) -> Option<bool> {
+        if mode.document != self.mode_document {
+            return None;
+        }
         match self.mode_page.as_deref() {
             None => self.mode_page = Some(mode.page.to_string()),
             Some(page) if page == mode.page => {}
@@ -368,6 +393,22 @@ fn mode_focus(was_panel: bool, panel: bool) -> ModeFocus {
         (true, false) => ModeFocus::Page,
         _ => ModeFocus::None,
     }
+}
+
+/// Whether a queued pause/play may still reach the page's player: the companion
+/// document that sent it is still the current one, the account the reading
+/// session ran under is still the served one, and the slot still shows that
+/// player. A Return held behind a sign-out, a navigation, a page reload or a
+/// replaced player therefore cannot start playback.
+fn playback_is_allowed(
+    saved: Option<(&str, u64)>,
+    playback: CompanionPlayback<'_>,
+    document: u64,
+    account: Option<u64>,
+) -> bool {
+    playback.document == document
+        && account_is_current(playback.account, account)
+        && saved.is_some_and(|(player, _)| player == playback.player)
 }
 
 /// The window and the page inside it. A window that also holds the companion is
@@ -763,14 +804,33 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
+    fn companion_page_started(&self) {
+        // The page-load callback: only the slot's counters change, never the
+        // webview, so this is safe inside the callback's thread.
+        self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).advance_page();
+    }
+
+    #[cfg(windows)]
+    fn companion_document(&self) -> u64 {
+        self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).mode_document
+    }
+
+    #[cfg(windows)]
+    fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
+        {
+            let slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if !playback_is_allowed(slot.saved_player(), playback, slot.mode_document, self.current_account()) {
+                vto::log("companion playback discarded: its companion page, account or reading session was replaced");
+                return;
+            }
+        }
         // The site window also holds the companion webview, so it is no longer a
         // `WebviewWindow`; the site page itself is still found by its label.
         let Some(webview) = app.get_webview(SITE) else { vto::log("companion playback: no site"); return };
         // Every frame's overlay hears this; only the captured player acts, and
         // each frame passes it on to its own frames, so a nested player hears it.
-        if let Err(e) = webview.eval(crate::companion::playback_script(action, player, navigation)) {
+        if let Err(e) = webview.eval(crate::companion::playback_script(playback.action, playback.player, playback.navigation)) {
             vto::log(format!("companion playback: {e}"));
         }
     }
@@ -1076,6 +1136,18 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_notification::init())
         .on_page_load(|webview, payload| {
+            if webview.label() == COMPANION {
+                // A reloaded companion is a new page document: its first mode
+                // update must be adopted and the departed page's delayed ones
+                // discarded. Only the slot's counters change here, so this is
+                // safe inside the page-load callback.
+                if payload.event() == tauri::webview::PageLoadEvent::Started {
+                    if let Some(core) = webview.app_handle().try_state::<Arc<Core>>() {
+                        core.svc.browser.companion_page_started();
+                    }
+                }
+                return;
+            }
             if webview.label() != SITE {
                 return;
             }
@@ -1506,8 +1578,12 @@ mod window_tests {
         }
     }
 
-    fn mode(seq: u64, panel: bool, pressed: bool, player: Option<(&str, u64)>) -> CompanionMode<'_> {
-        CompanionMode { panel, pressed, player, seq, page: "page" }
+    fn mode(document: u64, seq: u64, panel: bool, pressed: bool, player: Option<(&str, u64)>) -> CompanionMode<'_> {
+        CompanionMode { panel, pressed, player, seq, page: "page", document }
+    }
+
+    fn mode_on<'a>(document: u64, page: &'a str, seq: u64, panel: bool, pressed: bool, player: Option<(&'a str, u64)>) -> CompanionMode<'a> {
+        CompanionMode { panel, pressed, player, seq, page, document }
     }
 
     fn accepted(player: &'static str) -> CompanionOwner<'static> {
@@ -1532,7 +1608,7 @@ mod window_tests {
         assert_eq!(slot.last.as_ref().unwrap()["player"], "player-a");
         assert!(reported_rect(slot.last.as_ref().unwrap()).is_none(), "the delayed report would hide the band");
         // The press claim names the player the gesture started on.
-        assert_eq!(slot.apply_mode(mode(1, false, true, Some(("player-b", 0))), 1, Some(2)), Some(false));
+        assert_eq!(slot.apply_mode(mode(0, 1, false, true, Some(("player-b", 0))), 1, Some(2)), Some(false));
         let last = slot.last.as_ref().unwrap();
         assert_eq!(last["player"], "player-b", "the claimed payload was not restored");
         assert_eq!(last["cue_text"], "claimed");
@@ -1543,17 +1619,19 @@ mod window_tests {
         assert_eq!(slot.saved_video(), Some(("video", 0)));
         // The same claim against another document restores nothing.
         slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a"}));
-        assert_eq!(slot.apply_mode(mode(2, true, false, Some(("player-b", 0))), 2, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 2, true, false, Some(("player-b", 0))), 2, Some(2)), None);
         assert_eq!(slot.saved_player(), Some(("player-a", 0)), "a stale claim restored its player");
         assert_eq!(slot.last.as_ref().unwrap()["player"], "player-a");
     }
 
-    /// A mode update is applied only when it is newer than the last one from
-    /// the same companion page, and a press or reader claim must still own its
-    /// report: a held release cannot clear a newer press, a held band update
-    /// cannot shrink the open reader, a claim cannot resurrect a retired
-    /// player, and another page instance's update is ignored. A clear leaves
-    /// nothing a queued claim could restore.
+    /// A mode update is applied only when it comes from the current companion
+    /// document and page and is newer than the last one applied, and a press or
+    /// reader claim must still own its report: a held release cannot clear a
+    /// newer press, a held band update cannot shrink the open reader, a claim
+    /// cannot resurrect a retired player, and another page's update is ignored.
+    /// A reloaded companion page takes over on its own document while the
+    /// departed page's delayed updates are stale. A clear leaves nothing a
+    /// queued claim could restore.
     #[test]
     fn an_obsolete_or_foreign_mode_update_changes_nothing() {
         let mut slot = CompanionSlot::default();
@@ -1561,33 +1639,42 @@ mod window_tests {
             slot.accept(accepted(player), serde_json::json!({"player": player}));
         }
         // A missing sequence (0) is never applied.
-        assert_eq!(slot.apply_mode(mode(0, false, true, Some(("player-a", 0))), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 0, false, true, Some(("player-a", 0))), 1, Some(2)), None);
         assert!(slot.interaction.is_none());
         // A press is applied; a duplicate, a held release and an older band
         // update behind it change nothing.
-        assert_eq!(slot.apply_mode(mode(2, false, true, Some(("player-a", 0))), 1, Some(2)), Some(false));
-        assert_eq!(slot.apply_mode(mode(2, false, false, None), 1, Some(2)), None);
-        assert_eq!(slot.apply_mode(mode(1, false, false, None), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 2, false, true, Some(("player-a", 0))), 1, Some(2)), Some(false));
+        assert_eq!(slot.apply_mode(mode(0, 2, false, false, None), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 1, false, false, None), 1, Some(2)), None);
         assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-a"));
         // A newer release clears the claim.
-        assert_eq!(slot.apply_mode(mode(3, false, false, None), 1, Some(2)), Some(false));
+        assert_eq!(slot.apply_mode(mode(0, 3, false, false, None), 1, Some(2)), Some(false));
         assert!(slot.interaction.is_none());
         // A claim for a retired player is refused even with a newer sequence.
         slot.take_retirement(Some(("player-a", 0)));
-        assert_eq!(slot.apply_mode(mode(4, false, true, Some(("player-a", 0))), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 4, false, true, Some(("player-a", 0))), 1, Some(2)), None);
         assert!(slot.interaction.is_none());
         // The reader opens; an older band update behind it cannot shrink it.
-        assert_eq!(slot.apply_mode(mode(5, true, false, Some(("player-b", 0))), 1, Some(2)), Some(true));
+        assert_eq!(slot.apply_mode(mode(0, 5, true, false, Some(("player-b", 0))), 1, Some(2)), Some(true));
         assert!(slot.panel);
-        assert_eq!(slot.apply_mode(mode(4, false, false, None), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(0, 4, false, false, None), 1, Some(2)), None);
         assert!(slot.panel, "an obsolete band update shrank the open reader");
-        // Another companion page's update is ignored.
-        let foreign = CompanionMode { panel: false, pressed: false, player: None, seq: 99, page: "other" };
-        assert_eq!(slot.apply_mode(foreign, 1, Some(2)), None);
+        // Another companion page's update in the same document is ignored.
+        assert_eq!(slot.apply_mode(mode_on(0, "other", 99, false, false, None), 1, Some(2)), None);
         assert!(slot.interaction.as_ref().is_some_and(|(player, _)| player == "player-b"), "a foreign page released the claim");
+        // The companion page reloads: its successor takes over on the next
+        // document, and the departed page's claim, panel and delayed updates
+        // go with it.
+        slot.advance_page();
+        assert!(!slot.panel && slot.interaction.is_none(), "the departed page kept its claim or panel");
+        assert_eq!(slot.apply_mode(mode_on(0, "page", 6, false, false, None), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode_on(0, "page", 7, false, true, Some(("player-b", 0))), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode_on(1, "next", 1, false, true, Some(("player-b", 0))), 1, Some(2)), Some(false));
+        assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-b"));
+        assert_eq!(slot.apply_mode(mode_on(1, "next", 2, false, false, None), 1, Some(2)), Some(false));
         // A clear (account change or navigation) leaves nothing to restore.
         slot.clear();
-        assert_eq!(slot.apply_mode(mode(6, true, false, Some(("player-b", 0))), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode_on(1, "next", 3, true, false, Some(("player-b", 0))), 1, Some(2)), None);
         assert!(!slot.panel);
         assert!(slot.interaction.is_none());
     }
@@ -1605,6 +1692,30 @@ mod window_tests {
         ];
         for (was_panel, panel, focus, what) in cases {
             assert_eq!(mode_focus(was_panel, panel), focus, "{what}");
+        }
+    }
+
+    /// A queued pause/play reaches the page's player only while the companion
+    /// document that sent it is current, the account the reading session ran
+    /// under is still served, and the slot still shows that player. A Return
+    /// held behind a sign-out, a navigation, a companion reload or a replaced
+    /// player therefore cannot start playback.
+    #[test]
+    fn a_played_resume_needs_its_page_account_and_player() {
+        fn play<'a>(player: &'a str, document: u64, account: Option<u64>) -> CompanionPlayback<'a> {
+            CompanionPlayback { action: "play", player, navigation: 0, account, document }
+        }
+        let cases = [
+            (Some(("a", 0)), play("a", 4, Some(1)), 4, Some(1), true, "the same page, account and player"),
+            (Some(("a", 0)), play("a", 3, Some(1)), 4, Some(1), false, "a command from the previous companion document"),
+            (Some(("a", 0)), play("a", 4, Some(1)), 4, Some(2), false, "a command held through a sign-out"),
+            (Some(("a", 0)), play("a", 4, Some(1)), 4, None, false, "a command held through a sign-out to nobody"),
+            (Some(("a", 0)), play("a", 4, None), 4, Some(1), true, "an accountless session"),
+            (Some(("b", 0)), play("a", 4, Some(1)), 4, Some(1), false, "a player the slot no longer shows"),
+            (None, play("a", 4, Some(1)), 4, Some(1), false, "a cleared slot"),
+        ];
+        for (saved, playback, document, account, allowed, what) in cases {
+            assert_eq!(playback_is_allowed(saved, playback, document, account), allowed, "{what}");
         }
     }
 

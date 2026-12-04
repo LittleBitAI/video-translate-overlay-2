@@ -188,7 +188,7 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         // A browser has no companion over its page; the report only resolves the
         // page's active video and says the page keeps drawing its own subtitle.
         "player_report" => crate::companion::report(core, a["account_generation"].as_u64(), None, None, a),
-        "companion_action" => crate::companion::companion_action(core, a),
+        "companion_action" => crate::companion::companion_action(core, a["account_generation"].as_u64(), 0, a),
         // A browser has no companion and no separate screens window.
         "open_preferences" => Err(err(403, "native_required", "설정 화면은 앱 창에서 열 수 있습니다.")),
         other => Err(err(404, "no_route", other.to_string())),

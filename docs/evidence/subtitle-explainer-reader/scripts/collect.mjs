@@ -188,8 +188,6 @@ try {
   const errors = [];
   companion.on('pageerror', (e) => errors.push(String(e)));
   companion.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await companion.reload();
-  await new Promise((r) => setTimeout(r, 800));
   receipt.steps.companion_errors = errors;
   receipt.steps.companion_debug = await companion.evaluate(() => ({ href: location.href, type: document.contentType, ready: document.readyState, text: document.body.innerText.slice(0, 160), internals: !!window.__TAURI_INTERNALS__, report: typeof window.vtoReport }));
   receipt.steps.companion_ready = await companion.evaluate(async () => {
@@ -402,6 +400,54 @@ try {
   if (receipt.steps.cancel.reader) throw new Error('a cancelled drag opened the reader');
   if (receipt.steps.cancel.paused) throw new Error('a cancelled drag left the player paused');
 
+  // Reloading the companion after its first reader is a new page document:
+  // the replacement page's first drag must pause the player and open the
+  // reader in the whole window, not in the band-sized webview the departed
+  // page left. Its token and sequence are new; the native slot hands the mode
+  // identity to the replacement and the unit suites reject the departed
+  // page's delayed commands.
+  await companion.reload();
+  await until(() => bodyText(companion), (t) => t.includes(cueText), 'companion band after the reload');
+  const reloadBand = {
+    companion: await companion.evaluate(() => ({ width: innerWidth, height: innerHeight })),
+    site: await site.evaluate(() => ({ width: innerWidth, height: innerHeight })),
+    window: display('-Action', 'info', '-Title', '영상'),
+  };
+  receipt.steps.reload_band = reloadBand;
+  if (reloadBand.companion.width >= reloadBand.site.width - 1) {
+    throw new Error(`the reloaded companion was not in a band-sized webview: ${JSON.stringify(reloadBand)}`);
+  }
+  await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
+  await new Promise((r) => setTimeout(r, 300));
+  receipt.steps.reload_press_hold_ms = 1000;
+  await drag(companion, 0, 4, 1000);
+  await until(() => companion.evaluate(() => !!document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader opened by the reloaded page');
+  await until(() => site.evaluate(() => document.querySelector('video').paused), (v) => v, 'player paused by the reloaded page');
+  await until(() => bodyText(companion), (t) => t.includes('선택한 표현은 어텐션의 가중합을 가리킵니다.'), 'answer from the reloaded page');
+  const afterReloadDrag = await counts();
+  if (afterReloadDrag.calls !== 4) throw new Error(`the reloaded page's selection made the wrong number of calls: ${JSON.stringify(afterReloadDrag)}`);
+  const reloadReader = {
+    calls: afterReloadDrag,
+    companion: await companion.evaluate(() => ({ width: innerWidth, height: innerHeight })),
+    site: await site.evaluate(() => ({ width: innerWidth, height: innerHeight })),
+    window: display('-Action', 'info', '-Title', '영상'),
+  };
+  // The reader webview is placed over the whole site window: the companion
+  // page now has the page's own viewport, and the OS shows two full-size
+  // webview children instead of the site's page and the band.
+  const widths = reloadReader.window.children.filter((c) => c.visible).map((c) => c.width);
+  const heights = reloadReader.window.children.filter((c) => c.visible).map((c) => c.height);
+  reloadReader.full_children = reloadReader.window.children.filter((c) => c.visible && c.width >= Math.max(...widths) - 3 && c.height >= Math.max(...heights) - 3).length;
+  receipt.steps.reload_reader = reloadReader;
+  if (Math.abs(reloadReader.companion.width - reloadReader.site.width) > 1 || Math.abs(reloadReader.companion.height - reloadReader.site.height) > 1) {
+    throw new Error(`the reloaded page's reader stayed in a band-sized webview: ${JSON.stringify(reloadReader)}`);
+  }
+  if (reloadReader.full_children < 2) throw new Error(`the reader webview did not take the whole window: ${JSON.stringify(reloadReader.window.children)}`);
+  await shot(companion, 'after-companion-reload.png');
+  await companion.getByRole('button', { name: '설명 닫기' }).click();
+  await until(() => companion.evaluate(() => !document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader closed after the reload check');
+  await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
+
   // Fullscreen: the overlay enters the player container fullscreen.
   await site.locator('[data-vto="fullscreen"]').click();
   await until(() => site.evaluate(() => !!document.fullscreenElement), (v) => v, 'fullscreen');
@@ -613,6 +659,24 @@ try {
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();
   await until(() => companion.evaluate(() => !!document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader before account change');
+  const signOutPlayer = await companion.evaluate((key) => {
+    const report = window.__reports.filter((p) => p.video_key === key && p.player).at(-1);
+    return report ? { player: report.player, navigation: report.navigation } : null;
+  }, sha(pageUrl));
+  if (!signOutPlayer) throw new Error('no accepted report to hold a Return for');
+  // A pause for that player is delivered while the account is current: the
+  // captured identity is the slot's own, so the refusal below can only be the
+  // retirement.
+  await site.evaluate(() => { window.__vtoSeen = []; });
+  await companion.evaluate(async ({ player, navigation }) => {
+    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation } }); }
+    catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
+  }, signOutPlayer);
+  await new Promise((r) => setTimeout(r, 600));
+  receipt.steps.account_pause_control = await site.evaluate(() => window.__vtoSeen);
+  if (!receipt.steps.account_pause_control.some((m) => m.action === 'pause' && m.player === signOutPlayer.player)) {
+    throw new Error(`the captured player was not the slot's own: ${JSON.stringify({ signOutPlayer, seen: receipt.steps.account_pause_control })}`);
+  }
   const account = await invoke(main, 'get_google_account');
   receipt.steps.account_before = { state: account.state, generation: account.generation };
   try {
@@ -650,6 +714,28 @@ try {
     throw new Error(`the ready replay restored the retired account's state: ${JSON.stringify(receipt.steps.account_ready_replay)}`);
   }
 
+  // A Return that was queued under the retired account must not start
+  // playback: the P28 playback carries the account and companion document of
+  // the reading session it belonged to, and the slot discards it after the
+  // retirement. (The held-worker ordering is the focused companion test.)
+  await site.evaluate(() => { window.__vtoSeen = []; });
+  const heldReply = await companion.evaluate(async ({ player, navigation }) => {
+    try {
+      return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation } });
+    } catch (e) {
+      return { error: String(e?.message ?? e?.error ?? e) };
+    }
+  }, signOutPlayer);
+  await new Promise((r) => setTimeout(r, 900));
+  receipt.steps.account_held_play = {
+    sign_out_player: signOutPlayer,
+    reply: heldReply,
+    seen: await site.evaluate(() => window.__vtoSeen),
+    paused: await site.evaluate(() => document.querySelector('video').paused),
+  };
+  if (!receipt.steps.account_held_play.paused) throw new Error(`a held Return resumed playback after the account retired: ${JSON.stringify(receipt.steps.account_held_play)}`);
+  if (receipt.steps.account_held_play.seen.length) throw new Error(`a held Return reached the page: ${JSON.stringify(receipt.steps.account_held_play)}`);
+
   // Restart: the stored answer and visual state reopen with no model call.
   await browser.close();
   app.kill();
@@ -680,7 +766,7 @@ try {
   await until(() => bodyText(companion2), (t) => t.includes('가중치의 합이기 때문입니다.'), 'restarted conversation');
   await until(() => bodyText(companion2), (t) => t.includes('단계 2'), 'restarted visual state');
   const afterRestart = await counts();
-  if (afterRestart.calls !== 3) throw new Error(`restart made a model call: ${JSON.stringify(afterRestart)}`);
+  if (afterRestart.calls !== 4) throw new Error(`restart made a model call: ${JSON.stringify(afterRestart)}`);
   receipt.steps.restart = afterRestart;
   await shot(companion2, 'after-restart.png');
   await second.browser.close();

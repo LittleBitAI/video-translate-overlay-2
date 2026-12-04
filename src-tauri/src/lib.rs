@@ -131,11 +131,14 @@ pub struct CompanionOwner<'a> {
 }
 
 /// One mode update from the app-owned companion (P28): its layout and gesture
-/// state, the player that gesture or reader belongs to, and the companion page
-/// instance that sent it with that page's own sequence number. P28 workers run
-/// independently, so an update older than the one already applied — a release
-/// held behind a newer press, a band update behind the reader opening — must
-/// not change the slot; neither may an update from a page the app replaced.
+/// state, the player that gesture or reader belongs to, the companion page
+/// instance that sent it with that page's own sequence number, and the
+/// companion document that was current when the command was invoked. P28
+/// workers run independently, so an update older than the one already applied —
+/// a release held behind a newer press, a band update behind the reader
+/// opening — must not change the slot; neither may an update from a page
+/// document the app replaced. A reloaded companion page is such a document:
+/// its first update is new, and the departed page's delayed updates are stale.
 #[derive(Clone, Copy, Debug)]
 pub struct CompanionMode<'a> {
     pub panel: bool,
@@ -143,6 +146,20 @@ pub struct CompanionMode<'a> {
     pub player: Option<(&'a str, u64)>,
     pub seq: u64,
     pub page: &'a str,
+    pub document: u64,
+}
+
+/// A pause/play the companion asks the site's player for (P28), bound to the
+/// account and companion page document that were current when the command was
+/// invoked. A Return that waits behind a sign-out, a navigation, a page reload
+/// or a replaced player is discarded instead of starting playback.
+#[derive(Clone, Copy, Debug)]
+pub struct CompanionPlayback<'a> {
+    pub action: &'a str,
+    pub player: &'a str,
+    pub navigation: u64,
+    pub account: Option<u64>,
+    pub document: u64,
 }
 
 /// The in-app webview that shows video sites.
@@ -217,6 +234,16 @@ pub trait Browser: Send + Sync {
     fn companion_load_finished(&self, _document: u64) {}
     /// The companion's page finished loading and can be given reports.
     fn companion_ready(&self) {}
+    /// A companion page started loading: the page that loads next owns the
+    /// slot's mode identity, and commands captured from the previous document
+    /// are stale. Called from the page-load callback, so it must not touch the
+    /// webview.
+    fn companion_page_started(&self) {}
+    /// The companion document generation current when a P28 command was
+    /// invoked; the command carries it back to the slot.
+    fn companion_document(&self) -> u64 {
+        0
+    }
     /// The companion's own layout and gesture state: the reader covers the
     /// video (`panel`) or only the band, a right-drag press is in progress
     /// (`pressed`), and `player` is the session that gesture or reader belongs
@@ -225,11 +252,13 @@ pub trait Browser: Send + Sync {
     /// another player's report while the claim is active and restores the
     /// claimed player's report and ownership if the delayed report took the
     /// slot first. `seq` and `page` order updates from one companion page and
-    /// reject an update from a page the app replaced.
+    /// `document` rejects an update from a page the app replaced.
     fn companion_mode(&self, _mode: CompanionMode<'_>) {}
     /// The companion asks the page's own player to pause or play, for the player
     /// identity it captured; the page never gets a general playback command.
-    fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}
+    /// The request is discarded unless its companion document, account and
+    /// player are still the slot's.
+    fn companion_playback(&self, _playback: CompanionPlayback<'_>) {}
     /// Drops the companion when its page or window goes away. `owner` as for
     /// [`Browser::companion_report`]; an owner with no player is an app-driven
     /// navigation, which retires regardless of what replaces it.
