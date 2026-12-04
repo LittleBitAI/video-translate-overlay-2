@@ -111,7 +111,18 @@ fn handle(mut s: TcpStream, core: &Core, dist: &Path, port: u16) -> std::io::Res
     };
     // GET has no body: its arguments (P7's `page_url`) come in the query.
     for (k, v) in &req.query {
-        args.entry(k.clone()).or_insert_with(|| json!(v));
+        let value = if k == "account_generation" {
+            match v.parse::<u64>() {
+                Ok(generation) if v.bytes().all(|b| b.is_ascii_digit()) && !args.contains_key(k) => json!(generation),
+                _ => return json_reply(&mut s, Err(err(400, "bad_account_generation", "계정 상태 값을 확인하지 못했습니다."))),
+            }
+        } else {
+            json!(v)
+        };
+        args.entry(k.clone()).or_insert(value);
+    }
+    if args.get("account_generation").is_some_and(|value| value.as_u64().is_none()) {
+        return json_reply(&mut s, Err(err(400, "bad_account_generation", "계정 상태 값을 확인하지 못했습니다.")));
     }
     if let Some((cmd, args)) = crate::commands::route(&req.method, &req.path, &Value::Object(args)) {
         return json_reply(&mut s, call(core, cmd, &args));
@@ -165,12 +176,14 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         "get_settings" => api::get_settings(core),
         "put_api_key" => api::put_api_key(core, &s("api_key")),
         "delete_api_key" => api::delete_api_key(core),
+        "put_youtube_key" => crate::youtube_data::settings(core, Some(&s("api_key"))),
+        "delete_youtube_key" => crate::youtube_data::settings(core, None),
         "create_job" if a["retranslate"] == true => api::retranslate_job(core, &s("page_url")),
         "create_job" => api::create_job_with_consent(core, &s("page_url"), a["media_url"].as_str(), a["title"].as_str().unwrap_or_default(), a["duration_ms"].as_i64().unwrap_or(0), a["deletion_token"].as_str()),
         "get_job" if !a["playback_action"].is_null() => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         "get_job" => api::get_job(core, &s("page_url")),
         "get_subtitles" => api::get_subtitles(core, &s("video_key")),
-        "video_summary" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
+        "video_summary" | "playlist_recommendation" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         other => Err(err(404, "no_route", other.to_string())),
     }
 }

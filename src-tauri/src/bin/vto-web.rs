@@ -116,6 +116,7 @@ mod stand_in {
     pub struct FileKey(pub PathBuf);
 
     impl KeyStore for FileKey {
+        fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(FileKey(self.0.with_extension("youtube")))) }
         fn get(&self) -> Result<Option<String>, String> {
             Ok(std::fs::read_to_string(&self.0).ok().filter(|s| !s.is_empty()))
         }
@@ -190,8 +191,11 @@ mod stand_in {
         let (status, kind, bytes) = if path == "/lecture.wav" {
             ("200 OK", "audio/wav", wav())
         } else if method == "POST" && path.ends_with(":generateContent") {
-            if order(&body)["task"] == "summary" { std::thread::sleep(SUMMARY_TAKES); }
+            if matches!(order(&body)["task"].as_str(), Some("summary" | "playlist_discovery")) { std::thread::sleep(SUMMARY_TAKES); }
             ("200 OK", "application/json", reply(&body).to_string().into_bytes())
+        } else if method == "GET" && path.starts_with("/youtube/v3/") {
+            let result = youtube_metadata(&path);
+            ("200 OK", "application/json", result.to_string().into_bytes())
         } else if method == "GET" && path.starts_with("/v1beta/models/") {
             ("200 OK", "application/json", json!({"name": path.trim_start_matches("/v1beta/")}).to_string().into_bytes())
         } else {
@@ -214,10 +218,57 @@ mod stand_in {
         serde_json::from_str(req["contents"][0]["parts"][0]["text"].as_str().unwrap_or("")).unwrap_or_default()
     }
 
-    /// Gemini's answer to a glossary, translation or summary order.
+    fn youtube_metadata(path: &str) -> Value {
+        let url = url::Url::parse(&format!("http://localhost{path}")).unwrap();
+        let ids = url.query_pairs().find(|(name, _)| name == "id").map(|(_, ids)| ids).unwrap_or_default();
+        let items: Vec<_> = ids.split(',').filter(|id| !id.is_empty()).map(|id| {
+            if url.path().ends_with("/channels") {
+                json!({"id":id,"statistics":{"subscriberCount":"10000","hiddenSubscriberCount":false}})
+            } else {
+                let (title, channel) = match id {
+                    "rEC_Fixt001" => ("Inside multi-head attention", "Lecture Series"),
+                    "rEC_Fixt002" => ("A practical guide to positional encoding", "Open Lectures"),
+                    "rEC_Fixt003" => ("Attention masks in practice", "Computer Science Seminar"),
+                    "rEC_Fixt004" => ("Transformers from the ground up", "Systems Lectures"),
+                    "rEC_Fixt005" => ("Implementing attention in Python", "Programming Lab"),
+                    "rEC_Fixt006" => ("Four views of an attention matrix", "Mathematics Lectures"),
+                    "rEC_Fixt007" => ("A visual guide to query and key vectors", "Technical Talks"),
+                    "rEC_Fixt008" => ("Understanding grouped query attention", "ML Papers Club"),
+                    "rEC_Fixt009" => ("What rotary embeddings do", "Learning Systems"),
+                    "rEC_Fixt010" => ("An introduction to relative positions", "University Lectures"),
+                    _ => ("Sample lecture", "Sample Channel"),
+                };
+                json!({"id":id,"snippet":{"title":title,"description":"An annotated walk-through of the implementation.",
+                    "channelId":channel,"channelTitle":channel,"liveBroadcastContent":"none"},
+                    "contentDetails":{"duration":"PT15M"},"status":{"privacyStatus":"public"}})
+            }
+        }).collect();
+        json!({"items":items})
+    }
+
+    /// Gemini's answer to a glossary, translation, summary or recommendation order.
     pub(super) fn reply(body: &[u8]) -> Value {
         let order = order(body);
-        let answer = if order["task"] == "glossary" {
+        let answer = if order["task"] == "playlist_discovery" {
+            let mut videos: Vec<_> = (1..=10).map(|i| json!({"video_id":format!("rEC_Fixt{i:03}")})).collect();
+            videos[0]["credential_note"] = json!("대학의 컴퓨터과학 강의입니다.");
+            videos[0]["credential_source"] = json!("https://example.org/lectures/attention");
+            let answer = json!({"videos":videos});
+            return json!({
+                "candidates":[{"content":{"parts":[{"text":answer.to_string()}]},"groundingMetadata":{
+                    "webSearchQueries":["multi-head attention lecture","positional encoding lecture"],
+                    "groundingChunks":[{"web":{"uri":"https://example.org/lectures/attention"}}]
+                }}],
+                "usageMetadata":{"promptTokenCount":700,"candidatesTokenCount":120,"thoughtsTokenCount":20},
+            });
+        } else if order["task"] == "playlist_judge" {
+            let rows: Vec<_> = order["candidates"].as_array().into_iter().flatten().map(|video| json!({
+                "video_id":video["video_id"],"grade":if video["video_id"] == "rEC_Fixt001" { "A" } else { "B" },
+                "reason":"요약에서 소개한 개념을 실제 구현 예제로 이어서 설명합니다.",
+                "builds_on":order["summaries"][0]["video_key"],"evidence_quote":video["title"],
+            })).collect();
+            json!({"results":rows})
+        } else if order["task"] == "glossary" {
             json!({"terms": [{"source": "attention", "target": "어텐션"}, {"source": "token", "target": "토큰"}, {"source": "transformer", "target": "트랜스포머"}]})
         } else if order["task"] == "summary" {
             // Each summary is numbered, so a screen can tell the one a call stored from an earlier one.

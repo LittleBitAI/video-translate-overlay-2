@@ -6,6 +6,48 @@
     "description": "Native library/browser/job/subtitle requests carry account_generation captured by their screen. Successful replies include it; retired requests return 409 account_changed without data. Only P7 may return the current counter in an account_required error to bootstrap a newly injected overlay; it returns no library or identity data. Site capabilities remain P6-P8. Google identity enrolls a sealed certificate-bound device credential for at most 30 days; fresh Google verification is required for unknown peer enrollment. Expiry stops transfers while retaining local account-library access. Sign-out selects the original unowned library. Credentials, cookies and unfinished jobs are never imported or synchronized."
   },
   "paths": {
+    "/settings/youtube-key": {
+      "put": {
+        "operationId": "P20",
+        "summary": "Check the supplied key with YouTube Data API videos.list before saving it in the device's credential store, in a slot separate from the Gemini key. Local screens only. Return youtube_key_set and youtube_key_masked, also available through P3. The key is never journaled or logged.",
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["api_key"],"properties":{"api_key":{"type":"string"}}}}}},
+        "responses": {"200":{"description":"Key checked and saved"},"400":{"description":"Invalid key format"},"401":{"description":"Key refused"},"503":{"description":"YouTube Data API unavailable or quota exceeded"}}
+      },
+      "delete": {
+        "operationId": "P21",
+        "summary": "Remove the device's YouTube Data API key. Local screens only. Return youtube_key_set=false.",
+        "responses": {"200":{"description":"Key absent"}}
+      }
+    },
+    "/library/recommendations": {
+      "get": {
+        "operationId": "P22-get",
+        "summary": "Read a playlist's eligibility, in-flight state and latest local result. Local screens only. No external calls.",
+        "parameters": [
+          {"name":"playlist_id","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"account_generation","in":"query","schema":{"type":"integer"}}
+        ],
+        "responses": {
+          "200":{"description":"pending, guidance (null when enabled), summarized, left_out and last (null or the stored run result). Cards already in the library or dismissed are omitted."},
+          "404":{"description":"Playlist missing"}
+        }
+      },
+      "post": {
+        "operationId": "P22-post",
+        "summary": "Run Gemini Google Search discovery over the stored summaries, verify candidate IDs with YouTube videos.list and channels.list, then judge using only verified video metadata and the summaries. Alternatively record a dismissal for the selected library. Local screens only. Every Gemini call uses reported token usage at the existing rate. Search is estimated at 14 USD per 1,000 nonempty query occurrences in groundingMetadata.webSearchQueries, including repeated query text. Billed queries may be higher.",
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["playlist_id","recommendation_action"],"properties":{
+          "playlist_id":{"type":"string"},"account_generation":{"type":"integer"},
+          "recommendation_action":{"type":"string","enum":["run","dismiss"]},"video_id":{"type":"string","description":"Required for dismiss"}
+        }}}}},
+        "responses": {
+          "200":{"description":"For run: stages (found, verified, judged, shown, grounded), summarized, left_out, input_tokens, output_tokens, reported_queries, cost_krw and either cards or failure. grounded is a diagnostic boolean for grounding metadata, reported queries or a resolved grounding redirect and never gates verification. IDs from reply text, citations and resolved redirects go to YouTube verification regardless of grounding metadata. A nonempty reply with no eligible IDs returns zero cards; empty text without citations is a failure. A failed run may include previous with the last successful result. Cards contain video_id, title, channel, subscribers, duration_seconds, grade, reason, builds_on, builds_on_title, evidence_quote and a nullable credential with note and url. Credential notes require a cited source. For dismiss: dismissed=true."},
+          "404":{"description":"Playlist missing"},
+          "409":{"description":"Account changed or run already pending"},
+          "422":{"description":"Playlist has no stored summary"},
+          "428":{"description":"Either API key is absent. No external calls are made."}
+        }
+      }
+    },
     "/privacy/open": {
       "post": {
         "operationId": "P18",
@@ -247,6 +289,12 @@
                     },
                     "key_masked": {
                       "description": "string | null"
+                    },
+                    "youtube_key_set": {
+                      "description": "boolean: whether the local YouTube Data API key is stored"
+                    },
+                    "youtube_key_masked": {
+                      "description": "string | null: the local YouTube Data API key with only the last four characters visible"
                     },
                     "translation_model": {
                       "description": "string"

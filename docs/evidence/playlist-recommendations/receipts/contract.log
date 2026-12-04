@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running tests\recommendations.rs (target\debug\deps\recommendations-8fd4a937dddc07d3.exe)
+
+running 1 test
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=c951eecebed054099f5971308db83ef3aca0d93c pid=38060
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=c951eecebed054099f5971308db83ef3aca0d93c pid=28464
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=c951eecebed054099f5971308db83ef3aca0d93c pid=28692
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=c951eecebed054099f5971308db83ef3aca0d93c pid=40576
+test recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.44s

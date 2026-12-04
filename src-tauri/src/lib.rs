@@ -24,6 +24,10 @@ pub mod media;
 pub mod pipeline;
 pub mod sentences;
 pub mod summary;
+mod recommendations;
+#[cfg(feature = "tools")]
+pub use recommendations::evaluate as evaluate_recommendation_holdout;
+mod youtube_data;
 pub mod platform;
 pub mod screens;
 pub mod stitch;
@@ -94,11 +98,12 @@ pub trait Transcriber: Send + Sync {
     }
 }
 
-/// The device's secure store for the Gemini key.
+/// The device's secure store for API keys.
 pub trait KeyStore: Send + Sync {
     fn get(&self) -> Result<Option<String>, String>;
     fn set(&self, key: &str) -> Result<(), String>;
     fn delete(&self) -> Result<(), String>;
+    fn youtube(&self) -> Option<Box<dyn KeyStore>> { None }
 }
 
 /// The in-app webview that shows video sites.
@@ -176,6 +181,7 @@ pub(crate) struct Running {
     pub(crate) probed: Mutex<Option<(String, media::Source)>>,
     /// The job whose download stage is fetching the speech model right now.
     pub(crate) preparing_model: Mutex<Option<String>>,
+    pub(crate) recommendations: Mutex<std::collections::BTreeSet<(PathBuf, String)>>,
 }
 
 impl Core {

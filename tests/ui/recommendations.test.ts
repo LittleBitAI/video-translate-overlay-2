@@ -1,0 +1,110 @@
+import { expect, test, vi } from 'vitest';
+import { $, api, button, calls, open, text, type } from './fake';
+
+const pathway = '/library/recommendations';
+const library = { videos: [], playlists: [{ id: 'playlist', name: 'Attention', entries: [] }], account_generation: 7 };
+const card = {
+  video_id: 'keepEdge001', title: 'Attention tutorial', channel: 'Open Lectures', subscribers: 10_000,
+  duration_seconds: 300, grade: 'A', reason: '어텐션 구현을 실습합니다.', builds_on_title: 'Intro to attention',
+  evidence_quote: 'practical tutorial', credential: { note: '대학 강의입니다.', url: 'https://university.example/lecture' },
+};
+const base = { pending: false, guidance: null, summarized: 1, left_out: 1, last: null };
+const recommendation = (root: ParentNode) => $(root, '[data-feature="playlist-recommendations"]')!;
+const choose = (root: ParentNode) => button(root, 'Attention 영상 0개').click();
+
+test.each([
+  ['설정에서 YouTube Data API 키를 저장하면 추천을 받을 수 있습니다.', true],
+  ['재생목록의 영상에 강의 요약을 하나 이상 만든 뒤 추천을 받을 수 있습니다.', false],
+])('recommendations show %s and stay disabled', async (guidance, link) => {
+  api(c => c.path === pathway ? [200, {...base, guidance}] : [200, library]);
+  const root = open('/library');
+  await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
+  choose(root);
+  await vi.waitFor(() => expect(text(recommendation(root))).toContain(guidance));
+  expect(button(recommendation(root), '추천').disabled).toBe(true);
+  expect(!!$(recommendation(root), 'a[href="/preferences"]')).toBe(link);
+  expect(calls).toContainEqual({ method: 'GET', path: pathway, query: { playlist_id: 'playlist', account_generation: '7' }, body: undefined });
+  expect(calls.filter(c => c.method === 'POST')).toHaveLength(0);
+});
+
+test('a running recommendation reopens, reports a failure, and can be retried and added as a link', async () => {
+  let pending = false;
+  let last: any = null;
+  let finish: () => void;
+  let tries = 0;
+  api(c => {
+    if (c.path === '/settings') return [200, {}];
+    if (c.path === '/library/data') {
+      if (c.method === 'POST') {
+        expect(c.body).toEqual({
+          playlist_id: 'playlist', account_generation: 7, action: 'add_entry',
+          page_url: 'https://www.youtube.com/watch?v=keepEdge001', title: 'Attention tutorial',
+        });
+        last = {...last, cards: []};
+        return [200, { changed: true }];
+      }
+      return [200, library];
+    }
+    if (c.path !== pathway) return [404, {}];
+    if (c.method === 'GET') return [200, {...base, pending, last}];
+    tries++;
+    if (tries === 1) {
+      pending = true;
+      return new Promise(resolve => { finish = () => {
+        pending = false;
+        last = { summarized: 1, left_out: 1, cost_krw: 22, failure: '응답을 읽지 못했습니다.' };
+        resolve([200, last]);
+      }; });
+    }
+    last = { summarized: 1, left_out: 1, cost_krw: 42.63, cards: [card] };
+    return [200, last];
+  });
+  const root = open('/library');
+  await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
+  choose(root);
+  await vi.waitFor(() => expect(button(recommendation(root), '추천').disabled).toBe(false));
+  button(recommendation(root), '추천').click();
+  await vi.waitFor(() => expect(button(recommendation(root), '추천하는 중').disabled).toBe(true));
+  button(root, '설정').click();
+  await vi.waitFor(() => expect($(root, '#youtube-key')).toBeTruthy());
+  button(root, '보관함').click();
+  await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
+  choose(root);
+  await vi.waitFor(() => expect(button(recommendation(root), '추천하는 중').disabled).toBe(true));
+  expect(tries).toBe(1);
+  finish!();
+  await vi.waitFor(() => expect(text($(recommendation(root), '[role="alert"]')!)).toContain('응답을 읽지 못했습니다.'), { timeout: 2500 });
+  expect(text(recommendation(root))).not.toContain('조건을 통과한 새 영상이 없습니다.');
+  button(recommendation(root), '다시 시도').click();
+  await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 1개'));
+  expect(text(recommendation(root))).toContain('응답에 보고된 검색어 기준 추정');
+  expect(text(recommendation(root))).toContain('구독자 10,000명');
+  expect(button(recommendation(root), '출처').getAttribute('href')).toBe(card.credential.url);
+  button(recommendation(root), '재생목록에 추가').click();
+  await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 0개'));
+  expect(calls.some(c => c.path === '/jobs')).toBe(false);
+});
+
+test('settings checks and removes only the YouTube Data API key', async () => {
+  api(c => {
+    if (c.path === '/settings') return [200, { key_set: true, key_masked: '••••1111' }];
+    if (c.path !== '/settings/youtube-key') return [404, {}];
+    if (c.method === 'PUT') {
+      expect(c.body.api_key).toBe('youtube-api-key-test-value');
+      return [200, { youtube_key_set: true, youtube_key_masked: '••••alue' }];
+    }
+    return [200, { youtube_key_set: false }];
+  });
+  const root = open('/preferences');
+  await vi.waitFor(() => expect(($(root, '#youtube-key') as HTMLInputElement).disabled).toBe(false));
+  type($(root, '#youtube-key'), 'youtube-api-key-test-value');
+  await vi.waitFor(() => expect(button(root, '확인하고 저장').disabled).toBe(false));
+  button(root, '확인하고 저장').click();
+  await vi.waitFor(() => expect(text(root)).toContain('••••alue'));
+  button(root, 'YouTube Data API 키 지우기').click();
+  await vi.waitFor(() => expect($(root, '[role="alertdialog"]')).not.toBeNull());
+  button($(root, '[role="alertdialog"]')!, '지우기').click();
+  await vi.waitFor(() => expect(text(root)).toContain('YouTube Data API 키를 이 기기에서 지웠습니다.'));
+  expect(text(root)).toContain('••••1111');
+  expect(calls.filter(c => c.path === '/settings/youtube-key').map(c => c.method)).toEqual(['PUT', 'DELETE']);
+});

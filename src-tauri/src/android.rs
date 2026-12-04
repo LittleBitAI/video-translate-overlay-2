@@ -76,7 +76,23 @@ impl Mobile {
     }
 }
 
+struct YouTubeKey(Mobile);
+
+impl crate::KeyStore for YouTubeKey {
+    fn get(&self) -> Result<Option<String>, String> {
+        Ok(self.0.call("getKey", json!({"youtube": true}))?["key"].as_str().map(str::to_string))
+    }
+    fn set(&self, key: &str) -> Result<(), String> {
+        self.0.call("setKey", json!({"youtube": true, "key": key})).map(drop)
+    }
+    fn delete(&self) -> Result<(), String> {
+        self.0.call("deleteKey", json!({"youtube": true})).map(drop)
+    }
+}
+
 impl crate::KeyStore for Mobile {
+    fn youtube(&self) -> Option<Box<dyn crate::KeyStore>> { Some(Box::new(YouTubeKey(self.clone()))) }
+
     fn get(&self) -> Result<Option<String>, String> {
         Ok(self.call("getKey", json!({}))?.get("key").and_then(Value::as_str).map(str::to_string))
     }

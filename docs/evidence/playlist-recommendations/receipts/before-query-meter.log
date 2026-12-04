@@ -1,0 +1,25 @@
+   Compiling vto-contract-tests v0.1.0 (<repository>\contract-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.28s
+     Running tests\recommendations.rs (target\debug\deps\recommendations-8fd4a937dddc07d3.exe)
+
+running 1 test
+test recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs ... FAILED
+
+failures:
+
+---- recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs stdout ----
+contract host launched: exe=<repository>\target\debug\vto-contract-host.exe head=0773214234d69a7a3d32458059acb0c921600369 pid=30236
+
+thread 'recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs' (26316) panicked at contract-tests\src\lib.rs:785:82:
+<repository>\target\debug\vto-contract-host.exe: built at "0773214234d69a7a3d32458059acb0c921600369", not at the checkout cc25e68fb968a7a3c7fb7222ff571ce06b05df37: rebuild it with `cargo build --workspace --bin vto-contract-host`
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+contract test failed: its app data is kept in "<user-profile>\\AppData\\Local\\Temp\\vto-contract-16060-1796304712354585500-0"; host log:
+
+
+
+failures:
+    recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+error: test failed, to rerun pass `-p vto-contract-tests --test recommendations`

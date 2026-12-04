@@ -1,0 +1,31 @@
+warning: in the working copy of '.wiki/graph.json', CRLF will be replaced by LF the next time Git touches it
+[vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:62221
+[vto] serving http://127.0.0.1:62219/ from <repository>\src-tauri\../dist
+[vto] api key stored (…WXYZ)
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 create-resolve ms=17 hint=false ok=true
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: shown 0%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34 created for kCc8FmEb1nY
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 resolve ms=0 hint=false reused=true try=0 ok=true
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 model ms=0 fetched=false
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 1%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 3%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 4%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 6%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 7%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 9%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 10%
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 transfer ms=34 bytes=416044 try=0 ok=true
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 decode ms=21 samples=208000
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 vad ms=6 plan=2 regions=1 speech_ms=12000 from=0
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 model-load ms=0
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 90%
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 region i=0 start_ms=0 audio_ms=12000 ms=6 segs=1
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 infer ms=6 audio_ms=12000 wall_ms=9
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 glossary ms=6 cues=1
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: updated 100%
+[vto] timing job 040bdf24-a676-4368-a927-ec0909450a34 translate ms=11 cues=1 sentences=1 calls=1 in_flight=8
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: subtitles ready
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34: hidden 100%
+[vto] job 040bdf24-a676-4368-a927-ec0909450a34 ready
+[vto] summary kCc8FmEb1nY: input=775 output=129 cost_krw=0.5615 ok=true
+Captured 10 playlist states with the isolated stand-in API.

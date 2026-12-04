@@ -139,6 +139,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/evidence/lan-sync/README.md",
+   "b": "docs/evidence/lan-sync/summary-sync.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/evidence/library-rail/README.md",
    "b": "docs/design/frontend.md",
    "kind": "link"
@@ -324,6 +329,7 @@
   "docs/design/library-verification.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/library-rail/README.md",
+  "docs/evidence/playlist-recommendations/README.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f2-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f5-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
@@ -332,10 +338,10 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 40,
-  "linked": 27,
+  "docs": 42,
+  "linked": 28,
   "read": 3,
-  "orphans": 10,
+  "orphans": 11,
   "pages": 7,
   "decisions": 19,
   "injectable_decisions": 4

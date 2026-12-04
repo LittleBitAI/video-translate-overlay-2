@@ -1,0 +1,67 @@
+   Compiling video-translate-overlay v0.1.9 (<repository>\src-tauri)
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:26:11
+   |
+26 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:15:15
+   |
+15 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.26s
+     Running unittests src\lib.rs (target\debug\deps\vto-d818737d60631c37.exe)
+
+running 7 tests
+test web::tests::browser_http_cannot_start_or_end_a_native_google_session ... ok
+test web::tests::supplied_http_generations_must_be_unsigned_integers ... FAILED
+test web::tests::p9_carries_the_opened_pages_latest_job ... ok
+test web::tests::each_screen_route_opens_the_built_screens_and_files_are_served_by_plain_paths ... ok
+test web::tests::scoped_http_reads_accept_matching_generations_and_reject_stale_generations ... FAILED
+test web::tests::only_this_devices_own_pages_are_served ... ok
+test web::tests::the_api_answers_as_the_commands_do_and_p9_gives_back_what_p1_opened ... ok
+
+failures:
+
+---- web::tests::supplied_http_generations_must_be_unsigned_integers stdout ----
+
+thread 'web::tests::supplied_http_generations_must_be_unsigned_integers' (36448) panicked at src-tauri\src\web_tests.rs:154:9:
+assertion `left == right` failed
+  left: 200
+ right: 400
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- web::tests::scoped_http_reads_accept_matching_generations_and_reject_stale_generations stdout ----
+
+thread 'web::tests::scoped_http_reads_accept_matching_generations_and_reject_stale_generations' (34616) panicked at src-tauri\src\web_tests.rs:141:13:
+assertion `left == right` failed: account=false: (200, Object {"account_generation": Number(0), "guidance": String("설정에서 YouTube Data API 키를 저장하면 추천을 받을 수 있습니다."), "last": Null, "left_out": Number(0), "pending": Bool(false), "summarized": Number(0)})
+  left: 200
+ right: 409
+
+
+failures:
+    web::tests::scoped_http_reads_accept_matching_generations_and_reject_stale_generations
+    web::tests::supplied_http_generations_must_be_unsigned_integers
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 306 filtered out; finished in 1.44s
+
+error: test failed, to rerun pass `-p video-translate-overlay --lib`

@@ -203,7 +203,10 @@ fn last4(key: &str) -> &str {
 pub fn get_settings(core: &Core) -> ApiResult {
     // The tail comes from the key itself, so it cannot disagree with what is stored.
     let key = core.svc.keystore.get()?;
+    let youtube_key = crate::youtube_data::key(core)?;
     Ok(json!({
+        "youtube_key_set": youtube_key.is_some(),
+        "youtube_key_masked": youtube_key.as_deref().map(|k| masked(last4(k))),
         "key_set": key.is_some(),
         "key_masked": key.as_deref().map(|k| masked(last4(k))),
         "translation_model": MODEL,
@@ -542,6 +545,7 @@ pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args
         "get_job" if !args["playback_action"].is_null() => playback_in(&library, args),
         "get_job" => get_job_in(&library, s("page_url")),
         "get_subtitles" => get_subtitles_in(&library, s("video_key")),
+        "playlist_recommendation" => crate::recommendations::request(&library, s("playlist_id"), s("recommendation_action"), s("video_id")),
         "video_summary" => crate::summary::summary_in(&library, s("video_key"), s("summary_action")),
         _ => Err(err(404, "no_route", "지원하지 않는 보관함 요청입니다.")),
     }?;

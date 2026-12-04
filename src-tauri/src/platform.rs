@@ -18,6 +18,10 @@ impl Default for CredentialStore {
 }
 
 impl CredentialStore {
+    fn youtube_store(&self) -> Self {
+        CredentialStore { target: self.target.replace("gemini-api-key", "youtube-data-api-key") }
+    }
+
     /// The key of the app whose data is in `folder`: a fresh folder starts with none.
     pub fn for_folder(folder: &std::path::Path) -> Self {
         use sha2::{Digest, Sha256};
@@ -33,6 +37,8 @@ mod cred {
     use windows::Win32::Security::Credentials::*;
 
     impl super::KeyStore for super::CredentialStore {
+        fn youtube(&self) -> Option<Box<dyn super::KeyStore>> { Some(Box::new(self.youtube_store())) }
+
         fn get(&self) -> Result<Option<String>, String> {
             let target = HSTRING::from(&self.target);
             let mut p: *mut CREDENTIALW = std::ptr::null_mut();
@@ -73,6 +79,7 @@ mod cred {
 // refused rather than written in plain text.
 #[cfg(not(windows))]
 impl KeyStore for CredentialStore {
+    fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(self.youtube_store())) }
     fn get(&self) -> Result<Option<String>, String> {
         Ok(None)
     }

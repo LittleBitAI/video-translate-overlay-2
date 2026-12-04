@@ -4,8 +4,9 @@
   import { inApp, request } from './api';
   import Nav from './Nav.svelte';
   import GoogleAccount from './GoogleAccount.svelte';
+  import YouTubeKey from './YouTubeKey.svelte';
 
-  type Settings = { key_set: boolean; key_masked: string | null; translation_model: string };
+  type Settings = { key_set: boolean; key_masked: string | null; translation_model: string; youtube_key_set?: boolean; youtube_key_masked?: string | null };
 
   let screen = $state<'loading' | 'error' | 'ready'>('loading');
   let s = $state<Settings>({ key_set: false, key_masked: null, translation_model: '' });
@@ -252,6 +253,10 @@
     </section>
     <div class="min-w-0 lg:col-span-2 lg:border-t lg:border-ink/10 lg:pt-6">
       <GoogleAccount />
+    </div>
+    <div class="min-w-0 lg:col-span-2 lg:border-t lg:border-ink/10 lg:pt-6">
+      <YouTubeKey saved={s.youtube_key_set === true} masked={s.youtube_key_masked} ready={screen === 'ready'}
+        onchanged={(saved, masked) => s = {...s, youtube_key_set: saved, youtube_key_masked: masked}} />
     </div>
   </div>
   {#if done || failed}

@@ -22,6 +22,9 @@
     "allow-get-subtitles",
     "allow-get-library",
     "allow-library-action",
-    "allow-video-summary"
+    "allow-video-summary",
+    "allow-put-youtube-key",
+    "allow-delete-youtube-key",
+    "allow-playlist-recommendation"
   ]
 }

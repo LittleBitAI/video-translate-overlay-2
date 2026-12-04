@@ -54,6 +54,10 @@ fn start(name: &str) -> u16 {
 }
 
 fn start_with_core(name: &str) -> (u16, Arc<Core>) {
+    start_with_account(name, false)
+}
+
+fn start_with_account(name: &str, account: bool) -> (u16, Arc<Core>) {
     let dir = std::env::temp_dir().join(format!("vto-web-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dist = dir.join("dist");
@@ -67,7 +71,10 @@ fn start_with_core(name: &str) -> (u16, Arc<Core>) {
         transcriber: Box::new(Nothing),
         extractor: Box::new(Nothing),
     };
-    let core = Core::start(Config { data_dir: dir.join("data"), gemini_base_url: "http://127.0.0.1:9".into(), allow_loopback_media: false }, svc).unwrap();
+    let mut core = Core::open(Config { data_dir: dir.join("data"), gemini_base_url: "http://127.0.0.1:9".into(), allow_loopback_media: false }, svc).unwrap();
+    if account {
+        Arc::get_mut(&mut core).unwrap().account = crate::account::tests::signed_in_manager(&dir.join("data"), "http-account");
+    }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let served = core.clone();
@@ -109,6 +116,63 @@ fn ask(port: u16, method: &str, target: &str, body: Option<Value>, extra: &str) 
 fn json(port: u16, method: &str, target: &str, body: Option<Value>) -> (u16, Value) {
     let (status, _, b) = ask(port, method, target, body, "");
     (status, serde_json::from_str(&b).unwrap_or(Value::Null))
+}
+
+#[test]
+fn scoped_http_reads_accept_matching_generations_and_reject_stale_generations() {
+    for account in [false, true] {
+        let (port, core) = start_with_account(&format!("generation-{account}"), account);
+        let generation = core.account.status().unwrap().generation;
+        core.library(Some(generation)).unwrap().run(|store| {
+            store.create_playlist("topic", "Topic")?;
+            Ok(())
+        }).unwrap();
+        for (path, matched_status) in [
+            ("/library/recommendations?playlist_id=topic", 200),
+            ("/videos/lecture0001/summary?read=1", 404),
+            ("/playback?page_url=https%3A%2F%2Flectures.example%2Ftalk", 404),
+        ] {
+            let matched = json(port, "GET", &format!("{path}&account_generation={generation}"), None);
+            assert_eq!(matched.0, matched_status, "account={account}: {matched:?}");
+            if matched_status == 200 {
+                assert_eq!(matched.1["account_generation"], generation);
+            }
+            let stale = json(port, "GET", &format!("{path}&account_generation={}", generation + 1), None);
+            assert_eq!(stale.0, 409, "account={account}: {stale:?}");
+            assert_eq!(stale.1["error"], "account_changed");
+            assert!(stale.1.get("last").is_none());
+        }
+    }
+}
+
+#[test]
+fn supplied_http_generations_must_be_unsigned_integers() {
+    let (port, core) = start_with_core("generation-forms");
+    core.store.create_playlist("topic", "Topic").unwrap();
+    for value in ["", "text", "-1", "1.5", "%2B0", "%200", "true", "18446744073709551616"] {
+        let invalid = json(port, "GET", &format!("/library/recommendations?playlist_id=topic&account_generation={value}"), None);
+        assert_eq!(invalid.0, 400);
+        assert_eq!(invalid.1["error"], "bad_account_generation");
+        assert!(invalid.1.get("last").is_none());
+    }
+    for value in [Value::Null, json!(false), json!(-1), json!(1.5), json!("0"), json!([])] {
+        let invalid = json(port, "POST", "/library/recommendations", Some(json!({
+            "playlist_id":"topic", "recommendation_action":"dismiss", "video_id":"lecture0001", "account_generation":value
+        })));
+        assert_eq!(invalid.0, 400);
+        assert_eq!(invalid.1["error"], "bad_account_generation");
+    }
+    for value in ["0", "000"] {
+        assert_eq!(json(port, "GET", &format!("/library/recommendations?playlist_id=topic&account_generation={value}"), None).0, 200);
+    }
+    for (query, body) in [
+        ("account_generation=0&account_generation=1", None),
+        ("account_generation=0", Some(json!({"account_generation":0}))),
+    ] {
+        let duplicate = json(port, "GET", &format!("/library/recommendations?playlist_id=topic&{query}"), body);
+        assert_eq!(duplicate.0, 400);
+        assert_eq!(duplicate.1["error"], "bad_account_generation");
+    }
 }
 
 #[test]

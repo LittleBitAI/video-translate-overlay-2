@@ -1,0 +1,704 @@
+{
+  "status": "reused; no new paid or outside-service requests in this repair",
+  "reuse_reason": "Every retained live run reports zero search queries, so preserving repeats changes none of its recorded costs. The native example calls the production library API directly and does not use HTTP query decoding. Failed guard-era trials remain historical failures.",
+  "current_source_revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+  "sanitization": "Only selected recommendation results, metering, stage counts and run identities are exported. Summary bodies, credentials, account identity, other library rows and copied databases are omitted.",
+  "billed_queries_may_be_higher": true,
+  "trials": [
+    {
+      "name": "dit-run",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": null,
+      "started": "2026-12-03T07:26:28+09:00",
+      "ended": "2026-12-03T07:26:33+09:00",
+      "exit_code": 1,
+      "command": null,
+      "missing_metadata": "The first failed DIT receipt did not record its command or revision; its owner report names e9f2f41.",
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": null,
+      "result": {
+        "stages": {
+          "found": 0,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 531,
+        "output_tokens": 1012,
+        "reported_queries": [],
+        "cost_krw": 2.3935875
+      },
+      "failed": true,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 2.3935875,
+          "actual": 2.3935875,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "30130a06cfdf47b237714dfe31b418f74e2f2c9c1972e5a09c798dd6f29893e6"
+    },
+    {
+      "name": "dit-run-retry",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "2564e066d6daab8bac6de0db4407eda1939012b2",
+      "started": "2026-12-03T07:32:12+09:00",
+      "ended": "2026-12-03T07:32:16+09:00",
+      "exit_code": 1,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "22fcf75a-f8cb-4f70-b710-e2e081cdc4e4"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 7,
+        "searchEntryPoint": false,
+        "text_chars": 2520,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 0
+      },
+      "result": {
+        "stages": {
+          "found": 0,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 531,
+        "output_tokens": 1273,
+        "reported_queries": [],
+        "cost_krw": 2.9612624999999997
+      },
+      "failed": true,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 2.9612625,
+          "actual": 2.9612624999999997,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "4cf39c6102b0883d881c8bbab4eaf31e16c8f70be141abab68fc38d6cce87427"
+    },
+    {
+      "name": "dit-run-fixed",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "37881b4f12912f4ecfa5d7f13b269a07644c4dc9",
+      "started": "2026-12-03T07:37:25+09:00",
+      "ended": "2026-12-03T07:37:32+09:00",
+      "exit_code": 0,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "22fcf75a-f8cb-4f70-b710-e2e081cdc4e4"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 6,
+        "searchEntryPoint": false,
+        "text_chars": 2123,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 0
+      },
+      "result": {
+        "stages": {
+          "found": 7,
+          "judged": 1,
+          "shown": 1,
+          "verified": 3
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 2458,
+        "output_tokens": 1332,
+        "reported_queries": [],
+        "cost_krw": 3.7881249999999995,
+        "cards": [
+          {
+            "builds_on": "jNPmSjrxGtY",
+            "builds_on_title": "Diffusion Transformers (ViT, DiT, MMDiT)",
+            "channel": "Julia Turc",
+            "credential": null,
+            "duration_seconds": 1495,
+            "evidence_quote": "Diffusion-based LLMs are a new paradigm for text generation; they progressively refine gibberish into a coherent response. But what's their connection to Transformers?",
+            "grade": "A",
+            "reason": "Transformer 아키텍처가 확산 모델과 결합하여 텍스트 생성 분야로 확장되는 과정을 다루고 있어, 입력 강의의 DiT 개념을 자연스럽게 확장합니다.",
+            "subscribers": 86900,
+            "title": "Transformers & Diffusion LLMs: What's the connection?",
+            "video_id": "SFi9KsnidNc"
+          }
+        ]
+      },
+      "failed": false,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            7,
+            3,
+            1,
+            1
+          ],
+          "actual": [
+            7,
+            3,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 3.788125,
+          "actual": 3.7881249999999995,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "cac2c6ba5f6ec274b01659a812e2eee72c86f378efc37769cf65981e7257230d"
+    },
+    {
+      "name": "dit-run-broad",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "5d7af2a3c48da3c40fd36df4c573cc52309940ca",
+      "started": "2026-12-03T07:47:40+09:00",
+      "ended": "2026-12-03T07:47:45+09:00",
+      "exit_code": 1,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "22fcf75a-f8cb-4f70-b710-e2e081cdc4e4"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 0,
+        "searchEntryPoint": false,
+        "text_chars": 3497,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 24
+      },
+      "result": {
+        "stages": {
+          "found": 0,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 585,
+        "output_tokens": 1298,
+        "reported_queries": [],
+        "cost_krw": 3.0352125
+      },
+      "failed": true,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 3.0352125,
+          "actual": 3.0352125,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "7c3b238d14613aeb7205f104a0ae9618708dc9c501b7b09e4315dbbd7bab152f"
+    },
+    {
+      "name": "dory-normal",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "4dcdfba38cc8908278f852f466200d25e4cea5c8",
+      "started": "2026-12-03T07:51:21+09:00",
+      "ended": "2026-12-03T07:51:25+09:00",
+      "exit_code": 1,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "c50c7041-204b-4f60-aeea-b1aeb2a145fe"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 0,
+        "searchEntryPoint": false,
+        "text_chars": 1750,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 0
+      },
+      "result": {
+        "stages": {
+          "found": 0,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 2,
+        "left_out": 0,
+        "input_tokens": 896,
+        "output_tokens": 740,
+        "reported_queries": [],
+        "cost_krw": 1.9343
+      },
+      "failed": true,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 1.9343,
+          "actual": 1.9343,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "748a375093b6115d7ec62d236f05bb2c6dbd15fa65c030897a8cf2803447dc53"
+    },
+    {
+      "name": "dory-holdout",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "4dcdfba38cc8908278f852f466200d25e4cea5c8",
+      "started": "2026-12-03T07:51:25+09:00",
+      "ended": "2026-12-03T07:51:30+09:00",
+      "exit_code": 1,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "c50c7041-204b-4f60-aeea-b1aeb2a145fe",
+        "_MEqhFwnp8o"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": null,
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 0,
+        "searchEntryPoint": false,
+        "text_chars": 2349,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 2
+      },
+      "result": {
+        "stages": {
+          "found": 0,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 503,
+        "output_tokens": 1132,
+        "reported_queries": [],
+        "cost_krw": 2.6444375
+      },
+      "failed": true,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 2.6444375,
+          "actual": 2.6444375,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "f206fcfe8ad0d1084797460931db07277f7f8336636cc3704a872704cd5b9ae0"
+    },
+    {
+      "name": "dory-normal-guard-removed",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "0773214234d69a7a3d32458059acb0c921600369",
+      "started": "2026-12-03T18:56:06+09:00",
+      "ended": "2026-12-03T18:56:12+09:00",
+      "exit_code": 0,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "c50c7041-204b-4f60-aeea-b1aeb2a145fe"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": "0352a854f7560f5f6fa63b759af195ac88c2d482a5e16c5da97bab05f8070cd6",
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 0,
+        "searchEntryPoint": false,
+        "text_chars": 2019,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 0
+      },
+      "result": {
+        "stages": {
+          "found": 11,
+          "grounded": false,
+          "judged": 0,
+          "shown": 0,
+          "verified": 0
+        },
+        "summarized": 2,
+        "left_out": 0,
+        "input_tokens": 896,
+        "output_tokens": 839,
+        "reported_queries": [],
+        "cost_krw": 2.1496250000000003,
+        "cards": []
+      },
+      "failed": false,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            11,
+            0,
+            0,
+            0
+          ],
+          "actual": [
+            11,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 2.149625,
+          "actual": 2.1496250000000003,
+          "tolerance": 1e-09
+        }
+      ],
+      "source_output_sha256": "8396ba07d3f427612c3c2a29b079d18a332a24137eac7d3003d2df6f20bdae3b"
+    },
+    {
+      "name": "dory-holdout-guard-removed",
+      "status": "reused",
+      "recorded_by": "implementation session",
+      "source_revision": "0773214234d69a7a3d32458059acb0c921600369",
+      "started": "2026-12-03T18:56:12+09:00",
+      "ended": "2026-12-03T18:56:24+09:00",
+      "exit_code": 0,
+      "command": [
+        "<repository>\\target\\debug\\examples\\recommend_saved.exe",
+        "artifacts\\playlist-recommendations\\live-evaluation-e9f2f41",
+        "c50c7041-204b-4f60-aeea-b1aeb2a145fe",
+        "_MEqhFwnp8o"
+      ],
+      "missing_metadata": null,
+      "binary_sha256": "0352a854f7560f5f6fa63b759af195ac88c2d482a5e16c5da97bab05f8070cd6",
+      "environment": {
+        "platform": "Windows",
+        "runner": "native Rust example, direct production library API",
+        "profile": "isolated SQLite copy",
+        "services": "Gemini and YouTube live services",
+        "exact_os_version_at_execution": "not recorded"
+      },
+      "grounding_trace": {
+        "candidates": 1,
+        "citationSources": null,
+        "finishReason": "STOP",
+        "groundingChunks": null,
+        "groundingMetadata": false,
+        "groundingSupports": null,
+        "redirect_links": 6,
+        "searchEntryPoint": false,
+        "text_chars": 3120,
+        "toolUsePromptTokenCount": null,
+        "webSearchQueries": null,
+        "youtube_links": 0
+      },
+      "result": {
+        "stages": {
+          "found": 25,
+          "grounded": true,
+          "held_out": {
+            "judge_row": {
+              "builds_on": "vSCYL8ySh9g",
+              "evidence_quote": "How looped transformer models trade inference compute for accuracy",
+              "grade": "A",
+              "reason": "Dory 모델의 핵심 기술인 루프 트랜스포머와 추론 연산 최적화에 대해 직접적으로 심층 분석을 제공합니다.",
+              "video_id": "_MEqhFwnp8o"
+            },
+            "rank": 1,
+            "video_id": "_MEqhFwnp8o"
+          },
+          "judged": 2,
+          "shown": 2,
+          "verified": 6
+        },
+        "summarized": 1,
+        "left_out": 0,
+        "input_tokens": 2684,
+        "output_tokens": 1881,
+        "reported_queries": [],
+        "cost_krw": 5.064125,
+        "cards": [
+          {
+            "builds_on": "vSCYL8ySh9g",
+            "builds_on_title": "Dory - NVIDIA's Looped Transformer",
+            "channel": "NVIDIA Developer",
+            "credential": null,
+            "duration_seconds": 2991,
+            "evidence_quote": "How looped transformer models trade inference compute for accuracy",
+            "grade": "A",
+            "reason": "Dory 모델의 핵심 기술인 루프 트랜스포머와 추론 연산 최적화에 대해 직접적으로 심층 분석을 제공합니다.",
+            "subscribers": 229000,
+            "title": "Ask the Experts: Dory Looped Transformer Model | Nemotron Labs",
+            "video_id": "_MEqhFwnp8o"
+          },
+          {
+            "builds_on": "vSCYL8ySh9g",
+            "builds_on_title": "Dory - NVIDIA's Looped Transformer",
+            "channel": "MIT OpenCourseWare",
+            "credential": null,
+            "duration_seconds": 4993,
+            "evidence_quote": "advanced inference methods in deep learning beyond a simple forward pass",
+            "grade": "B",
+            "reason": "Dory 모델에서 다루는 추론 최적화 및 연산 확장 개념과 관련된 고급 추론 기법들을 포괄적으로 다룹니다.",
+            "subscribers": 6600000,
+            "title": "Lec 24. Inference Methods for Deep Learning",
+            "video_id": "mbgFTqKxR7A"
+          }
+        ]
+      },
+      "failed": false,
+      "observations": [
+        {
+          "name": "found, verified, judged, shown",
+          "expected": [
+            25,
+            6,
+            2,
+            2
+          ],
+          "actual": [
+            25,
+            6,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "reported query occurrences",
+          "expected": [],
+          "actual": []
+        },
+        {
+          "name": "estimated KRW",
+          "expected": 5.064125,
+          "actual": 5.064125,
+          "tolerance": 1e-09
+        },
+        {
+          "name": "held-out rank among two kept results in a verified pool of six",
+          "expected": 1,
+          "actual": 1
+        }
+      ],
+      "source_output_sha256": "7e3576f3bc7af1922bbda73506be128cb8b462c397dcc1d62e5b6e6fee66df2a"
+    }
+  ]
+}

@@ -1,0 +1,2069 @@
+{
+  "revision": "c951eecebed054099f5971308db83ef3aca0d93c",
+  "application": {
+    "files": [
+      [
+        ".cargo/config.toml",
+        "0ea305b595e0b970679b1cbfd135061aec684aa1"
+      ],
+      [
+        ".config/nextest.toml",
+        "56ee54c03e0a815c7d1cdebbabdbd33e3b43f903"
+      ],
+      [
+        ".gitattributes",
+        "95c1951cd30655419d3fc2cd7ee0e600ab42e93c"
+      ],
+      [
+        "Cargo.lock",
+        "9b57ce2d9d4f611b86c0bc91031c38a442241958"
+      ],
+      [
+        "Cargo.toml",
+        "8312d4eed80cdf2fa51b371225ff30bd002e2a95"
+      ],
+      [
+        "index.html",
+        "6051cc7e4edd98aa56ff67691ff908054e30389d"
+      ],
+      [
+        "package-lock.json",
+        "3457976ced531f9af45403a396e460c480013337"
+      ],
+      [
+        "package.json",
+        "36a0a7491da1606ec9ad5dd7366786672c8ff7a2"
+      ],
+      [
+        "src-tauri/Cargo.toml",
+        "a0fbf082cbe5d65594d3d2305e0f16935f43fd9d"
+      ],
+      [
+        "src-tauri/android/whisper.toolchain.cmake",
+        "ded1c151b202f3caa8d074e76181e73312897a4d"
+      ],
+      [
+        "src-tauri/build.rs",
+        "e02703706056f17d3c3e4ca9b355fd93002ef534"
+      ],
+      [
+        "src-tauri/capabilities/main.json",
+        "a216f76b3c28487c3feba15e2525b235fad88ce8"
+      ],
+      [
+        "src-tauri/capabilities/overlay-android.json",
+        "61f2d8253bf553eb2267da78c470ec29352eab7c"
+      ],
+      [
+        "src-tauri/capabilities/overlay.json",
+        "7e9cbac3164aeafb75676e1484210c351d341d66"
+      ],
+      [
+        "src-tauri/examples/download_timing.rs",
+        "e609439d93d991f322a37f667e658c88e581f1f2"
+      ],
+      [
+        "src-tauri/examples/recommend_saved.rs",
+        "8cda6b880093cc477c7a075d854feb6a8df7de0c"
+      ],
+      [
+        "src-tauri/examples/remake_saved.rs",
+        "1c468b2dcb3dcf8eaf722cb6b0cf5c2f7361fd02"
+      ],
+      [
+        "src-tauri/examples/repair_saved_music.rs",
+        "f958000d586bb20c90e4afbb01a2931f1bef5e22"
+      ],
+      [
+        "src-tauri/examples/summarize_saved.rs",
+        "fbd85c927dd9bce375b9a08855f749966e3cfa4c"
+      ],
+      [
+        "src-tauri/examples/transcribe_timing.rs",
+        "4d1dbb95d52ddf646289bf24a924f254442ce11c"
+      ],
+      [
+        "src-tauri/gen/android/.editorconfig",
+        "ebe51d3bfa4701e67ca2c77b074ab814a7d506e3"
+      ],
+      [
+        "src-tauri/gen/android/.gitignore",
+        "1c636c39a7506f77d15071ad26afcafc14f8c253"
+      ],
+      [
+        "src-tauri/gen/android/app/.gitignore",
+        "6c4d56b4a28784fdb17ba7cefa4ba2126bd03f71"
+      ],
+      [
+        "src-tauri/gen/android/app/build.gradle.kts",
+        "43419aa7389a758a7833c1a45477ebd7d7c83ea5"
+      ],
+      [
+        "src-tauri/gen/android/app/proguard-rules.pro",
+        "481bb434814107eb79d7a30b676d344b0df2f8ce"
+      ],
+      [
+        "src-tauri/gen/android/app/src/androidTest/java/dev/vto/overlay/YouTubeSessionTest.kt",
+        "efb58c9b8e2ac5026331577163afaf65525c8687"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/AndroidManifest.xml",
+        "4fa864e5ce69c2b238bc58124c6aa9c5ad5a2a98"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/GoogleAccount.kt",
+        "f7946e0ff5324ac06653ef82b817ba265ad3429c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/JobService.kt",
+        "1a69442530e6a944c679a7d2070c4c1ba06a9012"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/MainActivity.kt",
+        "ae88a9cf76f5f939a1b6e9ce589cccc141e45a89"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/SyncService.kt",
+        "b7770362d752390d5cd5b5eb3f758b4d19d42212"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/VideoChromeClient.kt",
+        "13aced79d4a5da320af2068c705a72f6db0801aa"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/java/dev/vto/overlay/VtoPlugin.kt",
+        "9916864a3958f8f48c1932ec6186d6ec35fef432"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+        "2b068d11462a4b96669193de13a711a3a36220a0"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/drawable/ic_launcher_background.xml",
+        "07d5da9cbf141911847041df5d7b87f0dd5ef9d4"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/layout/activity_main.xml",
+        "4fc244418b5fe524789352d1b1b52d1b22045f3a"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+        "28f1aa119119336781390c2531c381499576ed59"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
+        "85d0c88af65bcef008faba29bfc02688883dda8c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+        "28f1aa119119336781390c2531c381499576ed59"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+        "73e48dbfb7dc31ed1e951b77820af88b93fcc418"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
+        "13dd21476b5c7f69cdfb82969bce7150244c127f"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+        "73e48dbfb7dc31ed1e951b77820af88b93fcc418"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+        "1d98044f13bdd3afc7cb426644ae118688c03c14"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
+        "a888b336b5bc84b42c0c266ce9b8ec5d9eafed0b"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+        "1d98044f13bdd3afc7cb426644ae118688c03c14"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+        "081832466b4a17180fe9255fa0d3fcba2010592c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+        "a2a838e7b550ac82b12e73d71427c6ffea06a944"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+        "081832466b4a17180fe9255fa0d3fcba2010592c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+        "b18bceb64d257ed31d50e65d7f2b98abcfb21158"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "3f8a57f38e0273699c8cdd1012042bffdc38abce"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+        "b18bceb64d257ed31d50e65d7f2b98abcfb21158"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/values-night/themes.xml",
+        "f2b6cf287c382afd1bf8487ffd5f01faf742e46c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/values/colors.xml",
+        "f8c6127d327620c93d2b2d00342a68e97b98a48d"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/values/strings.xml",
+        "d80323600d98ef514256693fd98a6cb2110c9f47"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/values/themes.xml",
+        "f2b6cf287c382afd1bf8487ffd5f01faf742e46c"
+      ],
+      [
+        "src-tauri/gen/android/app/src/main/res/xml/file_paths.xml",
+        "782d63b9932cb68dac12773dc25de54ab7ce1644"
+      ],
+      [
+        "src-tauri/gen/android/build.gradle.kts",
+        "6f96a1e6d6753f7bef0af33ce9d5b69350fe08ab"
+      ],
+      [
+        "src-tauri/gen/android/buildSrc/build.gradle.kts",
+        "cc6c9bc0f02091dfe12afa46a2a7e5ae0dafa2d8"
+      ],
+      [
+        "src-tauri/gen/android/buildSrc/src/main/java/dev/vto/overlay/kotlin/BuildTask.kt",
+        "3a293ef803104d891aa46596ad8f7a736b7485ea"
+      ],
+      [
+        "src-tauri/gen/android/buildSrc/src/main/java/dev/vto/overlay/kotlin/RustPlugin.kt",
+        "3309f1cc4b4435998e33df8d0be8e223108fb6cc"
+      ],
+      [
+        "src-tauri/gen/android/gradle.properties",
+        "9e6e7b95e80eba8a6b5e1367cbea39b8f14c9aee"
+      ],
+      [
+        "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar",
+        "b1b8ef56b44f16b14dc800fa8103a6d89abb526f"
+      ],
+      [
+        "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties",
+        "b2ee479e23661bf76d92f0a909924fad29c26c51"
+      ],
+      [
+        "src-tauri/gen/android/gradlew",
+        "249efbb032ce46a80c687c0723eb172e85f6a136"
+      ],
+      [
+        "src-tauri/gen/android/gradlew.bat",
+        "a51ec4f5886d3bb106b26724ee4507addbbe3fa8"
+      ],
+      [
+        "src-tauri/gen/android/settings.gradle",
+        "39391166fb1cbf120ba1e604338702f148eb7966"
+      ],
+      [
+        "src-tauri/icons/icon.ico",
+        "945016baed64a2a8a4a788944efd787190465c8e"
+      ],
+      [
+        "src-tauri/icons/icon.png",
+        "be3d01730a6de4f9bc2c3ea705c545e2f302abd1"
+      ],
+      [
+        "src-tauri/src/account.rs",
+        "7ce2624846413694d565ce8ad3f9bff6ed4a153f"
+      ],
+      [
+        "src-tauri/src/account_secrets.rs",
+        "ec3eaa76a338321ab703afb9cb436e71d935c7c9"
+      ],
+      [
+        "src-tauri/src/account_tests.rs",
+        "1a9bcdfb66ba9b60ca7acff767ced4c27edd49bc"
+      ],
+      [
+        "src-tauri/src/android.rs",
+        "bace1c302cb81bd210d76f5dbf8ff0391fe7fcdb"
+      ],
+      [
+        "src-tauri/src/api.rs",
+        "57af16721eb1407aaa33178774c67b6be3c453b4"
+      ],
+      [
+        "src-tauri/src/api_duration_tests.rs",
+        "22adda19c6e0b34e55fa93415d5d96e22de48a0f"
+      ],
+      [
+        "src-tauri/src/api_hold_tests.rs",
+        "3b3e45888c7579fa9ebdd4d1d60350e877a8b932"
+      ],
+      [
+        "src-tauri/src/api_key_tests.rs",
+        "ad1e11f21a9c6ba5d9b347ed496eaec2ee5c4fd4"
+      ],
+      [
+        "src-tauri/src/app.rs",
+        "0f5d51c41a0c6435728d7a676cd49ee13809b87c"
+      ],
+      [
+        "src-tauri/src/app_toast_tests.rs",
+        "ca222ea39259aca410287ee76cdad1cb4b6bc26a"
+      ],
+      [
+        "src-tauri/src/audio.rs",
+        "ed0feccdf3e8c921a93566118f8f9b692d03de85"
+      ],
+      [
+        "src-tauri/src/audio_plan_tests.rs",
+        "7683b042bcf57f5c45f3ce1535e2a45aa4e2e0a8"
+      ],
+      [
+        "src-tauri/src/audio_quiet_and_cut_tests.rs",
+        "0a2b09c135cd4cb05ad674e3968a53cd861b676f"
+      ],
+      [
+        "src-tauri/src/bin/vto-contract-host.rs",
+        "3daa862dc6d430ce25e35e4348a0bc6581f33228"
+      ],
+      [
+        "src-tauri/src/bin/vto-web.rs",
+        "0fac621214adca35828bb0d25ccab50d110871c8"
+      ],
+      [
+        "src-tauri/src/commands.rs",
+        "5a2839e6322ad8c709c65c309504eb1b265479c6"
+      ],
+      [
+        "src-tauri/src/commands_android_tests.rs",
+        "663bae6cfe86b61f9a4519891e093d489040b684"
+      ],
+      [
+        "src-tauri/src/db.rs",
+        "f2abeff9cb5a5aae25e167d2b866ca89beb9ddce"
+      ],
+      [
+        "src-tauri/src/decode.rs",
+        "cbcd4570f88c4950edc1b41cd829d77465cf31de"
+      ],
+      [
+        "src-tauri/src/decode_container_gap_tests.rs",
+        "5380842fe7fbfd8509259a06c7f293c922e41d24"
+      ],
+      [
+        "src-tauri/src/decode_edit_tests.rs",
+        "104e87f4132add7b869347bf8997a0c2ce57ada7"
+      ],
+      [
+        "src-tauri/src/decode_fmp4_direct_tests.rs",
+        "0dce04edf4b363882ff42bc95e151e54b5b1aace"
+      ],
+      [
+        "src-tauri/src/decode_fmp4_gap_tests.rs",
+        "80232d761a806b52807c537aac585506cc9b15f7"
+      ],
+      [
+        "src-tauri/src/decode_fmp4_lead_tests.rs",
+        "c13d65c57f81dec35617c1f78fb4f52f98fd51cc"
+      ],
+      [
+        "src-tauri/src/decode_gap_tests.rs",
+        "b64c8880f89f6e4dab575899ed31c63464940df7"
+      ],
+      [
+        "src-tauri/src/decode_limits_tests.rs",
+        "25466672defd928bdbaa67ebf9f7c01ba8f1615f"
+      ],
+      [
+        "src-tauri/src/decode_tests.rs",
+        "9e1813a4bdef86b348b843af99a4bb2d82444510"
+      ],
+      [
+        "src-tauri/src/gemini.rs",
+        "4fb1fc506af058125899f1eedaaaacbd2b253fcb"
+      ],
+      [
+        "src-tauri/src/gemini_key_tests.rs",
+        "88fd3623fb8fa0e4ed95fb885f6b525986d01f96"
+      ],
+      [
+        "src-tauri/src/google_auth.rs",
+        "6a49bb9d6f5b4bb16c1fc81ed16502957924c260"
+      ],
+      [
+        "src-tauri/src/google_auth_tests.rs",
+        "1309f1a6699fa44f5ae2a9a51539534ae1820691"
+      ],
+      [
+        "src-tauri/src/google_desktop.rs",
+        "c336d5d0c1ce3bed34324e213269c2b995c18ade"
+      ],
+      [
+        "src-tauri/src/google_desktop_tests.rs",
+        "ac0af8016018f58e4b0eca50a9313ecc17be46a0"
+      ],
+      [
+        "src-tauri/src/google_registration.rs",
+        "fc5bdf602f0076b4678eca3487dd4c6ba6f8469e"
+      ],
+      [
+        "src-tauri/src/http.rs",
+        "880ba3e018f397580c49b45361a990ab15232dfd"
+      ],
+      [
+        "src-tauri/src/http_chunked_tests.rs",
+        "2dc485f5d6767413501756d86bf07fc0439b14b1"
+      ],
+      [
+        "src-tauri/src/http_head_limits_tests.rs",
+        "86a70e9520d06be733a7cbc33c980723307c8572"
+      ],
+      [
+        "src-tauri/src/http_length_tests.rs",
+        "9228b0b960fd083b04ba8d58f2ae10d5a9fd74f2"
+      ],
+      [
+        "src-tauri/src/http_pin_tests.rs",
+        "2334c5f2f86cec66f420f81b43dd91a88533a825"
+      ],
+      [
+        "src-tauri/src/http_portable_tests.rs",
+        "74dadf43ef07e04ff8b1d9d999a0d3c5ee353205"
+      ],
+      [
+        "src-tauri/src/lib.rs",
+        "5a06e79f44e418dd53c011f1ba58ddb131d138a0"
+      ],
+      [
+        "src-tauri/src/library_api.rs",
+        "b54f2924dc2b84572185273f6dae366c7ee25c82"
+      ],
+      [
+        "src-tauri/src/library_scope.rs",
+        "4e1d6ab735d2f5068a5e891b7b30fae4ab8fb60d"
+      ],
+      [
+        "src-tauri/src/library_store.rs",
+        "3ad03b79259c17ef23923d6bd65be6882d3f7b92"
+      ],
+      [
+        "src-tauri/src/library_store_tests.rs",
+        "8899746ef82e4a6b0c32d861af24847f105a2d16"
+      ],
+      [
+        "src-tauri/src/main.rs",
+        "426f955ecf08bca48e727e0b3ca16308c72302f3"
+      ],
+      [
+        "src-tauri/src/media.rs",
+        "2eca0b393b8cf3fd3fec5eb57bb98e2f3fe92c18"
+      ],
+      [
+        "src-tauri/src/media_audio_group_tests.rs",
+        "ba957c65d24fdf60cd335e3567846d4e0486de51"
+      ],
+      [
+        "src-tauri/src/media_discontinuity_tests.rs",
+        "306053ecc31d6779c470c78539761fb748162443"
+      ],
+      [
+        "src-tauri/src/media_dns_tests.rs",
+        "a792d5326368289358f293532de47b12f73d9834"
+      ],
+      [
+        "src-tauri/src/media_hls_aes_tests.rs",
+        "77e9fc6b7d26e8f002f118feae45d28af21f22af"
+      ],
+      [
+        "src-tauri/src/media_hls_init_tests.rs",
+        "3235b38dbee90f5db25617f29e0643a7a4b95938"
+      ],
+      [
+        "src-tauri/src/media_hls_pieces_tests.rs",
+        "9bf83ff15832bbbe258890cc085acb519019ffd7"
+      ],
+      [
+        "src-tauri/src/media_hls_start_tests.rs",
+        "d26f164bd010101b2390d99d67c11137f0596c2c"
+      ],
+      [
+        "src-tauri/src/media_norange_tests.rs",
+        "ba2ff22b274adc20e7ad7e0fc67a7ca11856ffbc"
+      ],
+      [
+        "src-tauri/src/media_not_audio_tests.rs",
+        "0b835235a3bbaf8141be8e27b194a9d15c7ff051"
+      ],
+      [
+        "src-tauri/src/media_probe_tests.rs",
+        "c72f24b7b51bf9e5b1955a34bcfa8ed29e761d51"
+      ],
+      [
+        "src-tauri/src/media_ranged_tests.rs",
+        "c9905a5e505bd2ff0132c85dbbee32c8f4fd7a1c"
+      ],
+      [
+        "src-tauri/src/media_tracks_tests.rs",
+        "1a742c16e6c82272ec183978a9af1561f3fcdfb0"
+      ],
+      [
+        "src-tauri/src/media_webm_drm_tests.rs",
+        "5c784efbe27a9ee9ff87e37fa8e349d71dca9373"
+      ],
+      [
+        "src-tauri/src/pipeline.rs",
+        "ba6fcd4569d59eef4c989d477b32d195ff99a96e"
+      ],
+      [
+        "src-tauri/src/pipeline_audio_tests.rs",
+        "b443538c1c0f5a8728ff8696abdd8e4cadba4d47"
+      ],
+      [
+        "src-tauri/src/pipeline_boundary_tests.rs",
+        "386485832a38852c351fe61f9b91b32f17afaaaa"
+      ],
+      [
+        "src-tauri/src/pipeline_download_tests.rs",
+        "b2a9e7c2e280cb9a60add33fd6580b4a82af5f2f"
+      ],
+      [
+        "src-tauri/src/pipeline_glossary_tests.rs",
+        "921dc65fbea51f76660a7a000d5a1284107cf480"
+      ],
+      [
+        "src-tauri/src/pipeline_translate_tests.rs",
+        "6d07e8fe20bd5f155fb270164a3a6507efecbe29"
+      ],
+      [
+        "src-tauri/src/pipeline_worker_tests.rs",
+        "5c1ecc7cbe86d672f1097e95d6e8032887ed8678"
+      ],
+      [
+        "src-tauri/src/platform.rs",
+        "14fdb66c758b64d0d41cbc77076c0f8ce530da25"
+      ],
+      [
+        "src-tauri/src/recommendation_tests.rs",
+        "a18993daaae70d74e4b3afe3ff0090b0561e80b6"
+      ],
+      [
+        "src-tauri/src/recommendations.rs",
+        "53763ad3c1d0e244f784f15a332421e3c175ca80"
+      ],
+      [
+        "src-tauri/src/screens.rs",
+        "2e372bc13121f1b2999f7db83367ee4365288e2f"
+      ],
+      [
+        "src-tauri/src/sentences.rs",
+        "3987289bf8217f789760c1494a28545669c2eb6c"
+      ],
+      [
+        "src-tauri/src/sentences_tests.rs",
+        "ae46cd124892f13c42a94e7d460d0984ca312829"
+      ],
+      [
+        "src-tauri/src/stitch.rs",
+        "3a9b589febcf1ea6db2c0c46b0cf64a0bcf4f33b"
+      ],
+      [
+        "src-tauri/src/stitch_tests.rs",
+        "2e6f1bc69148df6dd4f3480e5da300ab40c3014a"
+      ],
+      [
+        "src-tauri/src/store.rs",
+        "562bbd6891fee018ec16697d39bc83e6d2db1731"
+      ],
+      [
+        "src-tauri/src/store_wal_tests.rs",
+        "fdc29d14caa325f748ac62630bfc2ebf7fb3acba"
+      ],
+      [
+        "src-tauri/src/summary.rs",
+        "4fb7fae5a50700cbe4e34b658f87af71be80c33d"
+      ],
+      [
+        "src-tauri/src/summary_flow_tests.rs",
+        "76bb5763ce72bcec3d41a81ff930fd8f757efa95"
+      ],
+      [
+        "src-tauri/src/sync.rs",
+        "6aee01c2159f0992ed13cb0c47dd399e62edc216"
+      ],
+      [
+        "src-tauri/src/sync_channel.rs",
+        "ac9b7984af4e9bfa4111b96ef521c07c1a0ce3d0"
+      ],
+      [
+        "src-tauri/src/sync_channel_tests.rs",
+        "39218bd0d8bb3fce6c7bab2e11b9fc0da67cef38"
+      ],
+      [
+        "src-tauri/src/sync_cleanup.rs",
+        "2ed15940b8b896556e9bf628428014e3513ae1ea"
+      ],
+      [
+        "src-tauri/src/sync_cleanup_tests.rs",
+        "3d3853fbfdca91c0436dec93408447913f829999"
+      ],
+      [
+        "src-tauri/src/sync_discovery.rs",
+        "12047be6e260889a59a2425535b1feb7d0cb72ce"
+      ],
+      [
+        "src-tauri/src/sync_discovery_tests.rs",
+        "74b66aa5a756bbbbbf8f99489fb9385c8bd21df8"
+      ],
+      [
+        "src-tauri/src/sync_local.rs",
+        "97c5eb36c495e57ccc341072e445974196489e4d"
+      ],
+      [
+        "src-tauri/src/sync_runtime.rs",
+        "7de54335509c3b5dc9e5c70de74b38781adbfd91"
+      ],
+      [
+        "src-tauri/src/sync_runtime_tests.rs",
+        "35e0597ffcdd6d42d1137b7ac27aa709a1459faa"
+      ],
+      [
+        "src-tauri/src/sync_store.rs",
+        "6045f99e35a8637edc8a7677b0cdf664b13243f8"
+      ],
+      [
+        "src-tauri/src/sync_store_tests.rs",
+        "dff3c82b80a0e3f178f1a2928bb11b87fcc4d423"
+      ],
+      [
+        "src-tauri/src/sync_tests.rs",
+        "77af5049b5fb635dc33e5e1ad5cd1537b8ef9e57"
+      ],
+      [
+        "src-tauri/src/sync_tls.rs",
+        "6b50fbd034cb2ac339f8586821b6337a5ba0f9b2"
+      ],
+      [
+        "src-tauri/src/sync_tls_tests.rs",
+        "da97c36ecebc98d9a34aa15f192bf35bbe4849bd"
+      ],
+      [
+        "src-tauri/src/updates.rs",
+        "5aea5946e1582c0f7bf075d483e351ae9cbae13d"
+      ],
+      [
+        "src-tauri/src/updates_tests.rs",
+        "1f7d4b20fddbd00f1bde1f764a18f5e3cb68c6f4"
+      ],
+      [
+        "src-tauri/src/voice.rs",
+        "df7147e645aaf9914aed6a1987142529288178a2"
+      ],
+      [
+        "src-tauri/src/web.rs",
+        "a96502fe3d3b31594c665deade5840f1d5dbeaea"
+      ],
+      [
+        "src-tauri/src/web_tests.rs",
+        "83eb6d30b98404d79e3f4f4ae4b94825c6655248"
+      ],
+      [
+        "src-tauri/src/whisper.rs",
+        "507c5b879480ea86d414e7fffa55aebf1d3ec5b6"
+      ],
+      [
+        "src-tauri/src/whisper_tests.rs",
+        "093ae714190010f035bac381ad4535da14ae4533"
+      ],
+      [
+        "src-tauri/src/youtube.rs",
+        "9e0246e8ca8029254860094972d1b8c5ed4b415b"
+      ],
+      [
+        "src-tauri/src/youtube_data.rs",
+        "4b5461e037ff5c6bfccdba90a0098c7258dd4b6a"
+      ],
+      [
+        "src-tauri/src/youtube_live_tests.rs",
+        "93d1d721d97ecf27d37befcde86bc6f224b7c93c"
+      ],
+      [
+        "src-tauri/tauri.conf.json",
+        "2fdd8baf1ea601df955f5a6931235b9b74bc07cf"
+      ],
+      [
+        "src-tauri/tauri.windows.conf.json",
+        "ec03fd31b7b4176aad76b3a1f49b76bc18be8ea4"
+      ],
+      [
+        "src-tauri/tests/audio_clock_probe.rs",
+        "97d2ef2d4396132111e05d2a1592f48711e925a4"
+      ],
+      [
+        "src-tauri/tests/decode_memory.rs",
+        "bc5a100c146dd2bb87f4e7ca8e4abee350fd8c76"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/cut.mp4",
+        "27ce1c373b8ac0fb9fe920e8424c6403a3509dbc"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/gap.mp4",
+        "f7dbec24c95690bc479c20429eb458f337f828b1"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/gap.ts",
+        "7cbe7b88be4554baff1fa83d76991d993b860e66"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/gap.webm",
+        "d75d4f1aa2f406ace57f8ca957cac911a6ec32e6"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/lead.mp4",
+        "99ad29c38736dd1a44e7f8d58710035dfe9e416b"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/skip.mp4",
+        "2ab4cea1523b29a3674545e02f92ec33e68797d1"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/tone.aac",
+        "0a84174859aee2dc8315628be4fc6e950d2ceca3"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/tone.m4a",
+        "b3bb48f1bf3c149d70c5bc1658a0e6c5201c29ab"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/tone.mp3",
+        "967f9169469dcb80f6bf87844955b1789c4ddb8f"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/tone.ts",
+        "f8789f0c0ba0cf5ac77c52e4f869055c68d02c91"
+      ],
+      [
+        "src-tauri/tests/fixtures/audio/trim.mp4",
+        "09cda31fbb114b4ed04001496c6c83894d3bf688"
+      ],
+      [
+        "src-tauri/tests/fixtures/auth/test-only-rsa.pem",
+        "b7d5b5a445723d63129d441e88571e5c340ae7f2"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_disc/index.m3u8",
+        "c3f91de0de16e058bf067f960b72e796f28643ba"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_disc/seg0.ts",
+        "e279c80f89aace56baac81b8aa2e8d5653f8e3c3"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_disc/seg1.ts",
+        "aad58b5ea6cd5ebea206d68451b6a979303ff795"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_gap/init.mp4",
+        "4616f26bbbaa7d8a465f2fee92f574e7f01f1cfb"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_gap/seg0.m4s",
+        "e8c082fe6468e22bef1eebaa82a8df0357d7af0a"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_gap/seg1-late.m4s",
+        "ae5f6a898815b3957cd1783d4b0fdcf3021d69fe"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_lead/init-tfdt.mp4",
+        "308a58d5b52aeff0b14c9b7fecd9aa3999ea7879"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_lead/init.mp4",
+        "3b54b15d1547469fe47c3dd4be213219a9c82eab"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_lead/seg0-tfdt.m4s",
+        "a8f149df9e51adf50708cb090ab6305cb6647105"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_lead/seg0.m4s",
+        "cb35816a206175af8a68d3d1976069d8a2ecff9a"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_maps/a0.m4s",
+        "ca812878832d59143abc6f3f8d3240d5941324ee"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_maps/b0.m4s",
+        "15ec43d2682070ec7e2c0ce91db72e1a45ce1d45"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_maps/index.m3u8",
+        "bea2d73c9053bb038332a40ef569ef5591b77c78"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_maps/init-a.mp4",
+        "5968cc06274ef907fcc03145231dcf6423947471"
+      ],
+      [
+        "src-tauri/tests/fixtures/hls_maps/init-b.mp4",
+        "079fd9523e4fa5b6458a983acbc97c1cad16e02c"
+      ],
+      [
+        "src-tauri/tests/fixtures/library-video.mp4",
+        "b5b6be5fced256c9f27e2699e7997b78089885e9"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/video-init.mp4",
+        "913d0d0f8afd2246d5e5c939ecee73f0f0e83c56"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/video.mp4",
+        "c37a88a285c632b47d7318cb45efe7330f336224"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/video.ts",
+        "e5259b88e4079e6da596dd0e88714831ab30867f"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/video.webm",
+        "8c5203ee074b5aedce42dc3d613fed5735c6854c"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/video0.m4s",
+        "6a7fb00a125a2c4a109240053867881a09b54e18"
+      ],
+      [
+        "src-tauri/tests/fixtures/tracks/with-audio.webm",
+        "bddea805db074ea7ed101b8a44f724ca4f186e6a"
+      ],
+      [
+        "src-tauri/tests/whisper_model.rs",
+        "938616fef91f77e54907f7a934fcb01f297608b2"
+      ],
+      [
+        "src-tauri/windows/vulkan-1.dll",
+        "7e96ea8ca6fda0dd4c4f50a335b96ec124484152"
+      ],
+      [
+        "src-tauri/windows/vulkan-loader-LICENSE.txt",
+        "6599e310a4c90160e93b1f260fa33df4d1424a86"
+      ],
+      [
+        "src-tauri/windows/vulkan-loader-cJSON-NOTICE.txt",
+        "9ceb99b415fc47a8d6731f026d3dc0b4f8587640"
+      ],
+      [
+        "src/overlay/geometry.ts",
+        "cf9993c0f43e098a24b4b1b772c8163453522680"
+      ],
+      [
+        "src/overlay/index.ts",
+        "c6bd0a623baffbe0b490ecca55ff349d9a1c552e"
+      ],
+      [
+        "src/overlay/inject.ts",
+        "17fe20b1ee6cec3860d3c35a10092bb5a564ebd6"
+      ],
+      [
+        "src/overlay/page.ts",
+        "28e95b76e9f25748a88223a7638bbc3a0fe5f1a3"
+      ],
+      [
+        "src/overlay/playback.ts",
+        "12b15b313e8ba734e12fef1a4930c1d52cf36b85"
+      ],
+      [
+        "src/overlay/signin.ts",
+        "e921ef11654df6269eb3d517d1a47a39908d4774"
+      ],
+      [
+        "src/ui/App.svelte",
+        "04b2fa7dfc0272b2b224017544e4618f53319449"
+      ],
+      [
+        "src/ui/GoogleAccount.svelte",
+        "713ac070171f61df9c736ab23db10ed152b94153"
+      ],
+      [
+        "src/ui/Library.svelte",
+        "57c9f786e05c332e0891ba949808edfe19f63290"
+      ],
+      [
+        "src/ui/Link.svelte",
+        "b9e56f4c0673bc9270e8adc2bf5e51c5f3e4d7fa"
+      ],
+      [
+        "src/ui/Nav.svelte",
+        "32025ad882eeb9f545a04841c5fa22f1289f0b36"
+      ],
+      [
+        "src/ui/Overlay.svelte",
+        "7d806d8a87d8822a7a293a5e20810f1403527514"
+      ],
+      [
+        "src/ui/Preferences.svelte",
+        "85fb4267e9f5abd497a196047b84ac1b6aa5256a"
+      ],
+      [
+        "src/ui/Recommendations.svelte",
+        "ff2f6b61fa27899a19288988af8e52d059e8ce64"
+      ],
+      [
+        "src/ui/Stage.svelte",
+        "8289e4ba5d7f9ccda25a9953a4cc7ec374f80be5"
+      ],
+      [
+        "src/ui/Summary.svelte",
+        "1515324504473bdb38141b9e49a5a21f8d31f034"
+      ],
+      [
+        "src/ui/Thumb.svelte",
+        "a55d7bc057c7a4759e4b8e4107500204b6c5a213"
+      ],
+      [
+        "src/ui/Updates.svelte",
+        "7c9987c0b9b23d655f5e1c7055ed79dd9618f038"
+      ],
+      [
+        "src/ui/Watch.svelte",
+        "2c0a7f9671f9a4c4bd9440efe84a2f762336f39a"
+      ],
+      [
+        "src/ui/YouTubeKey.svelte",
+        "9d2cea433f432bc37fa60aca2a6d7cecd5cf7e29"
+      ],
+      [
+        "src/ui/api.ts",
+        "01027f28fbbbe075cb8b08a376464cb94f1863d7"
+      ],
+      [
+        "src/ui/app.css",
+        "3b12cec4934898776e3c8e18f1906e94a1adb477"
+      ],
+      [
+        "src/ui/main.ts",
+        "547406b971aa213d1d0480b1de05b9a3a3c38e5d"
+      ],
+      [
+        "src/ui/router.svelte.ts",
+        "10fe1045c0f2a2883c9f5e6d7ceef57730703823"
+      ],
+      [
+        "vite.config.ts",
+        "68c8020a02cf7b245e1c107865a43ccf83e39ab1"
+      ],
+      [
+        "vite.overlay.config.ts",
+        "d81ed740eaec3f80d99739ee6c9de47f1653e027"
+      ]
+    ],
+    "sha256": "cddfc936164a857038ad7067d04ff5adce850f1d3c007455cd42976fb52dc8ce"
+  },
+  "collector": {
+    "files": [
+      [
+        "contract-tests/Cargo.toml",
+        "cc4273d2adbd4d507e3595c5a32ed143f3205314"
+      ],
+      [
+        "contract-tests/fixtures/hls/index.m3u8",
+        "d95da5b95a2c183aac81a2eaa282e40ac5f76793"
+      ],
+      [
+        "contract-tests/fixtures/hls/seg0.aac",
+        "3ea02dcdb509612f06bd3b76d31a819c9dac7034"
+      ],
+      [
+        "contract-tests/fixtures/hls/seg1.aac",
+        "c75f1ef0d15774ef5a511ebf9c792ba921b7c147"
+      ],
+      [
+        "contract-tests/fixtures/hls/seg2.aac",
+        "d68d2a7f59856d4fdcefd1e06e25920db8772098"
+      ],
+      [
+        "contract-tests/src/lib.rs",
+        "c7e63c012a764d88fcc3e6cbd47a8576d4847c98"
+      ],
+      [
+        "contract-tests/tests/browser.rs",
+        "11f74b7b1f2de2ab069bb4f2e248e69a9b087c40"
+      ],
+      [
+        "contract-tests/tests/harness.rs",
+        "eb65dbfc78bb0e242888d029b16038d459c280f7"
+      ],
+      [
+        "contract-tests/tests/jobs.rs",
+        "1fe2d6ea107cd5db61cff0fcc90c2b434f72fd1e"
+      ],
+      [
+        "contract-tests/tests/library.rs",
+        "813e45b068bd4fc3e0a93034e403568792967357"
+      ],
+      [
+        "contract-tests/tests/playback.rs",
+        "2f9a582a23ce1b04e72284a4444917fdbd65527a"
+      ],
+      [
+        "contract-tests/tests/recommendations.rs",
+        "8ee067ebbb49b9b1c692836f25592f31564c789c"
+      ],
+      [
+        "contract-tests/tests/sentences.rs",
+        "f9f1c9f5bf04707164129646e843543a12a122d2"
+      ],
+      [
+        "contract-tests/tests/settings.rs",
+        "4592e2b41351a7d0d5e2668c285ab9adaf55604d"
+      ],
+      [
+        "contract-tests/tests/summary.rs",
+        "cc27ef24a176ff0fe9a0b63ff19d92bd557504a9"
+      ],
+      [
+        "contract-tests/tests/translation.rs",
+        "3f32d918e92aa472a53e2de14a06e8ef360d5a2a"
+      ],
+      [
+        "contract-tests/tests/write_and_timing.rs",
+        "9d2fbcb7145de025b13a02ed740f7895edd910ad"
+      ],
+      [
+        "docs/design/api.yaml",
+        "85ea35436a9206d1f178b508a7c13978c2aefbb0"
+      ],
+      [
+        "e2e/seed.json",
+        "32b9ae3b1d29c3e74374691db33bc18074152791"
+      ],
+      [
+        "scripts/contract-tests.mjs",
+        "27e53ca24c2153aaa7fcae5cf4d3733c8416ec3d"
+      ],
+      [
+        "scripts/live.mjs",
+        "db07e64668aa86c0e158b1596ae37d61d39ec4f3"
+      ],
+      [
+        "scripts/package-release.ps1",
+        "ae31a22026f136eeef656950b08190370c033a8d"
+      ],
+      [
+        "scripts/verification/fixture.mjs",
+        "937db3750753986dabe343501562e3d656012c08"
+      ],
+      [
+        "scripts/verification/library-scenario.mjs",
+        "8666a038d889999775503ab001d1316b88890e03"
+      ],
+      [
+        "scripts/verification/live-sync-evidence.mjs",
+        "753063cfc477c775d31b8d96a9b34d7ee535d55d"
+      ],
+      [
+        "scripts/verification/maximized-layout/audit.mjs",
+        "76aa2446422bab4d22560bc7a40f4b72afe71105"
+      ],
+      [
+        "scripts/verification/maximized-layout/browser.mjs",
+        "5a5fd500851379ffc3eabdea8adbb9d06fde3f9c"
+      ],
+      [
+        "scripts/verification/maximized-layout/capture.mjs",
+        "f2178a14265b5e70246ebac798ce04c8a8fe5950"
+      ],
+      [
+        "scripts/verification/maximized-layout/identity.mjs",
+        "a89e0349cb0f1c73297b469f9c3643a359d66b5f"
+      ],
+      [
+        "scripts/verification/maximized-layout/inspect.ps1",
+        "09b619356ae0bc96e9ab5d3fb80a83bc81d64dbc"
+      ],
+      [
+        "scripts/verification/maximized-layout/launch-windows.py",
+        "88bf633f32ee13f8f1504b7a2b594f8369631767"
+      ],
+      [
+        "scripts/verification/maximized-layout/native-state.ps1",
+        "89bdc3aa7b30f7c2ec1f9cbac675ef42cb444cee"
+      ],
+      [
+        "scripts/verification/maximized-layout/windows.mjs",
+        "3358049cbf82bdacf2e28efba787db0e2d7bdfdf"
+      ],
+      [
+        "scripts/verification/music-repair-evidence.mjs",
+        "d85c7783500fade2d532733041f94919348a28b1"
+      ],
+      [
+        "scripts/verification/music-repair-observer.py",
+        "c434756bc848627446d930057de2bc4c904049e3"
+      ],
+      [
+        "scripts/verification/playlist-recommendations.mjs",
+        "4d30aabef1c98ac551d13d0784f6c612bd4ac8b5"
+      ],
+      [
+        "scripts/verification/run.mjs",
+        "921a0d2ae335da9f7cfe51811c3ab0decc4cbbb2"
+      ],
+      [
+        "scripts/verification/seed.py",
+        "05b804cf5c1cf93d7d133607edd6a8aa9c7c1582"
+      ],
+      [
+        "scripts/verification/subtitle-binding.mjs",
+        "e37d3ec7de019a7ea4cea2034e33ee50bf4920db"
+      ],
+      [
+        "scripts/verification/subtitle-binding.test.mjs",
+        "0e183c6c59bf6fb902d9c2c8c0466832d0a8a335"
+      ],
+      [
+        "scripts/verification/subtitle-evidence-audit.mjs",
+        "5e0313b54f36156aca6b89665dc70a8a4687260c"
+      ],
+      [
+        "scripts/verification/summary-sync-evidence.mjs",
+        "d86272058b028fb1118aa49fc136c0ded569f3a1"
+      ],
+      [
+        "scripts/verification/summary-sync-native.mjs",
+        "2ef721acf60e0ad534466bb941eda93e01349aa9"
+      ],
+      [
+        "scripts/verification/summary-sync-stand-in.mjs",
+        "3170e6d679eedce966a89a51efc06340f8ccc2b2"
+      ],
+      [
+        "scripts/verification/sync-evidence.mjs",
+        "5a580256baf9dcad3296c2aa5ff43daefde7049f"
+      ],
+      [
+        "scripts/verification/sync-native-evidence.mjs",
+        "b939a11066f59da3f0293a0c2178c3c7487b516e"
+      ],
+      [
+        "scripts/verification/video-summary.mjs",
+        "23a0339625b7682d7838b1058642fedf5e25ac8f"
+      ],
+      [
+        "tests/branding.test.mjs",
+        "933035454ac35b3cf417b07caa571c6fa12fd72a"
+      ],
+      [
+        "tests/overlay/ad_media.test.ts",
+        "161bd9225ac28374e39d1dbb76f93993df741339"
+      ],
+      [
+        "tests/overlay/fixtures/ad.m3u8",
+        "6e700e2152a1ec6f0bbe442537e69600b53521ba"
+      ],
+      [
+        "tests/overlay/fixtures/frame.html",
+        "4e28c533096d5a0d6da8ebc447702a7b613e5314"
+      ],
+      [
+        "tests/overlay/fixtures/lecture.m3u8",
+        "5b3f716a785388f81c7a967134385bea1d775d6a"
+      ],
+      [
+        "tests/overlay/fixtures/master.m3u8",
+        "8c765c1168eaed0007ec5900ce69c33978c6d267"
+      ],
+      [
+        "tests/overlay/fixtures/outer.html",
+        "f9b089e2e0ef455a9b143d09b5decc43865f2aab"
+      ],
+      [
+        "tests/overlay/fixtures/trusted-types.html",
+        "c260025ec7058385b536ef42fc885c9a384035fb"
+      ],
+      [
+        "tests/overlay/frames.test.ts",
+        "f0e20504f595d24431a95517f42d12e7968a68b4"
+      ],
+      [
+        "tests/overlay/hidden_mount.test.ts",
+        "95a86c2f3bfeb185d336635f70b4726acd6b472d"
+      ],
+      [
+        "tests/overlay/inject_once.test.ts",
+        "e876bcf2dba31c39a513a91409457a82c3369bfb"
+      ],
+      [
+        "tests/overlay/media_url.test.ts",
+        "5848541ac96e0deee8b44045664584483d0d5449"
+      ],
+      [
+        "tests/overlay/mse_media_url.test.ts",
+        "4eee0cd4aa0f5310f25b7a69a640c29a1fab9612"
+      ],
+      [
+        "tests/overlay/overlay.test.ts",
+        "1ce64f58651088a5b830a8caf51d026ab3811bca"
+      ],
+      [
+        "tests/overlay/placement.test.ts",
+        "c2bdbe7b0a1567d818680132b2f43d8587187235"
+      ],
+      [
+        "tests/overlay/playback.test.ts",
+        "b713ca73cddcebc3aea2fd131fb4dfe941d85463"
+      ],
+      [
+        "tests/overlay/signin.test.ts",
+        "758eac1a80ffb472ecb4f4eb29c3e7973160ae7a"
+      ],
+      [
+        "tests/overlay/signin_http.test.ts",
+        "7c3ad208dce854a4373215ac0b298b23d37538c6"
+      ],
+      [
+        "tests/overlay/trusted_types.test.ts",
+        "e4aa12dc3f70b6ff3d24274f93d4f4ea73cd69f4"
+      ],
+      [
+        "tests/overlay/visible_video.test.ts",
+        "d9a90b0e619717d38f5031d18b703721a7f99c54"
+      ],
+      [
+        "tests/overlay/youtube_audio.test.ts",
+        "647370a258066958c47a26c6484418edf0d738aa"
+      ],
+      [
+        "tests/package-release.test.ps1",
+        "a4837d8703c55805b05a28f33def0718613c3ba2"
+      ],
+      [
+        "tests/subtitle-lines.ts",
+        "d234f9fb599271c5fad6124736d9fd120b5fb23a"
+      ],
+      [
+        "tests/sync-evidence.test.mjs",
+        "d112a237cef3b898bbc2116b3992236beb34d08a"
+      ],
+      [
+        "tests/ui/account-library.test.ts",
+        "a7da34ae9cc328ae818fb20262dbbb2b4e4f1941"
+      ],
+      [
+        "tests/ui/fake.test.ts",
+        "a82adc61607f7ae3f0e93dde2bfdf89663bb69bb"
+      ],
+      [
+        "tests/ui/fake.ts",
+        "605b0396e7c94ebab01bf2ce0981ea72c7bc816f"
+      ],
+      [
+        "tests/ui/google-account.test.ts",
+        "8e2065f2dfcbf4c4ce3013e08433e9290feb17d8"
+      ],
+      [
+        "tests/ui/library-layout.test.ts",
+        "559a6ab2bc75517f28e3ac5b74c2b3a4ccbf6660"
+      ],
+      [
+        "tests/ui/library.test.ts",
+        "dd0dded43ad1c31e6ecf34e722db4fc626b41633"
+      ],
+      [
+        "tests/ui/preferences.test.ts",
+        "9bbd5e893426329b5f2fc978186a19ec395526b9"
+      ],
+      [
+        "tests/ui/recommendations.test.ts",
+        "b5c014f52db2b8aee0eeb3f2b24f548e83873344"
+      ],
+      [
+        "tests/ui/subtitles.test.svelte.ts",
+        "3411b4675d96a3b6317902e3120c6fda9d1c0e01"
+      ],
+      [
+        "tests/ui/summary.test.ts",
+        "004f938b7fce2e4663aebb2d6e9f86587ae5b6fa"
+      ],
+      [
+        "tests/ui/updates.test.ts",
+        "0d81eb35d24f62d5eacaf0474ea0e3c273c6f054"
+      ],
+      [
+        "tests/ui/watch.test.ts",
+        "e62e8229e1aeb1d5dfaea7ed0c39a4d60d446237"
+      ],
+      [
+        "vitest.config.ts",
+        "dadf10a9f608ab771ab6b7f77295802d112cf7ec"
+      ],
+      [
+        "vitest.ui.config.ts",
+        "ddab02f7244ff248ddda23770a8be57df2d8d1cb"
+      ]
+    ],
+    "sha256": "9980a7a070625134ed1f32a5bb62c10bf251d05bfae97613709a8bb4a0f6c7e5"
+  },
+  "environment": {
+    "observed_at": "2026-12-03T13:40:07.773Z",
+    "platform": "win32",
+    "os": "Windows 11 Home",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "playwright": "1.61.0",
+    "provider": "isolated loopback stand-ins",
+    "chromium": "149.0.7827.55"
+  },
+  "build": {
+    "head": "c951eecebed054099f5971308db83ef3aca0d93c",
+    "pid": 19836
+  },
+  "binary": {
+    "name": "vto-web.exe",
+    "sha256": "fc131c92687a803528fb502a04f0f059604f3f6c44794ab617b832a3e91bb4cb"
+  },
+  "observations": [
+    {
+      "name": "server build identity",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "384 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "1280 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "1280 missing-key button disabled",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "384 missing-key button disabled",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "1280 missing-key layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "384 missing-key layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "1280 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "384 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "384 button layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "1280 button layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "384 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "1280 running layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "384 running layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "stale recommendation read denied",
+      "expected": {
+        "error": "account_changed",
+        "has_result": false
+      },
+      "actual": {
+        "error": "account_changed",
+        "has_result": false
+      }
+    },
+    {
+      "name": "invalid recommendation generation denied",
+      "expected": "bad_account_generation",
+      "actual": "bad_account_generation"
+    },
+    {
+      "name": "first API stages",
+      "expected": {
+        "found": 10,
+        "verified": 10,
+        "judged": 10,
+        "shown": 10,
+        "grounded": true
+      },
+      "actual": {
+        "found": 10,
+        "grounded": true,
+        "judged": 10,
+        "shown": 10,
+        "verified": 10
+      }
+    },
+    {
+      "name": "summaries used and skipped",
+      "expected": {
+        "used": 1,
+        "skipped": 1
+      },
+      "actual": {
+        "used": 1,
+        "skipped": 1
+      }
+    },
+    {
+      "name": "1280 result card count",
+      "expected": 10,
+      "actual": 10
+    },
+    {
+      "name": "384 result card count",
+      "expected": 10,
+      "actual": 10
+    },
+    {
+      "name": "1280 result-cards layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "384 result-cards layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "1280 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "384 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "384 document build",
+      "expected": "c951eecebed054099f5971308db83ef3aca0d93c",
+      "actual": "c951eecebed054099f5971308db83ef3aca0d93c"
+    },
+    {
+      "name": "API stages after dismissals",
+      "expected": {
+        "found": 10,
+        "verified": 2,
+        "judged": 2,
+        "shown": 2,
+        "grounded": true
+      },
+      "actual": {
+        "found": 10,
+        "grounded": true,
+        "judged": 2,
+        "shown": 2,
+        "verified": 2
+      }
+    },
+    {
+      "name": "1280 fewer result card count",
+      "expected": 2,
+      "actual": 2
+    },
+    {
+      "name": "384 fewer result card count",
+      "expected": 2,
+      "actual": 2
+    },
+    {
+      "name": "384 fewer-than-ten layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    },
+    {
+      "name": "1280 fewer-than-ten layout",
+      "expected": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      },
+      "actual": {
+        "touch_target": true,
+        "button_visible": true,
+        "no_overflow": true
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/build",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/build",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/browser/open",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/browser/open",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/settings/api-key",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/jobs",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/jobs?page_url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DkCc8FmEb1nY",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/jobs?page_url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DkCc8FmEb1nY",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/videos/kCc8FmEb1nY/summary",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/data",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/library/data",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/account",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/data",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/data",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/settings/youtube-key",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/library/recommendations?playlist_id=bb08e964-790b-4ca0-9d55-a54aa522e7c2&account_generation=1",
+      "expected_status": 409,
+      "actual_status": 409
+    },
+    {
+      "method": "GET",
+      "path": "/library/recommendations?playlist_id=bb08e964-790b-4ca0-9d55-a54aa522e7c2&account_generation=invalid",
+      "expected_status": 400,
+      "actual_status": 400
+    },
+    {
+      "method": "GET",
+      "path": "/library/recommendations?playlist_id=bb08e964-790b-4ca0-9d55-a54aa522e7c2&account_generation=0",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/library/recommendations",
+      "expected_status": 200,
+      "actual_status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/library/recommendations?playlist_id=bb08e964-790b-4ca0-9d55-a54aa522e7c2&account_generation=0",
+      "expected_status": 200,
+      "actual_status": 200
+    }
+  ],
+  "servedAssets": [
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 384
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 1280
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 384
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 1280
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 1280
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 384
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 1280
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 384
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 1280
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 384
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 1280
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 384
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 384
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 384
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 384
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 1280
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 384
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 1280
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 384
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 1280
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 384
+    },
+    {
+      "kind": "document",
+      "path": "/library",
+      "sha256": "5860058798db8d781c2e8ae34b6b5f47a202e8afbc79f9a3b85a894e10f54158",
+      "width": 384
+    },
+    {
+      "kind": "stylesheet",
+      "path": "/assets/index-D2nCBH8a.css",
+      "sha256": "8e62295b402ec0532e41595826ffafd83814d7251fe6b324a682b87fea08f59b",
+      "width": 384
+    },
+    {
+      "kind": "script",
+      "path": "/assets/index-Dt6an_yJ.js",
+      "sha256": "05d21cdf673d7e992081bc9ad1e284eee52f8dd0563f7dd054a0e1250042aeff",
+      "width": 384
+    }
+  ],
+  "measurements": [
+    {
+      "width": 384,
+      "height": 854,
+      "state": "missing-key",
+      "button": {
+        "x": 16,
+        "y": 266.390625,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 384,
+      "file": "384x854-missing-key.png",
+      "sha256": "37b61db576a221a068b093ee03c23afc44ff2654c3a92bd86fa3e6c2d585c5fc"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "missing-key",
+      "button": {
+        "x": 296,
+        "y": 137,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 1265,
+      "file": "1280x720-missing-key.png",
+      "sha256": "7852c21fd74a53762f8f645c556468728c1bfe1cfbf29a496516061e2ea74068"
+    },
+    {
+      "width": 384,
+      "height": 854,
+      "state": "button",
+      "button": {
+        "x": 16,
+        "y": 266.390625,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 384,
+      "file": "384x854-button.png",
+      "sha256": "7df6ca219971c62c14abbc29e3544b14ff60427a2e44cb185f3debd8cde23224"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "button",
+      "button": {
+        "x": 296,
+        "y": 137,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 1265,
+      "file": "1280x720-button.png",
+      "sha256": "7e1205c38c5f41f991c4d554fbe4624ed8c2aa995304971637424d0a95f40386"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "running",
+      "button": {
+        "x": 296,
+        "y": 137,
+        "width": 119.625,
+        "height": 44
+      },
+      "scrollWidth": 1265,
+      "file": "1280x720-running.png",
+      "sha256": "1b1baaa677e5cfc016c4017e4372df40cd029fee06e4118b454ccc70133f435d"
+    },
+    {
+      "width": 384,
+      "height": 854,
+      "state": "running",
+      "button": {
+        "x": 16,
+        "y": 266.390625,
+        "width": 119.625,
+        "height": 44
+      },
+      "scrollWidth": 384,
+      "file": "384x854-running.png",
+      "sha256": "2ab33aa574dda7ed1ea7ab1b0e7200b89d2fa8f4e152b15f1d2f8a67169ab954"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "result-cards",
+      "button": {
+        "x": 296,
+        "y": 137,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 1265,
+      "file": "1280x720-result-cards.png",
+      "sha256": "8eff00ec5adde9d7703bf7c04d86865d6ad58486e82e7f473b05987e9232889f"
+    },
+    {
+      "width": 384,
+      "height": 854,
+      "state": "result-cards",
+      "button": {
+        "x": 16,
+        "y": 266.390625,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 384,
+      "file": "384x854-result-cards.png",
+      "sha256": "1097a717fd76a493970563ba40c0c2f85e854809d06130a6dc8f8d7556c23cb0"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "state": "fewer-than-ten",
+      "button": {
+        "x": 296,
+        "y": 137,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 1265,
+      "file": "1280x720-fewer-than-ten.png",
+      "sha256": "ecf78c269aea91b3f86177a6010080349246e524509aa5ab26880236d042e1c7"
+    },
+    {
+      "width": 384,
+      "height": 854,
+      "state": "fewer-than-ten",
+      "button": {
+        "x": 16,
+        "y": 266.390625,
+        "width": 66,
+        "height": 44
+      },
+      "scrollWidth": 384,
+      "file": "384x854-fewer-than-ten.png",
+      "sha256": "be616a7725994a979a3630ce0009c3c1ef0a7e2c5b3587da38a405632fde5c2b"
+    }
+  ],
+  "stages": [
+    {
+      "found": 10,
+      "grounded": true,
+      "judged": 10,
+      "shown": 10,
+      "verified": 10
+    },
+    {
+      "found": 10,
+      "grounded": true,
+      "judged": 2,
+      "shown": 2,
+      "verified": 2
+    }
+  ],
+  "captured": 10
+}

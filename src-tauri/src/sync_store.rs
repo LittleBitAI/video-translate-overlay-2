@@ -524,6 +524,7 @@ fn project_video(db: &Db, key: &str) -> Result<bool> {
 fn playlist(db: &Db, id: &str) -> Result<bool> {
     if record(db, &format!("pd/{id}"))?.is_some() {
         db.execute("DELETE FROM playlist_entry WHERE playlist_id=?", p![id])?;
+        db.execute("DELETE FROM playlist_recommendation WHERE playlist_id=?", p![id])?;
         db.execute("DELETE FROM playlist WHERE id=?", p![id])?;
         return Ok(true);
     }
