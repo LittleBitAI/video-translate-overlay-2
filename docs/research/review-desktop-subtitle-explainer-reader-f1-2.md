@@ -446,13 +446,49 @@ the reader still open), and `browser.mjs 4986
 artifacts/reader-browser-final16` → PASS (`vto-web.exe` `720bf882…a7e9d0e`,
 12,763,648 bytes).
 
+Round 11 found the ordinary-report form of the same race. The round-10 rules
+covered explicit hide and retire, but an ordinary report from the old player
+could still land after the replacement opened its reader when the slot had
+never accepted a report for that player: delivery replaced the saved owner,
+and the companion's `show` saw the player change and dismissed the replacement
+reader with its draft and pending Return. The slot now has a succession
+boundary: while the reader is open, only its player's reports may take the
+slot (`takeover_allowed`, checked at delivery beside the generation and
+closed-session rules), so a delayed first-time report delivers nothing and the
+owner stays; with the reader closed (or no saved report) another player may
+take over. A retired player is remembered as closed and its later report, hide
+or retire is discarded. Closing a player merely because another reporter
+displaced it was tried first and rejected by the full acceptance: the lecture
+page's own overlay and the embedded player's `embed01` reports alternate
+under one document, so closing the displaced reporter locked both out (31
+refused reports, and the account step's reader did not open). Tests:
+`a_delayed_report_from_a_replaced_player_cannot_reclaim_the_open_reader` (the
+replacement's opener with the old player's report held; the held report and
+retirement deliver nothing and leave the owner; closing the reader lets the
+next player take over) and
+`a_delayed_mutation_from_a_superseded_player_cannot_reclaim_the_companion`
+(report/hide/retire table after a takeover, the replacement's forms still act)
+— companion 24; `a_new_player_takes_the_slot_only_while_the_reader_is_closed`
+and `a_player_session_is_closed_only_when_it_retires` — window 10; commands 5;
+UI 40. At `5ded96e` (clean tree) all four runs passed: `collect.mjs 8250 9400
+artifacts/reader-native-final22` → PASS with `account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+and `restart.calls` 3 (`windows/receipt.json`, app `ffdacad5…098bf027`,
+94,851,072 bytes), `late-confirmation.mjs 8251 9401 artifacts/late-final11` →
+PASS (Yes answered, one extra ask declined, `after_answer` 403),
+`load-finished.mjs 8252 9402 artifacts/load-finished5` → PASS (`readyState`
+interactive with one pending response, then complete with the reader still
+open), and `browser.mjs 4988 artifacts/reader-browser-final17` → PASS
+(`vto-web.exe` `e9d40fe1…3546cd3`, 12,763,648 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
 닫지 않게 한다", the round-8 commit "설명 읽기의 P27 보고서가 파견 전에 읽은
 문서 세대를 끝까지 들고 가게 한다", the round-9 commit "설명 읽기의 동반 화면
-보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", and the round-10 commit
-"설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다".
+보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", the round-10 commit
+"설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다",
+and the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다".
 
 ## Unresolved limits
 
@@ -466,6 +502,7 @@ the generation synchronously. In the native companion slot, a generation check
 cannot be atomic with the webview call itself (holding the grant lock across
 window operations would recreate the UI-thread deadlock): the slot re-reads
 the document, account and deletion generation on entry after its wait, at the
-write, and before the send, and compares the player session before a hide or
-retirement; the interval after that last check is the residual window, and the
+write, and before the send, compares the player session before a hide or
+retirement, and refuses another player's ordinary report while the reader is
+open; the interval after that last check is the residual window, and the
 acceptance covers the orderings the review named.

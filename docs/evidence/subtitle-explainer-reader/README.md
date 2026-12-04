@@ -11,19 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8242 9392 artifacts/reader-native-final20` | `a6fb3a0` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8245 9395 artifacts/late-final10` | `a6fb3a0` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8246 9396 artifacts/load-finished4` | `a6fb3a0` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4986 artifacts/reader-browser-final16` | `a6fb3a0` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8250 9400 artifacts/reader-native-final22` | `5ded96e` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8251 9401 artifacts/late-final11` | `5ded96e` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8252 9402 artifacts/load-finished5` | `5ded96e` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4988 artifacts/reader-browser-final17` | `5ded96e` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `c4f1d0fd…6e892924`, 94,850,048 bytes;
-`vto-web.exe` `720bf882…a7e9d0e`, 12,763,648 bytes) and record the head the
+(`video-translate-overlay.exe` `ffdacad5…098bf027`, 94,851,072 bytes;
+`vto-web.exe` `e9d40fe1…3546cd3`, 12,763,648 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`a6fb3a0`). All scripts start their own loopback stand-ins and seed a
+`5ded96e`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
 profile.
 
@@ -216,13 +216,21 @@ The receipt for the run records:
   `a_caller_report_without_its_document_is_refused_in_every_form`, and the
   slot/ownership tables), not by a timed native suspension; the native runs
   cover the reload-with-dialog and finished-load orderings.
-- A same-document player replacement (the old overlay's delayed retirement
-  after the replacement's report) and a deletion that lands while a P27 report
-  is being resolved are proven by the Rust tests
-  (`a_delayed_mutation_from_a_replaced_player_cannot_close_the_replacement_reader`,
-  `a_report_resolved_before_its_video_was_deleted_is_refused_after_it`, and
-  the player/entry decision tables), not by a timed native suspension. The
+- A same-document player replacement is proven by the Rust tests, not by a
+  timed native suspension: the old overlay's delayed retirement and the
+  replacement's open reader
+  (`a_delayed_mutation_from_a_replaced_player_cannot_close_the_replacement_reader`),
+  the old player's delayed ordinary report after the replacement opened its
+  reader
+  (`a_delayed_report_from_a_replaced_player_cannot_reclaim_the_open_reader`,
+  `a_delayed_mutation_from_a_superseded_player_cannot_reclaim_the_companion`),
+  and the boundary that a new player takes the slot only while the reader is
+  closed (`a_new_player_takes_the_slot_only_while_the_reader_is_closed`). A
+  deletion that lands while a P27 report is being resolved is proven by
+  `a_report_resolved_before_its_video_was_deleted_is_refused_after_it`. The
   native run exercises the ordinary player lifecycle and the video-deletion
-  event; the replacement ordering needs the page to swap its `<video>` element
-  between two overlay mounts, which the fixture does not do.
+  event, and its configured-embed steps alternate the lecture page's own
+  overlay with the embedded player under one document (which exercises the
+  rule that losing the slot to another reporter does not close it); the
+  `<video>`-element swap between two overlay mounts itself is Rust-proven.
 - The Android task's reader integration is not covered here.
