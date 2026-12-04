@@ -32,6 +32,17 @@ pub fn show_main<R: Runtime, M: Manager<R>>(app: &M, script: Option<&str>) -> ta
     b.build()
 }
 
+/// Brings the screens window forward on its settings screen. The window may be
+/// gone while only the site window runs, so a freshly loaded app is asked again
+/// until its listener marks that the request arrived; nothing else is read here.
+pub fn open_settings<R: Runtime, M: Manager<R>>(app: &M) -> tauri::Result<()> {
+    let main = show_main(app, None)?;
+    main.eval(
+        r#"(function(){let left=100;const go=()=>{window.dispatchEvent(new Event('vto-open-settings'));if(!document.body||document.body.dataset.vtoSettings!=='1'){if(left-->0)setTimeout(go,50);}};go();})()"#,
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,5 +65,16 @@ mod tests {
         // While it is open, it is the same window brought forward, not a second one.
         show_main(&app, None).expect("an open screens window is reused");
         assert_eq!(app.webview_windows().len(), 2);
+    }
+
+    #[test]
+    fn settings_recovery_asks_the_screens_window_not_the_caller() {
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        WebviewWindowBuilder::new(&app, "site", WebviewUrl::External("https://www.youtube.com/".parse().unwrap())).build().unwrap();
+        assert!(app.get_webview_window(MAIN).is_none());
+        open_settings(&app).expect("the settings screen is asked for in the screens window");
+        // The request creates the screens window; the site page is not navigated.
+        assert!(app.get_webview_window(MAIN).is_some());
+        assert!(app.get_webview_window("site").is_some());
     }
 }

@@ -448,6 +448,29 @@ try {
   await new Promise((r) => setTimeout(r, 1200));
   receipt.steps.dpi_probe_restored = display('-Action', 'probe', '-Device', 'DISPLAY2');
 
+  // Saved subtitles but no key: the settings recovery opens the app's screens
+  // window and the companion keeps its reader document loaded for P27.
+  await invoke(main, 'delete_api_key');
+  await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
+  await until(() => bodyText(companion), (t) => t.includes(cueText), 'companion band before the settings check');
+  await drag(companion, 0, 4);
+  await until(() => companion.evaluate(() => !!document.querySelector('[data-feature="explanation-settings"]')), (v) => v, 'settings recovery action');
+  await companion.locator('[data-feature="explanation-settings"]').click();
+  await until(() => main.evaluate(() => location.pathname), (p) => p === '/preferences', 'settings screen in the screens window', 10_000);
+  receipt.steps.settings_recovery = {
+    path: await main.evaluate(() => location.pathname),
+    heading: await main.evaluate(() => document.body.innerText.includes('Gemini 개인키')),
+    companion: await companion.evaluate(() => ({
+      reader: !!document.querySelector('[data-feature="explanation-reader"]'),
+      report: typeof window.vtoReport,
+    })),
+  };
+  if (receipt.steps.settings_recovery.companion.reader !== true || receipt.steps.settings_recovery.companion.report !== 'function') {
+    throw new Error(`the settings recovery unloaded the companion: ${JSON.stringify(receipt.steps.settings_recovery)}`);
+  }
+  await companion.keyboard.press('Escape');
+  await until(() => companion.evaluate(() => !document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader closed after the settings check');
+
   // Account retirement closes the reader and leaves the player paused.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();

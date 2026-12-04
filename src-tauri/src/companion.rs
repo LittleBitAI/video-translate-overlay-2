@@ -136,11 +136,36 @@ pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: Op
         "player": report.player,
         "video_rect": report.video_rect.map(|r| json!({"left": r.left, "top": r.top, "width": r.width, "height": r.height})),
         "subtitle_rect": report.subtitle_rect.map(|r| json!({"left": r.left, "top": r.top, "width": r.width, "height": r.height})),
-        "viewport": report.viewport.map(|r| json!({"width": r.width, "height": r.height})),
+        "viewport": report.viewport.map(|r| json!({"left": r.left, "top": r.top, "width": r.width, "height": r.height})),
         "dpr": report.dpr,
         "font_px": report.font_px,
         "action": report.action,
     })
+}
+
+/// The viewport the companion receives, origin included. An embedded player
+/// reports in its frame's coordinates and the top page shifted them into the
+/// window's; placement must clamp against that shifted viewport, not (0, 0).
+pub fn viewport_of(report: &Value) -> Option<Rect> {
+    let v = report.get("viewport")?.as_object()?;
+    let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite());
+    let (width, height) = (n("width")?, n("height")?);
+    (width > 0.0 && height > 0.0 && width <= 100_000.0 && height <= 100_000.0)
+        .then_some(Rect { left: n("left").unwrap_or(0.0), top: n("top").unwrap_or(0.0), width, height })
+}
+
+/// Whether the invoking page may report this video. A page reports its own
+/// video; a lecture page may also show a YouTube player in a frame, whose
+/// report keeps the player's YouTube URL while the caller is the containing
+/// page. A YouTube page may not report a different YouTube video.
+fn may_report(caller: &str, page: &str) -> bool {
+    let (Ok(caller), Ok(page)) = (url::Url::parse(caller), url::Url::parse(page)) else {
+        return false;
+    };
+    if api::video_key(&caller) == api::video_key(&page) {
+        return true;
+    }
+    crate::youtube::is_youtube(&page) && !crate::youtube::is_youtube(&caller)
 }
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
@@ -153,14 +178,12 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     let Some(report) = PlayerReport::read(raw) else {
         return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
     };
-    // The account ticket is checked before anything changes, retire included: a
-    // page from a retired account must not close the current account's reader.
+    // The account ticket is required before anything changes, retire included:
+    // a page without the current account's ticket must not close its reader.
+    api::require_ticket(core, generation)?;
     let _ = core.library(generation)?;
     if let Some(caller) = caller {
-        // The report may only name the video of the page that made it: a page
-        // cannot borrow another video's subtitles for its own companion.
-        let key = |url: &str| url::Url::parse(url).ok().map(|u| api::video_key(&u));
-        if key(caller) != key(&report.page_url) {
+        if !may_report(caller, &report.page_url) {
             return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
         }
     }
@@ -384,10 +407,12 @@ mod tests {
         let capture = Capture::default();
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
-        let other = "https://lectures.example.org/another-lecture";
-        // A page reporting another video's URL, in any form, changes nothing.
-        for raw in [raw(&digest, json!({})), raw(&digest, json!({"action": "retire"}))] {
-            assert_eq!(report(&core, None, Some(other), &raw).unwrap_err().status, 403);
+        let caller = "https://lectures.example.org/course/one";
+        let borrowed = "https://lectures.example.org/course/two";
+        // A page reporting another page's video, in any form, changes nothing.
+        // (Another page's *YouTube* player is the embedded form, allowed below.)
+        for raw in [raw(&digest, json!({"page_url": borrowed})), raw(&digest, json!({"page_url": borrowed, "action": "retire"}))] {
+            assert_eq!(report(&core, None, Some(caller), &raw).unwrap_err().status, 403);
         }
         assert!(calls.lock().unwrap().is_empty(), "a foreign report reached the companion");
         // The page that names itself is accepted.
@@ -471,5 +496,79 @@ mod tests {
         assert_eq!((band.left, band.top, band.width, band.height), (80.0, 90.0, 20.0, 10.0));
         let outside = Rect { left: 200.0, top: 200.0, width: 10.0, height: 10.0 }.clamp(viewport);
         assert_eq!((outside.width, outside.height), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_frame_viewport_keeps_its_origin_through_the_payload_and_placement() {
+        let (mut core, digest) = seeded("frame-origin");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let reports = capture.reports.clone();
+        core.svc.browser = Box::new(capture);
+        // A player in a frame at (100, 200) reports its band at local top 350;
+        // the top page shifted both boxes, so the band's window top is 550.
+        let raw = raw(&digest, json!({
+            "viewport": {"left": 100, "top": 200, "width": 800, "height": 450},
+            "subtitle_rect": {"left": 180, "top": 550, "width": 600, "height": 50},
+        }));
+        report(&core, None, None, &raw).unwrap();
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["viewport"], json!({"left": 100.0, "top": 200.0, "width": 800.0, "height": 450.0}));
+        let viewport = viewport_of(&payload).unwrap();
+        assert_eq!((viewport.left, viewport.top), (100.0, 200.0));
+        let placed = Rect::read(&payload["subtitle_rect"]).unwrap().clamp(viewport);
+        assert_eq!((placed.left, placed.top, placed.width, placed.height), (180.0, 550.0, 600.0, 50.0));
+        // The viewport without its origin, as placement used to rebuild it,
+        // clamps the visible band to nothing.
+        let lost = Rect::read(&payload["subtitle_rect"]).unwrap().clamp(Rect { left: 0.0, top: 0.0, width: 800.0, height: 450.0 });
+        assert_eq!((lost.width, lost.height), (600.0, 0.0));
+    }
+
+    #[test]
+    fn a_ticketless_report_cannot_dismiss_a_configured_accounts_reader() {
+        let dir = temp_dir("ticket");
+        let mut core = idle_core(&dir, "");
+        core.account = crate::account::tests::signed_in_manager(&dir, "reader-ticket");
+        let generation = core.account.status().unwrap().generation;
+        let capture = Capture::default();
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        let digest = "a".repeat(64);
+        // A page without the account's ticket cannot reach the companion, in
+        // either a plain report or a retirement.
+        for extra in [json!({"action": "retire"}), json!({})] {
+            let denied = report(&core, None, Some(PAGE), &raw(&digest, extra)).unwrap_err();
+            assert_eq!((denied.status, denied.error.as_str()), (409, "account_required"));
+            assert_eq!(denied.account_generation, Some(generation));
+        }
+        assert!(calls.lock().unwrap().is_empty(), "a ticketless report reached the companion");
+        // The ticket the refusal names makes the retirement act.
+        let reply = report(&core, Some(generation), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap();
+        assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true}));
+        assert_eq!(*calls.lock().unwrap(), ["retire"]);
+    }
+
+    #[test]
+    fn a_lecture_page_may_report_the_youtube_player_in_its_frame() {
+        let (mut core, digest) = seeded("embed");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let reports = capture.reports.clone();
+        core.svc.browser = Box::new(capture);
+        let lecture = "https://lectures.example.org/course/attention";
+        // The containing page forwards the frame player's own YouTube URL; the
+        // served text is the YouTube video's, resolved here from the library.
+        let reply = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
+        assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["video_key"], KEY);
+        assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
+        // A YouTube page may not report a different YouTube video, and a page
+        // may not report another ordinary page's video.
+        for (caller, page) in [("https://www.youtube.com/watch?v=zzzzzzzzzzz", PAGE), (lecture, "https://other.example.org/lecture")] {
+            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
+            assert_eq!(denied.status, 403, "a foreign report from {caller} was accepted");
+        }
+        assert!(reports.lock().unwrap().is_empty());
     }
 }

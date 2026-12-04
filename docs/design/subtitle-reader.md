@@ -32,6 +32,10 @@ A host passes an `ExplainerHost`:
 - `begin()` — a `PlayerSession` for the player the selection was made on.
 - `expanded(open)` — the reader opened or closed and the host may resize its
   selection surface.
+- `openSettings()` — opens the app's settings screen where it lives: the watch
+  screen moves its own router, and the companion asks the app's screens
+  window. The reader shows this action when an explanation is refused for a
+  missing key; neither host unloads the reader to reach settings.
 
 A `PlayerSession` is the only playback authority the reader has:
 
@@ -67,6 +71,10 @@ then keeps the answer readable but leaves playback paused.
 - While a gesture is in progress the host keeps the cue it pressed, not the
   cue the latest report names: a report arriving mid-drag must not move the
   text or the UTF-16 offsets under the pointer.
+- The press also captures the video and `subtitle_version_digest` it showed,
+  and the release submits those, not the host's latest report. A replacement
+  version that arrives mid-gesture then answers `stale_version` instead of
+  charging for offsets against different wording.
 - One `submissionId()` is minted per gesture. The backend's duplicate rule
   answers the first request for the same id; the reader also refuses a second
   gesture while a session is open, so a repeated delivery cannot spend twice.
@@ -161,7 +169,9 @@ The site overlay receives only the two narrow commands:
   ratio and font size, and an optional action (`open_select`, `open_history`,
   `retire`). The command reads the invoking webview's own address and refuses
   a report whose `page_url` resolves to a different video, so a page cannot
-  borrow another video's subtitles; it validates the account ticket before
+  borrow another video's subtitles; the one accepted pair with different keys
+  is a lecture page forwarding the player in its YouTube frame (the page's own
+  key is not YouTube, the player's is). It requires the account ticket before
   anything changes, retire included, resolves the served text from the
   backend (it never accepts transcript text), and cannot create or read an
   explanation, spend, or read a credential. The reply carries the resolved
@@ -170,16 +180,20 @@ The site overlay receives only the two narrow commands:
   a replaced subtitle version) still carries the player's identity,
   navigation, playing/ad state and the page's `was_playing` acknowledgement,
   so the companion can invalidate a pending resume instead of holding the
-  state from before the gap.
+  state from before the gap. A video whose job does not exist yet is reported
+  the same way without a cue; the command hides the companion for that report
+  instead of the page retiring its reporter, so later subtitles report again.
 - **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
   companion's own lifecycle. `pause`/`play` carry the player id and
   navigation; the app forwards them to the site overlay as `__vtoPlayback` in
   every frame only when that player generation still matches. The companion's
   capability (`capabilities/companion.json`) holds P28, `get_google_account`,
-  `get_subtitles` (P8) and the reader's P23-P26 commands, and nothing that
-  reads or changes the key, settings or another page. The site overlay's
-  capability adds P27 but no explanation, history or credential command; the
-  page cannot spend or read a conversation because P23-P26 are not in it.
+  `get_subtitles` (P8), the reader's P23-P26 commands, and `open_preferences`,
+  which only asks the app's screens window for its settings screen; nothing
+  in it reads or changes the key, settings or another page. The site
+  overlay's capability adds P27 but no explanation, history or credential
+  command; the page cannot spend or read a conversation because P23-P26 are
+  not in it.
 
 The child webview is attached to the `site` window and follows its client
 area. That window holds two webviews, so Tauri no longer reports it as a
@@ -190,9 +204,10 @@ focus it. Reopening a video after the site window was closed during a job
 brings the window back, not only its child page. The overlay reports the
 subtitle band in CSS pixels with the device pixel ratio and zoom already
 applied; a band reported by a frame has its viewport moved into the window's
-coordinates with it, so a visible subtitle is not clamped away against the
-frame's origin. The app converts logical window coordinates, clamps the band
-inside the viewport, and sizes the webview to the band while selecting and to
+coordinates with it, and that origin is carried through P27's payload and the
+app's placement, so a visible subtitle is not clamped away against the frame's
+origin. The app converts logical window coordinates, clamps the band inside
+the viewport, and sizes the webview to the band while selecting and to
 the whole window while the reader is expanded; with no served cue the band
 webview is hidden rather than left transparent over the page's controls.
 The companion draws the selected line in the band (so the page's own caption
@@ -223,7 +238,9 @@ visual rendering. It must supply:
   made on, and reports it not alive after an ad, a replacement, navigation or
   an account change;
 - the expanded/closed layout call, with 44 px controls, visible focus and the
-  bottom-sheet arrangement in portrait.
+  bottom-sheet arrangement in portrait;
+- `openSettings()` on its own window's settings screen, without unloading the
+  reader.
 
 The Android layout can use the whole window for the sheet; the desktop
 companion's band mode is Windows-specific and not part of the shared

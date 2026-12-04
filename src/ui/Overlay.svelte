@@ -35,6 +35,7 @@
   import { videoArea, SUBTITLE_SIZE } from '../overlay/geometry';
   import { request, won } from './api';
   import Link from './Link.svelte';
+  import { go } from './router.svelte';
   import Explainer from './explainer/Explainer.svelte';
   import SelectionBand from './explainer/SelectionBand.svelte';
   import type { ExplainerHost, PlayerSession } from './explainer/types';
@@ -191,6 +192,7 @@
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin: beginSession,
     expanded: (open) => (readerOpen = open),
+    openSettings: () => go('/preferences'),
   };
 
   function dismissReader() {

@@ -44,6 +44,8 @@ export type ExplainerHost = {
   begin(): PlayerSession | null;
   /** The reader opened (`true`) or closed (`false`); the companion resizes itself. */
   expanded(open: boolean): void;
+  /** Opens the app's settings screen where it lives, without unloading the reader. */
+  openSettings(): void;
   /** The cue start for a stored conversation; null when that version is gone. */
   cueStart(cueSeq: number): number | null;
 };

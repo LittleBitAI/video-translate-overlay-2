@@ -125,10 +125,9 @@ impl TauriBrowser {
                 let _ = view.hide();
                 return Ok(());
             };
-            let viewport = report["viewport"].as_object().and_then(|r| {
-                let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
-                Some(crate::companion::Rect { left: 0.0, top: 0.0, width: n("width")?, height: n("height")? })
-            });
+            // A frame player's viewport was shifted into window coordinates with
+            // its boxes; clamping against (0, 0) would hide a band still in view.
+            let viewport = crate::companion::viewport_of(&report);
             let rect = viewport.map_or(rect, |v| rect.clamp(v));
             if rect.width < 1.0 || rect.height < 1.0 {
                 let _ = view.hide();

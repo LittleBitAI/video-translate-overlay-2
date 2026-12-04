@@ -22,6 +22,9 @@
   let selection = $state<CueSelection | null>(null);
   let keyboardCue = $state<Cue | null>(null);
   let session: PlayerSession | null = null;
+  /** The video and version the press captured: a report naming a replacement
+   *  version must not change what a release of that gesture submits. */
+  let pressedIdentity: { key: string; digest: string } | null = null;
   let view = $state<ConversationView | null>(null);
   let list = $state<ConversationSummary[] | null>(null);
   let busy = $state(false);
@@ -70,11 +73,14 @@
 
   /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
   export function press(cue: Cue): boolean {
-    if (session || retired || !host.videoKey() || !host.digest()) return false;
+    const key = host.videoKey();
+    const digest = host.digest();
+    if (session || retired || !key || !digest) return false;
     const next = host.begin();
     if (!next) return false;
     next.pause();
     session = next;
+    pressedIdentity = { key, digest };
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keyboardCue = cue;
     selection = null;
@@ -118,6 +124,7 @@
     if (session?.alive() && session.wasPlaying()) session.resume();
     session?.retire();
     session = null;
+    pressedIdentity = null;
     keyboardCue = null;
   }
 
@@ -138,6 +145,7 @@
     if (resume && session?.alive() && session.wasPlaying()) session.resume();
     generation++;
     session = null;
+    pressedIdentity = null;
     const wasOpen = open;
     open = false;
     mode = 'select';
@@ -171,8 +179,10 @@
   }
 
   async function create(): Promise<void> {
-    const key = host.videoKey();
-    const digest = host.digest();
+    // The pressed version, not the latest report: the backend resolves the
+    // offsets against the digest the person actually selected from.
+    const key = pressedIdentity?.key ?? host.videoKey();
+    const digest = pressedIdentity?.digest ?? host.digest();
     if (!selection || !key || !digest) return;
     const mine = ++generation;
     busy = true;
@@ -442,7 +452,7 @@
             <div role="alert" class="vto-error">
               <p>{error.text}</p>
               {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
-              {#if error.settings}<a class="vto-action" href="/preferences">설정으로 가기</a>{/if}
+              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
             </div>
           {:else if list && list.length === 0}
             <p class="vto-muted">이 영상에서 설명한 자막이 아직 없습니다. 자막을 끌어 선택하면 설명을 볼 수 있습니다.</p>
@@ -487,7 +497,7 @@
             <p>{error.text}</p>
             <div class="vto-actions">
               {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
-              {#if error.settings}<a class="vto-action" href="/preferences">설정으로 가기</a>{/if}
+              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
               {#if error.stale}<button type="button" class="vto-action" onclick={() => close(false)}>닫고 다시 선택</button>{/if}
             </div>
           </div>

@@ -113,6 +113,54 @@ test('a report during the drag does not replace the cue the gesture started on',
   expect(creates()[0].body.end_utf16).toBe(2);
 });
 
+test('the pressed subtitle version is submitted even when a report names a replacement', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const from = pointAt(band(root)!, 0, 'start');
+  downAt(from, 41);
+  // The served version is replaced while the gesture is in progress. The band
+  // still shows the pressed cue, so the release must submit its version too.
+  send(report({ subtitle_version_digest: 'b'.repeat(64) }));
+  const to = pointAt(band(root)!, 2, 'end');
+  moveTo(to, 41);
+  upAt(to, 41);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  expect(creates()[0].body.subtitle_version_digest).toBe(DIGEST);
+  expect(creates()[0].body.cue_seq).toBe(CUE.seq);
+});
+
+test('a missing key opens the screens window and leaves the companion reader loaded', async () => {
+  api((c) => {
+    if (c.path === '/companion/action') return [200, {}];
+    if (c.method === 'GET' && c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', subtitle_version_digest: DIGEST, cues: [CUE, OTHER] }];
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [428, { error: 'no_key', message: '개인키가 없어 설명을 시작하지 않았습니다.' }];
+    if (c.method === 'POST' && c.path === '/settings/open') return [200, { opened: true }];
+    return [404, {}];
+  });
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const from = pointAt(band(root)!, 0, 'start');
+  downAt(from, 42);
+  const to = pointAt(band(root)!, 2, 'end');
+  moveTo(to, 42);
+  upAt(to, 42);
+  await vi.waitFor(() => expect(text(root)).toContain('설정으로 가기'), { timeout: 5_000 });
+
+  const settings = $(root, '[data-feature="explanation-settings"]')!;
+  // Not a link: the companion may not navigate to the settings screen itself.
+  expect(settings.tagName).toBe('BUTTON');
+  settings.click();
+  await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/settings/open')).toBe(true));
+  // The reader document stays loaded: P27 keeps answering through vtoReport.
+  expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull();
+  expect(typeof (window as any).vtoReport).toBe('function');
+});
+
 test('an account change closes the reader and the next account opens a new one', async () => {
   serve();
   const root = openCompanion();

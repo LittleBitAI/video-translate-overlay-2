@@ -1,6 +1,6 @@
 {
   "identifier": "companion",
-  "description": "The app-owned companion over the Windows site window: the subtitle band and the explanation reader. Bundled app content; never settings, the key or another page.",
+  "description": "The app-owned companion over the Windows site window: the subtitle band and the explanation reader. Bundled app content; it may ask the screens window for the settings screen, but never reads settings, the key or another page.",
   "local": true,
   "windows": ["site"],
   "webviews": ["companion"],
@@ -12,6 +12,7 @@
     "allow-video-explanations",
     "allow-get-explanation",
     "allow-create-explanation-turn",
-    "allow-save-explanation-visual-state"
+    "allow-save-explanation-visual-state",
+    "allow-open-preferences"
   ]
 }

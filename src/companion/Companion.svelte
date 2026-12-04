@@ -117,6 +117,9 @@
       readerOpen = open;
       action({ action: 'mode', panel: open });
     },
+    // The companion never shows settings itself: the app's screens window does,
+    // and this reader stays loaded (window.vtoReport must keep answering P27).
+    openSettings: () => { request('POST', '/settings/open').catch(() => {}); },
   };
 
   function loadCues(): void {

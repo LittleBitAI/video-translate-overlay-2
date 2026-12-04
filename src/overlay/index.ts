@@ -193,8 +193,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   };
 
   const rectOf = (r: { left: number; top: number; width: number; height: number }) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
-  const report = (action?: string, force = false): void => {
-    if (reporterOff || destroyed || !ready || !videoKey) return;
+  // `bare` sends the player's lifecycle without a served job or cue: a video
+  // whose subtitles are not made yet still tells the companion to stand down,
+  // and reporting stays on for the job that may come later.
+  const report = (action?: string, force = false, bare = false): void => {
+    if (reporterOff || destroyed) return;
+    if (!bare && (!ready || !videoKey)) return;
     if (location.href !== lastHref) { lastHref = location.href; navigation++; }
     const text = sub.textContent ?? '';
     const subRect = text ? sub.getBoundingClientRect() : null;
@@ -346,7 +350,9 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (r.body?.error === 'account_changed') { retireAccount(); return; }
     if (r.status === 404 || r.status === 410) {
       generation++; cues = []; ready = false; loadedJob = ''; digest = null; render();
-      retireReport();
+      // No job yet is not a retired page: the missing job hides the companion
+      // through the report itself, and a job made later reports again.
+      report(undefined, true, true);
       deletionToken = r.body?.deletion_token ?? null;
       button.disabled = false; button.textContent = '영상감지';
       if (r.status === 410) say(r.body.message);
@@ -457,7 +463,9 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
     deletedKeys.add(key);
     if (!videoKey) return;
-    generation++; cues = []; ready = false; loadedJob = ''; digest = null; render(); retireReport(); poll();
+    // A deleted video can be made again from this page, so the companion stands
+    // down through the report, not through a permanent retirement.
+    generation++; cues = []; ready = false; loadedJob = ''; digest = null; render(); report(undefined, true, true); poll();
   };
   window.addEventListener('vto-video-deleted', invalidate);
   window.addEventListener('vto-account-changed', retireAccount);

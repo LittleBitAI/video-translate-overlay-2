@@ -317,6 +317,21 @@ test('the reader says when part of the charge is unknown', async () => {
   await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-cost"]')!)).toBe('든 비용 일부를 알 수 없음'));
 });
 
+test('a missing key opens the settings screen in the watch screen itself', async () => {
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/settings') return [200, { key_set: false, key_masked: null, translation_model: 'gemini-3.8-flash' }];
+    return [428, { error: 'no_key', message: '개인키가 없어 설명을 시작하지 않았습니다.' }];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(text(root)).toContain('개인키가 없어 설명을 시작하지 않았습니다.'), { timeout: 5_000 });
+  const settings = $(root, '[data-feature="explanation-settings"]')!;
+  // The same host action: the watch screen's own router, not a page load.
+  expect(settings.tagName).toBe('BUTTON');
+  settings.click();
+  await vi.waitFor(() => expect(text(root)).toContain('Gemini 개인키'), { timeout: 5_000 });
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+});
+
 test('an advertisement that ends before Return still invalidates the pending resume', async () => {
   const { root, video } = await ready(() => [200, view()]);
   const player = playback(video);

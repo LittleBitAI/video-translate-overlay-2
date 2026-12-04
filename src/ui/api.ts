@@ -32,6 +32,8 @@ const COMMANDS: Record<string, string> = {
   'PUT /playback': 'get_job',
   // The companion's own lifecycle (it is bundled app content; site pages never get it).
   'POST /companion/action': 'companion_action',
+  // A local app surface asks the screens window for its settings screen.
+  'POST /settings/open': 'open_preferences',
 };
 
 const invoke = (): Invoke | undefined => (globalThis as any).__TAURI_INTERNALS__?.invoke;

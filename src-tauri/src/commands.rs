@@ -13,9 +13,9 @@ use tauri::ipc::RuntimeAuthority;
 use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved, APP_ACL_KEY};
 use tauri::{Runtime, State};
 
-/// Every registered command, P1 to P28.
-pub const COMMANDS: [&str; 28] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action"];
+/// Every registered command, P1 to P28 and the companion's settings request.
+pub const COMMANDS: [&str; 29] =
+    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
 /// The commands a site page (the overlay) may call. The last one reports the
 /// player so the app can follow it; it cannot spend, read a conversation or
@@ -289,6 +289,15 @@ pub async fn companion_action(core: Shared<'_>, action: Value) -> ApiResult {
     blocking(move || crate::companion::companion_action(&core, &action)).await
 }
 
+/// A local app surface (the companion) asks for the settings screen. The
+/// screens window opens it; the caller stays on its own document and never
+/// reads settings or the key here.
+#[tauri::command(async)]
+pub async fn open_preferences<R: Runtime>(app: tauri::AppHandle<R>) -> ApiResult {
+    crate::screens::open_settings(&app).map_err(|_| api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다."))?;
+    Ok(json!({"opened": true}))
+}
+
 /// Registers the commands and their state on a builder.
 pub fn register<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::Builder<R> {
     handlers(builder.manage(core))
@@ -330,7 +339,8 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         create_explanation_turn,
         save_explanation_visual_state,
         player_report,
-        companion_action
+        companion_action,
+        open_preferences
     ])
 }
 
@@ -349,6 +359,7 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("GET", "/browser") => "get_browser",
         ("POST", "/player/report") => "player_report",
         ("POST", "/companion/action") => "companion_action",
+        ("POST", "/settings/open") => "open_preferences",
         ("GET", "/library/data") => "get_library",
         ("POST", "/library/data") => { args = json!({"action":args}); "library_action" },
         ("DELETE", "/browser/site-data") => "clear_site_data",
@@ -436,7 +447,7 @@ mod tests {
         assert!(cap.local, "the companion is bundled app content");
         let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
         granted.sort();
-        assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "save_explanation_visual_state", "video_explanations"]);
+        assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "open_preferences", "save_explanation_visual_state", "video_explanations"]);
         assert_eq!(cap.webviews, vec!["companion".to_string()]);
     }
 
@@ -491,6 +502,7 @@ mod tests {
             ("GET", "/browser"),
             ("POST", "/player/report"),
             ("POST", "/companion/action"),
+            ("POST", "/settings/open"),
             ("GET", "/library/data"),
             ("POST", "/library/data"),
             ("POST", "/videos/yt-abc/explanations"),
