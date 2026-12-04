@@ -15,6 +15,7 @@ pub mod commands;
 pub mod db;
 // MPEG-TS everywhere; every other format off Windows.
 mod decode;
+pub mod explanation;
 pub mod gemini;
 pub mod google_auth;
 pub mod google_desktop;

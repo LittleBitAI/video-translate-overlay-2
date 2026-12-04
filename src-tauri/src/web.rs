@@ -183,7 +183,8 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         "get_job" if !a["playback_action"].is_null() => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         "get_job" => api::get_job(core, &s("page_url")),
         "get_subtitles" => api::get_subtitles(core, &s("video_key")),
-        "video_summary" | "playlist_recommendation" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
+        "video_summary" | "playlist_recommendation" | "video_explanations" | "get_explanation" | "create_explanation_turn"
+        | "save_explanation_visual_state" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         other => Err(err(404, "no_route", other.to_string())),
     }
 }

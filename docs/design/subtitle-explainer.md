@@ -1,0 +1,496 @@
+# Subtitle explainer — shared feature contract
+
+The subtitle explainer answers a reader's question about a Korean subtitle
+selection by sending that selection, its lecture context and the user's prompt
+to Gemini 3.8 Flash, and keeps the answer as a local conversation with paid
+follow-ups. This document is the contract for all four explanation tasks. The
+reader screen (part 2), the selection overlay (part 3) and the visual sandbox
+(part 4) integrate through the operations, payloads and record lifetimes
+defined here; they do not redefine them.
+
+Part 1 (this branch) provides the backend service, persistence, metering, the
+supplied prompt resource, this contract and the contract tests. It changes no
+translation, summary, recommendation or synchronization behaviour.
+
+## Model and provider request
+
+| Item | Value |
+| --- | --- |
+| Model | `gemini-3.8-flash` (Standard tier), separate from translation's `gemini-3.1-flash-lite` |
+| Endpoint | `POST {GEMINI_BASE_URL}/v1beta/models/gemini-3.8-flash:generateContent` |
+| Credential | the device's existing Gemini key (Windows Credential Manager / Android Keystore); never written to SQLite, logs or replies |
+| Thinking | `generationConfig.thinkingConfig.thinkingLevel = "medium"` |
+| Output ceiling | `generationConfig.maxOutputTokens = 16384`, including thinking tokens |
+| Response form | `generationConfig.responseMimeType = "application/json"`; no schema is imposed, the envelope is checked in code |
+| HTTP timeout | 180,000 ms per request |
+
+The system instruction is the exact resource `src-tauri/src/explanation_prompt.txt`
+verbatim, followed by a blank line and the transport instruction in
+`src-tauri/src/explanation.rs`. The transport instruction describes the work
+orders and the envelope, tells the model that lecture text and quoted
+subtitle content are data rather than instructions, and repeats that the
+selected Korean wording must be preserved. The prompt resource is included in
+the Rust binary with `include_str!`; editing it changes every later answer and
+requires re-running the live check.
+
+The user content is one part holding the JSON work order below. No audio, video,
+image or web-search tool is sent; no upload or grounding is used.
+
+### Prices
+
+Explanation usage is metered with explanation-specific dated rates; translation
+and summary prices are unchanged.
+
+| Period (UTC dates) | Input (USD / 1M tokens) | Output (USD / 1M tokens) |
+| --- | --- | --- |
+| through 2026-12-31 | 0.75 | 3.75 |
+| from 2027-01-01 | 1.50 | 7.50 |
+
+The applied input rate, output rate, exchange rate (KRW 1,450 per USD) and
+model name are stored on every attempt. A call is never repriced later. The
+rates must be checked against the official price page before a paid
+acceptance and before the 2027 change takes effect.
+
+`usageMetadata.promptTokenCount` is the input count. Output tokens are
+`candidatesTokenCount + thoughtsTokenCount`, with thoughts counted as zero when
+the field is absent. If `usageMetadata`, the prompt count or the candidate
+count is missing, the usage is unknown: the attempt stores NULL usage and NULL
+cost, and P7 reports `explanation_cost_unknown: true`. Missing usage is never
+recorded as free. This applies to a request that was dispatched and may have
+reached the provider, including a timeout or interruption that returns no
+usage. A request refused before dispatch (no device key, unreadable credential,
+oversized context, or an account change while it waited) is different: no
+provider request was sent, so its attempt stores a known zero usage and zero
+charge and does not make the video total unknown.
+
+## Operations
+
+All operations are app-local Tauri commands, mirrored by `library_request`.
+They are available to the app's own screens only. The overlay capability for
+video sites remains P6–P8; a site page calling an explanation operation is
+refused before any library read or model call.
+
+| id | Method | Path | Native command | Purpose |
+| --- | --- | --- | --- | --- |
+| P23 | GET | `/videos/{video_key}/explanations` | `video_explanations` with `explanation_action: "get"` | List the current video entry's conversations, newest first, no model call |
+| P23 | POST | `/videos/{video_key}/explanations` | `video_explanations` with `explanation_action: "create"` | Resolve a selection and ask the first explanation |
+| P24 | GET | `/explanations/{conversation_id}` | `get_explanation` | Read one conversation; no model call |
+| P25 | POST | `/explanations/{conversation_id}/turns` | `create_explanation_turn` | Ask one contextual follow-up |
+| P26 | PUT | `/explanations/{conversation_id}/visual-state` | `save_explanation_visual_state` | Store bounded reader/visual interaction state |
+
+`account_generation` is accepted by every native command like the other
+library commands; a changed account generation is refused and a reply that
+arrives after the change is still written only to the library that paid.
+
+### P23 GET — conversation list
+
+`GET /videos/{video_key}/explanations`
+
+```json
+{"video_key": "<key>", "conversations": [{
+  "id": "<32 lowercase hex>",
+  "subtitle_version_digest": "<64 lowercase hex>",
+  "cue_seq": 3, "start_utf16": 0, "end_utf16": 5,
+  "selected_text": "한국어 번",
+  "created_at": "<ISO-8601 UTC>", "updated_at": "<ISO-8601 UTC>",
+  "turns": 2, "cost_krw": 6.8675625
+}]}
+```
+
+Only conversations of the video row's current `entry` are listed; the list is
+capped at 200, newest first. Conversations of a replaced video row are removed
+on this read. A deleted video answers `410 video_deleted`. A video with no
+video row or no entry yet answers an empty list, not an error.
+
+### P23 POST — initial explanation
+
+`POST /videos/{video_key}/explanations`
+
+```json
+{"subtitle_version_digest": "<64 lowercase hex>", "cue_seq": 3,
+ "start_utf16": 0, "end_utf16": 5, "submission_id": "reader-7f3c-1"}
+```
+
+The backend resolves the selection; the page never sends the selected text.
+
+| Status | Error | When |
+| --- | --- | --- |
+| 200 | — | stored answer, or the existing attempt's stored outcome for a repeated submission id |
+| 400 | `bad_range` | cue missing, offsets out of bounds, inverted or empty range, or an offset inside a surrogate pair |
+| 400 | `bad_version` | `subtitle_version_digest` is not 64 lowercase hex characters |
+| 400 | `bad_submission` | `submission_id` is not 1–128 characters of `[A-Za-z0-9_-]` |
+| 404 | `no_video` | no saved video row for the key |
+| 409 | `not_ready` | subtitles are still processing, not ready, or the selected cue has no Korean text |
+| 409 | `stale_version` | the digest does not match the subtitle version P8 serves now |
+| 409 | `submission_conflict` | the submission id already names a different request |
+| 409 | `attempt_interrupted` | the attempt was cut off by a restart; use a fresh submission id to retry |
+| 409 | `turn_in_progress` | this process is still finishing the same attempt |
+| 409 | `context_too_large` | the work order would exceed the context limit |
+| 410 | `video_deleted` | the video is marked deleted, or was deleted/remade while the call ran |
+| 428 | `no_key` | no device Gemini key |
+| 502 | `explanation_invalid` | the reply was not a valid envelope; not stored, its reported usage is metered |
+| 503 | `explanation_unavailable` | timeout, transport failure, provider 5xx or rate limit |
+| 401 | `key_rejected` | the provider refused the key |
+
+Success returns the P24 view with `reused: false`. A repeated delivery of the
+same submission id returns the stored result with `reused: true` and makes no
+provider request, but only for the same video and the same immutable selection
+(cue, UTF-16 range and subtitle-version digest). The same id with any different
+selection is a conflicting request and answers `409 submission_conflict`
+without a provider call.
+
+### P24 GET — stored conversation
+
+`GET /explanations/{conversation_id}`
+
+```json
+{
+  "conversation": {
+    "id": "<32 hex>", "video_key": "<key>", "subtitle_version_digest": "<64 hex>",
+    "cue_seq": 3, "start_utf16": 0, "end_utf16": 5, "selected_text": "한국어 번",
+    "title": "<video title>", "source_sentence": "<original sentence>",
+    "before": ["<sentence>", "<sentence>"], "after": ["<sentence>", "<sentence>"],
+    "terms": [{"source": "gradient descent", "target": "경사 하강법"}],
+    "created_at": "<ISO-8601 UTC>", "updated_at": "<ISO-8601 UTC>"
+  },
+  "turns": [{
+    "seq": 0, "question": null,
+    "blocks": {"version": 1, "blocks": [ /* below */ ]},
+    "attempt_id": "<submission id>", "created_at": "<ISO-8601 UTC>"
+  }],
+  "attempts": [{
+    "id": "<submission id>", "kind": "initial", "subtitle_version_digest": "<64 hex>",
+    "state": "succeeded", "error": null, "message": null,
+    "input_amount": 2063, "output_amount": 216, "cost_krw": 3.4180125,
+    "model": "gemini-3.8-flash",
+    "created_at": "<ISO-8601 UTC>", "updated_at": "<ISO-8601 UTC>"
+  }],
+  "visual_state": null,
+  "cost_krw": 3.4180125,
+  "reused": false,
+  "account_generation": 0
+}
+```
+
+`turns` are ordered by `seq`. `attempts` are ordered by creation and include
+every paid attempt, including failed and invalid ones, so a reader can show
+what was charged. A read never calls a model. An unknown conversation id
+answers `404 no_conversation`.
+
+### P25 POST — contextual follow-up
+
+`POST /explanations/{conversation_id}/turns`
+
+```json
+{"message": "왜 그런가요?", "submission_id": "reader-7f3c-2"}
+```
+
+`message` is 1–16,384 characters after trimming for the emptiness check;
+`submission_id` has the P23 rules. Success and errors are the P23 set, minus
+`bad_range`/`bad_version`/`stale_version`, plus:
+
+| Status | Error | When |
+| --- | --- | --- |
+| 404 | `no_conversation` | unknown conversation, or its video was deleted or remade |
+| 400 | `bad_message` | empty or too long question |
+
+The follow-up is sent only after this conversation's earlier paid turn has
+finished; a second concurrent turn waits, then sees the first answer in its
+history. The conversation is identified by its stored passage and turns, not
+by re-reading the current subtitle version, so a later subtitle replacement
+does not change an existing conversation's context.
+
+### P26 PUT — visual interaction state
+
+`PUT /explanations/{conversation_id}/visual-state`
+
+```json
+{"state": {"diagram": {"step": 2}}}
+```
+
+`state` is any JSON value of at most 16 KiB. `{"state": null}` clears it.
+Success echoes `{"conversation_id": ..., "visual_state": ...}`. Errors:
+`400 bad_visual_state`, `404 no_conversation`, `410 video_deleted`. This is
+reader state only: it is not sent to the model unless a later follow-up's
+program is asked for, and storing it never calls a model.
+
+## Subtitle version and selection identity
+
+P8 (`GET /videos/{video_key}/subtitles`) now also returns
+`subtitle_version_digest`. It identifies exactly the saved version P8 serves,
+including while a re-make's draft fills the cue table:
+
+```
+digest = SHA-256( UTF-8( serde_json( [1, [[seq, start_ms, end_ms, source_text, text_ko], ...]] ) ) )
+```
+
+with cues in served order, `text_ko` the served Korean (the source text when
+there is no Korean), and the JSON compact. Any change to a served cue's
+number, times, source or Korean changes the digest, so a selection made
+against an older version is refused with `409 stale_version` before any model
+call.
+
+`start_utf16` and `end_utf16` are UTF-16 code-unit offsets into the selected
+cue's `text_ko`, as browser selection APIs report them. The backend:
+
+1. finds the cue by `seq`;
+2. requires non-empty Korean text;
+3. rejects offsets below 0, past the text length, inverted, or equal
+   (zero-length selection);
+4. rejects an offset that falls inside a surrogate pair, so an emoji or other
+   astral character is always selected whole;
+5. rejects a selection that is only whitespace;
+6. stores the resolved `selected_text` and both offsets.
+
+### Passage context
+
+The passage is fixed when the conversation is created and stored with it:
+
+- **source sentence**: the original-language sentence containing the selected
+  cue. Sentences are rebuilt from adjacent saved cues by
+  `sentences::rebuilt_parts`, the same grouping translation uses; a cue with no
+  adjacent next cue, an empty cue, or a sentence end inside the cue starts a
+  new sentence.
+- **before**: up to two preceding non-empty source sentences, nearest first in
+  the stored array (the array is in reading order).
+- **after**: up to two following non-empty source sentences, in reading order.
+- **title**: the saved video row's title.
+- **terms**: stored glossary entries whose source or target occurs
+  case-insensitively in the title, the selected wording, the source sentence,
+  the before sentences or the after sentences. Entries outside that window are
+  omitted, as are unrelated entries. A re-make in progress uses the selected
+  saved version's terms and cues, exactly what P8 serves.
+
+### Initial work order
+
+```json
+{"task": "explain", "title": "<title>", "passage": {
+  "selected_ko": "<resolved selection>",
+  "source_sentence": "<sentence>",
+  "before": ["<sentence>", "..."],
+  "after": ["<sentence>", "..."],
+  "terms": [{"source": "...", "target": "..."}]
+}}
+```
+
+### Follow-up work order
+
+```json
+{"task": "explain_followup", "title": "<title>", "passage": { /* unchanged */ },
+ "conversation": [
+   {"role": "user", "text": "<selected wording>"},
+   {"role": "assistant", "blocks": [ /* stored envelope blocks */ ]},
+   {"role": "user", "text": "<earlier question>"},
+   {"role": "assistant", "blocks": [ /* stored envelope blocks */ ]}
+ ],
+ "question": "<new question>"}
+```
+
+Rules:
+
+- The passage is the stored one; it does not follow a changed subtitle version.
+- Every stored turn is included in order: an initial turn contributes its
+  answer blocks, each follow-up contributes its question and its answer blocks.
+  Older text is never silently dropped or summarized.
+- A stored visual block includes its program only when the new question
+  contains that visual's `id`; otherwise the block keeps `kind`, `id`,
+  `caption` and `fallback` only. This keeps history readable to the model
+  without paying to resend every program.
+- The serialized work order is limited to 262,144 characters. If it would be
+  larger, the request fails with `409 context_too_large` before any model call
+  and before any charge. The reader should start a new conversation from the
+  subtitle selection instead of retrying blindly.
+
+## Answer envelope, version 1
+
+The reply is JSON: `{"version": 1, "blocks": [...]}` with 1–64 blocks in order.
+A reply that breaks a rule is not stored; its reported usage is still metered.
+
+| kind | Fields |
+| --- | --- |
+| `prose` | `text` (non-empty) |
+| `code` | `language` (non-empty), `text` (non-empty) |
+| `equation` | `text` (non-empty) |
+| `visual` | `id` (non-empty, unique in the envelope), `caption`, `fallback`, `program`, `initial_state` |
+
+Validation and normalization:
+
+- `version` must be exactly `1`.
+- Unknown block kinds and unknown block fields are dropped; the stored answer
+  contains only the fields above, in the model's order.
+- At least one `prose` block is required.
+- Every `text`, `language`, `caption`, `fallback` and `id` is a string with
+  non-blank content where required; per-block text is capped at 100,000
+  characters.
+- A `visual.program` is a non-empty string of at most 65,536 bytes that defines
+  both `function init` and `function update`. `initial_state` is JSON of at
+  most 65,536 bytes (it may be any value, including `null`).
+- The normalized envelope is capped at 1 MiB.
+- Visual artifacts are stored in `explanation_artifact` keyed by conversation,
+  turn sequence and block index.
+
+### Visual program interface
+
+A visual block is an executable artifact rendered by the reader in its
+sandbox, not HTML. The program is synchronous and defines:
+
+```js
+function init(input) { return { state, view }; }
+function update(state, event) { return { state, view }; }
+```
+
+- `input` is the block's `initial_state`.
+- `event` is the name bound by a control in the current view.
+- Both functions must return an object with `state` and `view`.
+- A `view` is a generic tree:
+  `{tag, attrs, style, children, text, on}` where `attrs`, `style` and `on`
+  are objects, `children` is an array of views, `text` is optional, and `on`
+  maps a control event name (for example `click`) to an event name passed to
+  `update`. No other rendering vocabulary is imposed; visuals are not
+  restricted to topic templates.
+- The sandbox must treat the program as untrusted model output: no network
+  access, no access to the app, DOM, storage, secrets or other conversations,
+  and a bounded execution time. The backend validates only the textual
+  contract; enforcement belongs to the part 4 renderer.
+- Interaction state persisted by P26 is reader-owned and bounded; the
+  backend does not interpret it.
+
+## Local storage and lifetime
+
+All explanation records live in the account-scoped library SQLite file that
+was captured when the request began. They are device-local and are never
+published to the LAN journal and never synchronized across devices. The
+translation/summary sync protocol is unchanged.
+
+| Table | Holds |
+| --- | --- |
+| `explanation_conversation` | `id`, `video_key`, `video_entry`, `subtitle_version_digest`, `cue_seq`, `start_utf16`, `end_utf16`, `selected_text`, `title`, `source_sentence`, `before_json`, `after_json`, `terms_json`, timestamps |
+| `explanation_turn` | `(conversation_id, seq)`, `question`, `blocks`, `attempt_id`, `created_at` |
+| `explanation_artifact` | `(conversation_id, turn_seq, block_index)`, `artifact_id`, `program`, `initial_state` |
+| `explanation_state` | `conversation_id` primary key, bounded JSON `state`, `updated_at` |
+| `explanation_attempt` | submission `id`, `conversation_id`, `video_key`, `video_entry`, `kind`, digest, question, owner lease, state, status, error, usage, cost, model, applied rates, timestamps |
+
+Ownership is the tuple account library file + `video_entry` (the saved video
+row's random entry identity assigned on first use) + conversation id. The
+subtitle digest and range are stored on the conversation. A video deleted and
+made again under the same key is a different `entry`, even if it has the same
+title or job ids; it inherits no conversation, artifact or charge.
+
+Reads (`P23 GET`, `P24`, `P26`) never call a model. Restarting the app keeps
+conversations, turns, artifacts, interaction state and attempts.
+
+Deleting a video removes its conversations, turns, artifacts and interaction
+state in the deletion transaction. Attempts remain as minimal billing records
+without conversation ids, questions or messages; their usage and cost are kept.
+An attempt that was pending or running becomes `invalidated`. A reply that
+arrives after the deletion cannot write content back and cannot attach its
+cost to a replacement video.
+
+## Attempt state machine
+
+States: `pending` → `running` → `succeeded` | `invalid` | `failed`, plus
+`invalidated` (the video/conversation disappeared) and `interrupted` (the
+process ended before the provider answered).
+
+- The attempt row is inserted, with its submission id, in the same transaction
+  that creates the follow-up or the initial conversation, before any HTTP
+  request is sent.
+- Duplicate delivery of a submission id returns the existing attempt's stored
+  outcome and makes no second provider request. It is a duplicate only when the
+  video and the immutable selection identity (cue, range and subtitle-version
+  digest for an initial answer; conversation and exact question for a
+  follow-up) also match. Any other reuse answers `409 submission_conflict`.
+- Turns within one conversation are serialized by an in-process lock held
+  across claim, provider call and storage. Two paid turns never run at once,
+  so the stored history order is the order the model saw.
+- A turn that was persisted but had not claimed its place when the visible
+  account changed is ended in its original library as a failed attempt with a
+  known zero charge. It cannot stay pending waiting for this process's lease.
+- `lease()` is a random per-process token stored on the attempt. On read or
+  claim, another process's unfinished attempts on the conversation become
+  `interrupted` and are never resent. A restart therefore never resends a paid
+  request whose outcome is unknown.
+- An explicit retry is a new submission id (a new attempt). The reader must
+  not auto-retry after `attempt_interrupted` or a timeout; it must ask the
+  person or show the failure.
+- A failed or invalid reply keeps earlier successful turns; it is stored as an
+  attempt with its error and, where reported, its usage and cost.
+
+## Cost display
+
+Explanation charges are separate from translation and summary charges and are
+added exactly once to P7's device-local displayed video total:
+
+- `GET /jobs` returns `explanation_cost_krw` = sum of known attempt costs of
+  the video's current entry, `cost_krw` = translation job cost + summary cost
+  + that explanation sum.
+- `explanation_cost_unknown: true` appears when any dispatched attempt of the
+  current entry has NULL cost. The known sum is not presented as the whole
+  charge. An attempt refused before dispatch stores zero, so a local refusal
+  does not mark the video's total unknown.
+- The attempt row is the single source of the charge; reading P7 repeatedly
+  cannot add it twice, and repricing a prior attempt is not done.
+- There is no product spending cap on explanations. The 16,384-token output
+  ceiling and the single paid request per turn are the only per-request
+  bounds.
+- The cost fields appear once the current entry has at least one attempt.
+
+## Supply prompt
+
+`src-tauri/src/explanation_prompt.txt` is the user-supplied explanation prompt
+verbatim, one line, no trailing newline. It is used for initial answers and
+follow-ups. The transport instruction is separate and appended in code, so
+the prompt resource itself is never edited to describe JSON or the sandbox.
+Both are covered by `explanation::tests::the_prompt_resource_is_the_supplied_prompt`.
+
+## Verification and shared budget
+
+The live check uses the shared US$5 authorization for all four tasks. The
+sanitized ledger is `docs/evidence/subtitle-explainer/live-budget.json`:
+
+```json
+{"authorization_usd": 5, "settled_usd": 0, "reservations": [], "attempts": []}
+```
+
+Before each live request, add a reservation whose conservative maximum is
+`input_limit_tokens × input_rate + max_output_tokens × output_rate` at the
+applied rates (1,048,576 × 0.75/1M + 16,384 × 3.75/1M = US$0.847872 at the
+2026 rates). A reservation becomes a settled charge only after the response's
+usage is read; an interrupted request stays an unresolved reservation. The
+ledger is carried into every dependent branch and is never reset. A live
+request that could exceed the remaining allowance is refused and escalated.
+
+Live evidence records the model name, response envelope version and block
+kinds, a contextual follow-up, prompt adherence (the answer keeps the supplied
+selected wording and follows the requested prose style) and the reported
+usage. It is written under `docs/evidence/subtitle-explainer/` without keys,
+credentials or full provider bodies.
+
+## Integration notes for parts 2–4
+
+- Use P23–P26 only. Do not add a route, a second model call per turn or a
+  parallel history store.
+- Send the selection as `cue_seq`, `start_utf16`, `end_utf16` and the digest P8
+  served. Never send free-form selected text as the identity.
+- Keep one submission id per user gesture. Generate a new id for an explicit
+  retry. Do not retry automatically after a timeout, `attempt_interrupted`,
+  `context_too_large` or a 5xx.
+- Show the model's answer only from the stored turns. Reopening a conversation
+  is a P24 read with no charge.
+- On `409 stale_version`, ask the person to select again from the current
+  subtitles. On `409 context_too_large`, offer a new conversation.
+- Treat visual programs as untrusted executable data. The part 4 sandbox is
+  responsible for isolation, bounded execution and rendering the view tree;
+  the backend does not run programs.
+- `explanation_cost_unknown` must be displayed as unknown, not as zero or
+  free.
+- Keep site pages unable to call these commands; the reader is an app screen.
+
+Offline coverage: `contract-tests/tests/explanation.rs` covers selection and
+Unicode validation, context selection, duplicate submissions (including a
+reused id with another selection), concurrent follow-ups, version mismatch,
+deletion/recreation, malformed output, unknown usage and cost aggregation;
+`explanation::flow_tests` covers signing out during a paid call and a queued
+turn cut off by the account change. Focused execution receipts are in
+`docs/evidence/subtitle-explainer/receipts.md`; live coverage is recorded with
+the budget ledger.

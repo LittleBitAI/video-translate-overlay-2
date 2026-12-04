@@ -236,48 +236,71 @@ fn main() {
         .expect("site window");
     let local_url: url::Url = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" }.parse().unwrap();
 
+    fn call_at(window: &tauri::WebviewWindow<tauri::test::MockRuntime>, url: url::Url, method: &str, path: &str, body: &Value) -> Value {
+        match commands::route(method, path, body) {
+            None => json!({"status": 404, "body": {"error": "no_route", "message": format!("{method} {path}")}}),
+            Some((cmd, args)) => {
+                let r = get_ipc_response(
+                    window,
+                    InvokeRequest {
+                        cmd: cmd.into(),
+                        callback: CallbackFn(0),
+                        error: CallbackFn(1),
+                        url,
+                        body: InvokeBody::Json(args),
+                        headers: Default::default(),
+                        invoke_key: INVOKE_KEY.into(),
+                    },
+                );
+                match r {
+                    Ok(body) => json!({"status": 200, "body": body.deserialize::<Value>().unwrap_or(Value::Null)}),
+                    Err(e) => match e["status"].as_u64() {
+                        Some(status) => json!({"status": status, "body": e}),
+                        None => json!({"status": 403, "body": {"error": "forbidden", "message": e}}),
+                    },
+                }
+            }
+        }
+    }
+    fn write_reply(out: &Mutex<std::io::Stdout>, value: &Value) {
+        let mut out = out.lock().unwrap();
+        let _ = writeln!(out, "{value}");
+        let _ = out.flush();
+    }
+
     let stdin = std::io::stdin();
-    let mut out = std::io::stdout();
+    let out = Arc::new(Mutex::new(std::io::stdout()));
     for line in stdin.lock().lines().map_while(Result::ok) {
         if line.trim().is_empty() {
             continue;
         }
         let req: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+        let origin = req["origin"].as_str().unwrap_or("app");
+        let (window, url) = if origin == "app" {
+            (&main, local_url.clone())
+        } else {
+            (&site, origin.parse().unwrap_or_else(|_| "https://invalid.example/".parse().unwrap()))
+        };
+        if req["op"] == "call_async" {
+            // The mock IPC call runs on its own thread; other requests (a video
+            // deletion, another call) proceed meanwhile. Exactly one reply,
+            // carrying the request's id, is written when it ends.
+            let id = req["id"].clone();
+            let method = req["method"].as_str().unwrap_or("").to_string();
+            let path = req["path"].as_str().unwrap_or("").to_string();
+            let body = req["body"].clone();
+            let window = (*window).clone();
+            let url = url.clone();
+            let out = out.clone();
+            std::thread::spawn(move || {
+                let mut resp = call_at(&window, url, &method, &path, &body);
+                resp["id"] = id;
+                write_reply(&out, &resp);
+            });
+            continue;
+        }
         let resp = match req["op"].as_str().unwrap_or("") {
-            "call" => {
-                let origin = req["origin"].as_str().unwrap_or("app");
-                let (window, url) = if origin == "app" {
-                    (&main, local_url.clone())
-                } else {
-                    (&site, origin.parse().unwrap_or_else(|_| "https://invalid.example/".parse().unwrap()))
-                };
-                let method = req["method"].as_str().unwrap_or("");
-                let path = req["path"].as_str().unwrap_or("");
-                match commands::route(method, path, &req["body"]) {
-                    None => json!({"status": 404, "body": {"error": "no_route", "message": format!("{method} {path}")}}),
-                    Some((cmd, args)) => {
-                        let r = get_ipc_response(
-                            window,
-                            InvokeRequest {
-                                cmd: cmd.into(),
-                                callback: CallbackFn(0),
-                                error: CallbackFn(1),
-                                url,
-                                body: InvokeBody::Json(args),
-                                headers: Default::default(),
-                                invoke_key: INVOKE_KEY.into(),
-                            },
-                        );
-                        match r {
-                            Ok(body) => json!({"status": 200, "body": body.deserialize::<Value>().unwrap_or(Value::Null)}),
-                            Err(e) => match e["status"].as_u64() {
-                                Some(status) => json!({"status": status, "body": e}),
-                                None => json!({"status": 403, "body": {"error": "forbidden", "message": e}}),
-                            },
-                        }
-                    }
-                }
-            }
+            "call" => call_at(window, url, req["method"].as_str().unwrap_or(""), req["path"].as_str().unwrap_or(""), &req["body"]),
             "webview" => webview.snapshot(),
             "page_loaded" => match vto::api::youtube_page_loaded(&core, req["url"].as_str().unwrap_or("")) {
                 Ok(()) => json!({"ok": true}),
@@ -299,10 +322,11 @@ fn main() {
                 "input_usd_per_million": gemini::INPUT_USD_PER_MILLION,
                 "output_usd_per_million": gemini::OUTPUT_USD_PER_MILLION,
                 "krw_per_usd": gemini::KRW_PER_USD,
+                "explanation_input_usd_per_million": vto::explanation::today_rates_usd().0,
+                "explanation_output_usd_per_million": vto::explanation::today_rates_usd().1,
             }),
             other => json!({"error": format!("unknown op {other:?}")}),
         };
-        let _ = writeln!(out, "{resp}");
-        let _ = out.flush();
+        write_reply(&out, &resp);
     }
 }

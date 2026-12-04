@@ -428,7 +428,11 @@ fn a_remake_that_failed_writing_cannot_continue_or_be_retranslated_and_playback_
     assert_eq!(store.retranslate("again", &previous, "m").unwrap_err(), crate::store::REMAKE_UNFINISHED);
     assert!(store.job("again").unwrap().is_none());
     assert_eq!(store.job("remake-w").unwrap().unwrap().stage, "failed");
-    let played = crate::api::subtitles(&store, &key).unwrap();
+    let mut played = crate::api::subtitles(&store, &key).unwrap();
+    // The served version is identified by a digest; this check is about which
+    // saved version and times are played, not about the digest value.
+    assert_eq!(played["subtitle_version_digest"].as_str().map(str::len), Some(64));
+    played.as_object_mut().unwrap().remove("subtitle_version_digest");
     assert_eq!(played, serde_json::json!({"video_key": key, "duration_ms": 106_000, "source_language": "en", "cues": [{"seq": 0, "start_ms": 500, "end_ms": 1_400, "text_ko": "예전 번역"}]}));
     // Once the selected version is restored, it can be re-translated again.
     store.restore_translation(&key, &selected).unwrap();

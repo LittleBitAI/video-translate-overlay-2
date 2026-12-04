@@ -232,6 +232,7 @@ impl Store {
             db.execute("DELETE FROM cue WHERE video_key=?", p![key])?;
             db.execute("DELETE FROM playback WHERE video_key=?", p![key])?;
             db.execute("DELETE FROM summary WHERE video_key=?", p![key])?;
+            super::explanation_store::delete_content(db, key)?;
             db.execute("DELETE FROM job WHERE video_key=?", p![key])?;
             db.execute("DELETE FROM video WHERE video_key=?", p![key])?;
             if let Some(url) = inspected_url {

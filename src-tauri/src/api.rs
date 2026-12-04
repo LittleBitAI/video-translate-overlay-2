@@ -431,12 +431,14 @@ fn get_job_in(library: &crate::library_scope::Library<'_>, page_url: &str) -> Ap
     if let Some((token, complete)) = store.deleted(&key)? { return Err(deleted_error(token, complete)); }
     let job = store.latest_job(&key)?.ok_or_else(|| err(404, "no_job", "이 영상의 작업이 없습니다."))?;
     let title = store.video(&key)?.map(|v| v.title).unwrap_or_default();
-    // The video's cost shown with the job: its translation and every 요약 call.
-    // `summary_cost_krw` is there only once a call was made, which needs ready
-    // subtitles, so a job that is still running for the first time shows none.
+    // The video's cost shown with the job: its translation, every 요약 call and
+    // every explanation attempt of the current video entry. Each attempt's
+    // recorded cost counts once; an unknown cost is reported, never treated as
+    // zero. The explanation fields appear once the video has an attempt.
     let row = store.summary(&key)?;
     let summarized = row.is_some();
     let summary = row.unwrap_or(crate::store::Summary { body: None, input: 0, output: 0, cost_krw: 0.0, failure: None });
+    let (explained, attempts, unknown) = store.explanation_cost(&key)?;
     let mut body = json!({
         "job_id": job.id,
         "video_key": key,
@@ -448,10 +450,14 @@ fn get_job_in(library: &crate::library_scope::Library<'_>, page_url: &str) -> Ap
         "failure_reason": job.failure_reason,
         "input_amount": job.input_amount.saturating_add(summary.input),
         "output_amount": job.output_amount.saturating_add(summary.output),
-        "cost_krw": job.cost_krw + summary.cost_krw,
+        "cost_krw": job.cost_krw + summary.cost_krw + explained,
         "notified": job.notified,
     });
     if summarized { body["summary_cost_krw"] = json!(summary.cost_krw); }
+    if attempts > 0 {
+        body["explanation_cost_krw"] = json!(explained);
+        body["explanation_cost_unknown"] = json!(unknown > 0);
+    }
     Ok(body)
     })
 }
@@ -473,19 +479,27 @@ pub(crate) fn subtitles(store: &crate::store::Store, video_key: &str) -> ApiResu
         return Err(err(409, "not_ready", "자막을 만드는 중입니다. 다 되면 알림으로 알려 드립니다."));
     }
     // A re-make's draft in the cue table is not the selected version: that one is served as saved.
+    // `subtitle_version_digest` identifies exactly the cues this answer serves, so an explanation
+    // request can prove it selected the same saved version before any model call.
     if let Some(saved) = store.covered_by_remake(video_key)? {
-        let cues: Vec<Value> = saved.cues.iter().enumerate()
-            .map(|(seq, c)| json!({"seq": seq, "start_ms": c.start_ms, "end_ms": c.end_ms, "text_ko": c.text_ko}))
+        let version: Vec<crate::store::Cue> = saved.cues.iter().enumerate()
+            .map(|(seq, c)| crate::store::Cue { seq: seq as i64, start_ms: c.start_ms, end_ms: c.end_ms, source_text: c.source_text.clone(), text_ko: Some(c.text_ko.clone()) })
+            .collect();
+        let digest = crate::explanation::subtitle_version_digest(&version);
+        let cues: Vec<Value> = version.iter()
+            .map(|c| json!({"seq": c.seq, "start_ms": c.start_ms, "end_ms": c.end_ms, "text_ko": c.text_ko}))
             .collect();
         return Ok(json!({
             "video_key": video.video_key,
             "duration_ms": saved.duration_ms,
             "source_language": saved.source_language.unwrap_or_else(|| "und".into()),
+            "subtitle_version_digest": digest,
             "cues": cues,
         }));
     }
-    let cues: Vec<Value> = store
-        .cues(video_key)?
+    let version = store.cues(video_key)?;
+    let digest = crate::explanation::subtitle_version_digest(&version);
+    let cues: Vec<Value> = version
         .into_iter()
         .map(|c| json!({"seq": c.seq, "start_ms": c.start_ms, "end_ms": c.end_ms, "text_ko": c.text_ko.unwrap_or(c.source_text)}))
         .collect();
@@ -493,6 +507,7 @@ pub(crate) fn subtitles(store: &crate::store::Store, video_key: &str) -> ApiResu
         "video_key": video.video_key,
         "duration_ms": video.duration_ms,
         "source_language": video.source_language.unwrap_or_else(|| "und".into()),
+        "subtitle_version_digest": digest,
         "cues": cues,
     }))
 }
@@ -547,6 +562,14 @@ pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args
         "get_subtitles" => get_subtitles_in(&library, s("video_key")),
         "playlist_recommendation" => crate::recommendations::request(&library, s("playlist_id"), s("recommendation_action"), s("video_id")),
         "video_summary" => crate::summary::summary_in(&library, s("video_key"), s("summary_action")),
+        "video_explanations" => match s("explanation_action") {
+            "get" => crate::explanation::list(&library, s("video_key")),
+            "create" => crate::explanation::create(&library, s("video_key"), args),
+            _ => Err(err(400, "bad_explanation", "지원하지 않는 설명 요청입니다.")),
+        },
+        "get_explanation" => crate::explanation::get(&library, s("conversation_id")),
+        "create_explanation_turn" => crate::explanation::turn(&library, s("conversation_id"), args),
+        "save_explanation_visual_state" => crate::explanation::visual_state(&library, s("conversation_id"), args),
         _ => Err(err(404, "no_route", "지원하지 않는 보관함 요청입니다.")),
     }?;
     library.run(|_| Ok(()))?;

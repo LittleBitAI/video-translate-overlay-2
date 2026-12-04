@@ -1,0 +1,2 @@
+1645ff0210578b4ddfde900100c5897cb2aa0ea8c30c59fc4bd2366cb86fadf8 *target/debug/vto-contract-host.exe
+-rwxr-xr-x 2 dasdk 197121 27913728 Dec  4 11:21 target/debug/vto-contract-host.exe

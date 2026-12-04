@@ -1,0 +1,3 @@
+
+warning: `video-translate-overlay` (lib) generated 70 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.28s

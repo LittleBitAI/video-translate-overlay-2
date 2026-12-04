@@ -1,0 +1,49 @@
+   Compiling video-translate-overlay v0.1.9 (C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\src-tauri)
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:26:11
+   |
+26 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:15:15
+   |
+15 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.36s
+     Running unittests src\lib.rs (target\debug\deps\vto-d818737d60631c37.exe)
+
+running 12 tests
+test explanation::live_tests::live_gemini_explains_and_follows_up ... ignored, live provider call: spends the shared US$5 allowance and needs the device Gemini key
+test explanation::tests::rates_switch_on_the_published_date ... ok
+test explanation::tests::selection_uses_utf16_offsets_and_refuses_a_split_surrogate ... ok
+test explanation::tests::the_digest_is_stable_and_covers_every_served_cue_field ... ok
+test explanation::tests::an_envelope_that_breaks_a_rule_is_refused ... ok
+test explanation::tests::the_prompt_resource_is_the_supplied_prompt ... ok
+test explanation::tests::the_passage_keeps_two_sentences_on_each_side_and_only_relevant_terms ... ok
+test explanation::tests::the_envelope_keeps_only_the_known_order_and_fields ... ok
+test explanation::tests::a_follow_up_keeps_history_in_order_and_drops_unasked_visual_programs ... ok
+test explanation::tests::an_oversized_follow_up_is_refused_instead_of_dropped ... ok
+test explanation::flow_tests::signing_out_during_the_call_keeps_the_answer_in_the_account_that_paid ... ok
+test explanation::flow_tests::a_queued_turn_cut_off_by_signing_out_is_failed_in_its_own_library ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 313 filtered out; finished in 0.84s
+

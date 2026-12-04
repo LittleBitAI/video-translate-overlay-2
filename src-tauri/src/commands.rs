@@ -1,4 +1,4 @@
-//! The Tauri side: commands P1-P11 and P19 and the capabilities that decide who may call them.
+//! The Tauri side: commands P1-P11, P19 and P23-P26, and the capabilities that decide who may call them.
 //!
 //! The app's own screen (local origin) may call every command. Site pages in
 //! the in-app browser, where the overlay runs, may call only P6-P8, so a site
@@ -13,9 +13,9 @@ use tauri::ipc::RuntimeAuthority;
 use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved, APP_ACL_KEY};
 use tauri::{Runtime, State};
 
-/// Every registered command, P1 to P22.
-pub const COMMANDS: [&str; 22] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation"];
+/// Every registered command, P1 to P26.
+pub const COMMANDS: [&str; 26] =
+    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state"];
 
 /// The commands a site page (the overlay) may call.
 pub const OVERLAY_COMMANDS: [&str; 3] = ["create_job", "get_job", "get_subtitles"];
@@ -228,6 +228,43 @@ pub async fn video_summary(core: Shared<'_>, video_key: String, summary_action: 
     blocking(move || api::library_request(&core, account_generation, "video_summary", &json!({"video_key":video_key,"summary_action":summary_action}))).await
 }
 
+/// P23: a video's explanation conversations (`get`), or a new explanation of a
+/// selected Korean range (`create`). Local screens only: it spends the key on create.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn video_explanations(
+    core: Shared<'_>, video_key: String, explanation_action: String, account_generation: Option<u64>,
+    subtitle_version_digest: Option<String>, cue_seq: Option<i64>, start_utf16: Option<i64>, end_utf16: Option<i64>, submission_id: Option<String>,
+) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "video_explanations", &json!({
+        "video_key": video_key, "explanation_action": explanation_action, "subtitle_version_digest": subtitle_version_digest,
+        "cue_seq": cue_seq, "start_utf16": start_utf16, "end_utf16": end_utf16, "submission_id": submission_id,
+    }))).await
+}
+
+/// P24: a stored explanation conversation, with no model call. Local screens only.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn get_explanation(core: Shared<'_>, conversation_id: String, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "get_explanation", &json!({"conversation_id":conversation_id}))).await
+}
+
+/// P25: one contextual follow-up (`message`, `submission_id`). Local screens only: it spends the key.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn create_explanation_turn(core: Shared<'_>, conversation_id: String, message: String, submission_id: String, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "create_explanation_turn", &json!({
+        "conversation_id": conversation_id, "message": message, "submission_id": submission_id,
+    }))).await
+}
+
+/// P26: the reader's bounded interaction state for a conversation. Local screens only; no model call.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn save_explanation_visual_state(core: Shared<'_>, conversation_id: String, state: Value, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "save_explanation_visual_state", &json!({"conversation_id":conversation_id,"state":state}))).await
+}
+
 /// Registers the commands and their state on a builder.
 pub fn register<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::Builder<R> {
     handlers(builder.manage(core))
@@ -263,7 +300,11 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         video_summary,
         put_youtube_key,
         delete_youtube_key,
-        playlist_recommendation
+        playlist_recommendation,
+        video_explanations,
+        get_explanation,
+        create_explanation_turn,
+        save_explanation_visual_state
     ])
 }
 
@@ -297,6 +338,24 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("GET", "/jobs") => "get_job",
         ("GET", "/playback") => { args["playback_action"] = json!("get"); "get_job" },
         ("PUT", "/playback") => { args["playback_action"] = json!("set"); "get_job" },
+        ("GET", p) if p.starts_with("/explanations/") => {
+            let id = p.trim_start_matches("/explanations/");
+            if id.is_empty() || id.contains('/') { return None; }
+            args["conversation_id"] = json!(id);
+            "get_explanation"
+        }
+        ("POST", p) if p.starts_with("/explanations/") && p.ends_with("/turns") => {
+            let id = p.trim_start_matches("/explanations/").trim_end_matches("/turns");
+            if id.is_empty() || id.contains('/') { return None; }
+            args["conversation_id"] = json!(id);
+            "create_explanation_turn"
+        }
+        ("PUT", p) if p.starts_with("/explanations/") && p.ends_with("/visual-state") => {
+            let id = p.trim_start_matches("/explanations/").trim_end_matches("/visual-state");
+            if id.is_empty() || id.contains('/') { return None; }
+            args["conversation_id"] = json!(id);
+            "save_explanation_visual_state"
+        }
         (m @ ("GET" | "POST"), p) => {
             let (key, tail) = p.strip_prefix("/videos/")?.split_once('/')?;
             if key.is_empty() {
@@ -307,6 +366,8 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
                 ("GET", "subtitles") => "get_subtitles",
                 ("GET", "summary") => { args["summary_action"] = json!("get"); "video_summary" }
                 ("POST", "summary") => { args["summary_action"] = json!(if args["again"] == true { "again" } else { "make" }); "video_summary" }
+                ("GET", "explanations") => { args["explanation_action"] = json!("get"); "video_explanations" }
+                ("POST", "explanations") => { args["explanation_action"] = json!("create"); "video_explanations" }
                 _ => return None,
             }
         }
@@ -386,6 +447,10 @@ mod tests {
             ("GET", "/browser"),
             ("GET", "/library/data"),
             ("POST", "/library/data"),
+            ("POST", "/videos/yt-abc/explanations"),
+            ("GET", "/explanations/0123456789abcdef0123456789abcdef"),
+            ("POST", "/explanations/0123456789abcdef0123456789abcdef/turns"),
+            ("PUT", "/explanations/0123456789abcdef0123456789abcdef/visual-state"),
         ]
         .iter()
         .map(|(m, p)| route(m, p, &Value::Null).unwrap().0)
@@ -400,6 +465,23 @@ mod tests {
             let (command, args) = route(method, "/videos/yt-abc/summary", &body).unwrap();
             assert_eq!((command, args["video_key"].as_str(), args["summary_action"].as_str()), ("video_summary", Some("yt-abc"), Some(action)));
         }
+        for (method, action) in [("GET", "get"), ("POST", "create")] {
+            let (command, args) = route(method, "/videos/yt-abc/explanations", &json!({"submission_id":"s1"})).unwrap();
+            assert_eq!((command, args["video_key"].as_str(), args["explanation_action"].as_str(), args["submission_id"].as_str()), ("video_explanations", Some("yt-abc"), Some(action), Some("s1")));
+        }
+        let id = "0123456789abcdef0123456789abcdef";
+        for (method, tail, command) in [
+            ("GET", "", "get_explanation"),
+            ("POST", "/turns", "create_explanation_turn"),
+            ("PUT", "/visual-state", "save_explanation_visual_state"),
+        ] {
+            let (got, args) = route(method, &format!("/explanations/{id}{tail}"), &json!({"state":{"a":1}})).unwrap();
+            assert_eq!((got, args["conversation_id"].as_str()), (command, Some(id)));
+            if method == "PUT" { assert_eq!(args["state"], json!({"a":1})); }
+        }
+        assert!(route("GET", "/explanations/", &Value::Null).is_none());
+        assert!(route("POST", &format!("/explanations/{id}/turns"), &Value::Null).is_some());
+        assert!(route("GET", &format!("/explanations/{id}/turns"), &Value::Null).is_none());
         for (method, action) in [("GET", "get"), ("PUT", "set")] {
             let (command, args) = route(method, "/playback", &json!({"position_ms":123})).unwrap();
             assert_eq!(command, "get_job");

@@ -1,0 +1,11 @@
+$ cargo test --locked -p video-translate-overlay --lib commands --jobs 2
+
+running 5 tests
+test commands::tests::routes_cover_every_command ... ok
+test commands::tests::the_api_document_names_each_operation_once_and_declares_its_path_parameters ... ok
+test commands::tests::overlay_capability_grants_only_p6_to_p8 ... ok
+test commands::android_tests::android_site_pages_get_only_p6_to_p8_and_only_on_android ... ok
+test web::tests::the_api_answers_as_the_commands_do_and_p9_gives_back_what_p1_opened ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 320 filtered out; finished in 0.17s
+
