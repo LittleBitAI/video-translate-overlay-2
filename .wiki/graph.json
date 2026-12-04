@@ -114,6 +114,16 @@
    "kind": "link"
   },
   {
+   "a": "docs/design/visual-runtime.md",
+   "b": "docs/evidence/visual-runtime/receipts.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/visual-runtime.md",
+   "b": "docs/design/subtitle-explainer.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/development.md",
    "b": "README.md",
    "kind": "link"
@@ -216,6 +226,11 @@
   {
    "a": "docs/evidence/video-summary/README.md",
    "b": "docs/research/review-video-summary-f4-2.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/visual-runtime/README.md",
+   "b": "docs/evidence/visual-runtime/receipts.md",
    "kind": "link"
   },
   {
@@ -347,9 +362,11 @@
  "orphans": [
   "docs/design/library-acceptance.md",
   "docs/design/library-verification.md",
+  "docs/design/visual-runtime.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/library-rail/README.md",
   "docs/evidence/playlist-recommendations/README.md",
+  "docs/evidence/visual-runtime/README.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f2-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f5-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
@@ -358,10 +375,10 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 45,
-  "linked": 31,
+  "docs": 48,
+  "linked": 32,
   "read": 3,
-  "orphans": 11,
+  "orphans": 13,
   "pages": 7,
   "decisions": 19,
   "injectable_decisions": 4
