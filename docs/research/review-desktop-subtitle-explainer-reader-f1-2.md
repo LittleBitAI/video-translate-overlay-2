@@ -396,7 +396,15 @@ it too. Tests:
 passed; commands 5 passed. The account step of the Windows acceptance now
 signs out and then invokes the companion's `ready` action, requiring the
 retired account's band and reader not to return (`account_ready_replay`);
-`account-left-paused` still checks the immediate closure.
+`account-left-paused` still checks the immediate closure. At `5382846`
+(clean tree) all four runs passed: `collect.mjs 8239 9389
+artifacts/reader-native-final19` → PASS with `account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+(`windows/receipt.json`, app `431659a3…f1c73af`, 94,841,856 bytes),
+`late-confirmation.mjs 8240 9390` → PASS (after_answer 403),
+`load-finished.mjs 8241 9391` → PASS (reader kept), and `browser.mjs 4985
+artifacts/reader-browser-final15` → PASS (`vto-web.exe` `65af84e1…faf9f43d`,
+12,760,576 bytes).
 
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
