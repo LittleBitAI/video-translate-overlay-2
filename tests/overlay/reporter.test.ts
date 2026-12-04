@@ -24,13 +24,14 @@ function lecture() {
   onTestFinished(() => (document.body.innerHTML = ''));
 }
 
-const MISSING: { form: string; status: number }[] = [
+const MISSING: { form: string; status: number; denied?: boolean }[] = [
   { form: 'a 404 answer', status: 404 },
   { form: 'a 410 answer', status: 410 },
   { form: 'a deletion of the served video', status: 0 },
+  { form: 'a 403 on the report before the confirmed grant', status: 404, denied: true },
 ];
 
-test.each(MISSING)('a missing job ($form) does not stop later reports to the companion', async ({ status }) => {
+test.each(MISSING)('a missing job ($form) does not stop later reports to the companion', async ({ status, denied }) => {
   await page.viewport(1280, 800);
   lecture();
   let jobReady = status === 0;
@@ -51,6 +52,9 @@ test.each(MISSING)('a missing job ($form) does not stop later reports to the com
       }
       if (method === 'POST' && path === '/player/report') {
         reports.push(body);
+        // Before the person confirms an embedded player the command refuses
+        // the page's report; that refusal must not silence the reporter.
+        if (denied && !jobReady) return { status: 403, body: { error: 'wrong_page' } };
         // P27 hides the companion when the named job does not exist, and shows
         // it for the served cue; the page's own subtitle follows that answer.
         return body?.subtitle_version_digest === DIGEST

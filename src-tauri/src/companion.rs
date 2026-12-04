@@ -154,12 +154,24 @@ pub fn viewport_of(report: &Value) -> Option<Rect> {
         .then_some(Rect { left: n("left").unwrap_or(0.0), top: n("top").unwrap_or(0.0), width, height })
 }
 
+/// The only cross-key pair the companion handles: a YouTube player inside a
+/// non-YouTube page. Whether the page may show it is the grant's question; the
+/// pair itself is what the app can name without trusting the page.
+pub(crate) fn embedded_pair(caller: &str, page: &str) -> bool {
+    let (Ok(caller_url), Ok(page_url)) = (url::Url::parse(caller), url::Url::parse(page)) else {
+        return false;
+    };
+    crate::youtube::is_youtube(&page_url)
+        && !crate::youtube::is_youtube(&caller_url)
+        && api::video_key(&caller_url) != api::video_key(&page_url)
+}
+
 /// Whether the invoking page may report this video. A page reports its own
-/// video. A lecture page may also show a YouTube player in a frame: that page
-/// made the video's job through its webview (the user pressed detection there,
-/// which is how the grant is recorded), and the frame reports the player's own
-/// YouTube URL. A stored video the page never made has no grant, and a YouTube
-/// page may not report a different YouTube video.
+/// video. A YouTube player in another page needs the person's confirmation:
+/// the app asks in its own window whether this page may show this video's
+/// companion, and only that answer records the grant. A page asking the app to
+/// make or reuse a job is not the answer, and a YouTube page may not report a
+/// different YouTube video.
 fn may_report(browser: &dyn crate::Browser, caller: &str, page: &str) -> bool {
     let (Ok(caller_url), Ok(page_url)) = (url::Url::parse(caller), url::Url::parse(page)) else {
         return false;
@@ -167,9 +179,7 @@ fn may_report(browser: &dyn crate::Browser, caller: &str, page: &str) -> bool {
     if api::video_key(&caller_url) == api::video_key(&page_url) {
         return true;
     }
-    crate::youtube::is_youtube(&page_url)
-        && !crate::youtube::is_youtube(&caller_url)
-        && browser.video_granted(caller, &api::video_key(&page_url))
+    embedded_pair(caller, page) && browser.video_granted(caller, &api::video_key(&page_url))
 }
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
@@ -567,7 +577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lecture_page_reports_the_youtube_player_only_after_making_its_job() {
+    fn a_lecture_page_reports_the_youtube_player_only_after_the_confirmation() {
         let (mut core, digest) = seeded("embed");
         let mut capture = Capture::default();
         capture.subtitle = Arc::new(Mutex::new(false));
@@ -576,22 +586,22 @@ mod tests {
         let lecture = "https://lectures.example.org/course/attention";
         let other_lecture = "https://lectures.example.org/course/another";
         let other_youtube = "https://www.youtube.com/watch?v=zzzzzzzzzzz";
-        // Without a grant for the video, every form is refused: the stored
-        // video has no frame association with the caller.
+        // Without the person's answer for the video, every form is refused:
+        // no prompt answered means no association with the caller.
         for (caller, page, form) in [
             (lecture, PAGE, "another page's stored video"),
-            (other_lecture, PAGE, "a stored video from a page that never made it"),
+            (other_lecture, PAGE, "a stored video from a page that never confirmed it"),
             (other_youtube, PAGE, "a YouTube page naming another video"),
-            (lecture, other_youtube, "a video this page never made"),
+            (lecture, other_youtube, "a video this page never confirmed"),
         ] {
             let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
-            assert_eq!(denied.status, 403, "{form} was accepted without a grant");
+            assert_eq!(denied.status, 403, "{form} was accepted without the confirmation");
         }
         assert!(reports.lock().unwrap().is_empty());
 
-        // The page made the video's job through its own webview (the user
-        // pressed detection there); the frame's own URL is then accepted and
-        // the served text is resolved from that video's library entry.
+        // The person confirmed the pair (the production issuer is covered by
+        // commands::tests::create_job_asks_the_person_before_granting_a_foreign_youtube_video);
+        // the frame's own URL is then accepted and the served text is resolved.
         core.svc.browser.grant_video(lecture, KEY);
         let reply = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));

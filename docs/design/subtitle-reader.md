@@ -172,16 +172,18 @@ The site overlay receives only the two narrow commands:
   borrow another video's subtitles. The one accepted pair with different keys
   is a lecture page forwarding the player in its YouTube frame (the page's own
   key is not YouTube, the player's is), and only while that page holds a
-  **grant**: the association with an active player is not the stored video but
-  "this page made this video's job through its webview in this run". The app
-  records the pair (invoking webview's address, video key) from the page's
-  latest `create_job`, which takes the address from the webview rather than
-  the page's message, and clears it on navigation. A stored video the page never made —
-  whatever YouTube URL it names — has no grant and is refused with 403, as is
-  a YouTube page naming a different video. Grants do not survive an app
-  restart, so an embedded player in a page reopened after a restart shows the
-  app's ordinary subtitles until the page presses detection again, which
-  re-records the grant (direct YouTube pages need none). The command requires
+  **confirmation**: the person answered, in an app-owned native dialog that a
+  page can neither show nor click, that this page may show this video's
+  companion. The dialog names the invoking page's host and the stored video's
+  title, and `create_job` asks it only for the one cross-page pair, only from
+  the site webview's own address, and only while the pair is not already
+  confirmed. Yes records the pair (webview address, video key); No records
+  nothing and leaves the page's own overlay subtitles in place. Asking the app
+  for a job — even the free reuse of a stored ready video — is not the answer
+  and grants nothing. A stored video nobody confirmed — whatever YouTube URL it
+  names — has no grant and is refused with 403, as is a YouTube page naming a
+  different video. The grant is cleared on navigation, so a reloaded or
+  reopened page asks again (direct YouTube pages need none). The command requires
   the account ticket before anything changes, retire included, resolves the
   served text from the backend (it never accepts transcript text), and cannot
   create or read an explanation, spend, or read a credential. The reply

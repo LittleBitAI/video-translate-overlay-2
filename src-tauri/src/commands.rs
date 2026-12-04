@@ -176,14 +176,27 @@ pub async fn delete_api_key(core: Shared<'_>) -> ApiResult {
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
     let core = core.inner().clone();
-    // The invoking page is the one this job is granted to: a lecture page may
-    // report a YouTube player it made a job for, and no other page may.
+    // The invoking webview's own address, never a page-supplied one.
     let caller = webview.url().ok().map(|u| u.to_string());
     blocking(move || {
-        let result = api::library_request(&core, account_generation, "create_job", &json!({"page_url":page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}));
+        let result = api::library_request(&core, account_generation, "create_job", &json!({"page_url":&page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}));
         if let (Ok(reply), Some(caller)) = (&result, caller) {
             if let Some(key) = reply["video_key"].as_str() {
-                core.svc.browser.grant_video(&caller, key);
+                // A YouTube player inside another page is the one cross-page
+                // pair the companion can show, and asking for its job proves
+                // nothing: any page can ask the app for any video. The person
+                // answers in app-owned UI the page cannot forge, and only then
+                // is the pair recorded. Other hosts have no one to ask.
+                if crate::companion::embedded_pair(&caller, &page_url) && !core.svc.browser.video_granted(&caller, key) {
+                    // The stored title, not the page's label, names the video.
+                    let video_title = api::library_request(&core, account_generation, "get_job", &json!({"page_url": &page_url}))
+                        .ok()
+                        .and_then(|job| job["title"].as_str().map(str::to_string))
+                        .unwrap_or_default();
+                    if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) {
+                        core.svc.browser.grant_video(&caller, key);
+                    }
+                }
             }
         }
         result
@@ -486,6 +499,99 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len(), "repeated operationId in {ids:?}");
+    }
+
+    /// The production issuer, not a manual grant: the page asking for any
+    /// stored video's job proves nothing, and create_job records a pair only
+    /// from the person's answer in app-owned UI.
+    #[test]
+    fn create_job_asks_the_person_before_granting_a_foreign_youtube_video() {
+        use std::sync::Mutex;
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+        const PAGE: &str = "https://www.youtube.com/watch?v=kCc8FmEb1nY";
+        const OTHER_VIDEO: &str = "https://www.youtube.com/watch?v=zzzzzzzzzzz";
+        const KEY: &str = "kCc8FmEb1nY";
+        const LECTURE: &str = "https://lectures.example.org/unrelated";
+
+        #[derive(Default)]
+        struct Person {
+            allow: std::sync::Arc<Mutex<bool>>,
+            prompts: std::sync::Arc<Mutex<Vec<(String, String, String)>>>,
+            grant: std::sync::Arc<Mutex<Option<(String, String)>>>,
+            reports: std::sync::Arc<Mutex<Vec<Value>>>,
+        }
+        impl crate::Browser for Person {
+            fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+            fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+            fn confirm_embedded(&self, caller: &str, page: &str, title: &str) -> bool {
+                self.prompts.lock().unwrap().push((caller.into(), page.into(), title.into()));
+                *self.allow.lock().unwrap()
+            }
+            fn grant_video(&self, caller: &str, key: &str) { *self.grant.lock().unwrap() = Some((caller.into(), key.into())); }
+            fn video_granted(&self, caller: &str, key: &str) -> bool {
+                self.grant.lock().unwrap().as_ref().is_some_and(|(c, k)| c == caller && k == key)
+            }
+            fn companion_report(&self, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
+            fn companion_hide(&self) -> bool { true }
+        }
+
+        // A stored ready YouTube job: the reuse path answers without a player
+        // or media probe, so a page can ask for this key for free.
+        let dir = std::env::temp_dir().join(format!("vto-issuer-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut core = crate::pipeline::worker_tests::idle_core(&dir, "");
+        core.store.create_job("j", KEY, PAGE, "youtube", "Attention", 60_000, None, "gemini").unwrap();
+        core.store.save_window("j", KEY, 0, &[crate::sentences::Cue { start_ms: 0, end_ms: 4_000, text: "Attention is all you need.".into() }], None, None).unwrap();
+        core.store.set_translations("j", &[(0, "어텐션만 있으면 됩니다.".into())]).unwrap();
+        core.store.finish("j").unwrap();
+        let digest = crate::explanation::subtitle_version_digest(&core.store.cues(KEY).unwrap());
+        let person = Person::default();
+        let (allow, prompts, grant, reports) = (person.allow.clone(), person.prompts.clone(), person.grant.clone(), person.reports.clone());
+        core.svc.browser = Box::new(person);
+        let core = Arc::new(core);
+        let app = mock_builder().manage(Arc::clone(&core)).build(mock_context(noop_assets())).unwrap();
+        WebviewWindowBuilder::new(&app, "site", WebviewUrl::External(LECTURE.parse().unwrap())).build().unwrap();
+        let webview = app.get_webview("site").unwrap();
+        let caller = webview.url().expect("the mock webview's own address").to_string();
+        assert_eq!(caller, LECTURE, "the command reads the webview's own address");
+        let body = json!({
+            "page_url": PAGE, "navigation": 3, "player": "player-1", "playing": true, "ad": false,
+            "cue_seq": 0, "subtitle_version_digest": digest,
+            "video_rect": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "subtitle_rect": {"left": 400, "top": 760, "width": 800, "height": 64},
+            "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "dpr": 1.25, "font_px": 48,
+        });
+        let ask = || tauri::async_runtime::block_on(create_job(app.state::<Arc<Core>>(), app.get_webview("site").unwrap(), PAGE.into(), None, None, Some(60_000), None, None, None)).unwrap();
+
+        // Asking for the job is not the answer: declined, nothing is granted
+        // and the report is refused as a foreign page's.
+        let reply = ask();
+        assert_eq!(reply["reused"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 1, "the person is asked about the pair");
+        assert!(grant.lock().unwrap().is_none(), "a declined prompt granted the pair");
+        let denied = crate::companion::report(&core, None, Some(&caller), &body).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
+
+        // The person's answer is the grant: the same pair now reports and the
+        // served cue resolves; the stored title named the video in the prompt.
+        *allow.lock().unwrap() = true;
+        let _ = ask();
+        assert_eq!(*grant.lock().unwrap(), Some((caller.clone(), KEY.to_string())));
+        assert_eq!(prompts.lock().unwrap()[1].2, "Attention");
+        let ok = crate::companion::report(&core, None, Some(&caller), &body).unwrap();
+        assert_eq!(ok["active"], true);
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!((payload["video_key"].as_str(), payload["cue_text"].as_str()), (Some(KEY), Some("어텐션만 있으면 됩니다.")));
+
+        // The pair is one caller and one video: neither another lecture page
+        // nor another YouTube video borrows it.
+        for (other_caller, page) in [("https://lectures.example.org/another", PAGE), (LECTURE, OTHER_VIDEO)] {
+            let borrowed = crate::companion::report(&core, None, Some(other_caller), &json!({ "page_url": page, "navigation": 3, "player": "player-1", "playing": true, "ad": false, "cue_seq": 0, "subtitle_version_digest": digest, "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900} })).unwrap_err();
+            assert_eq!(borrowed.status, 403, "{other_caller} borrowed the pair for {page}");
+        }
     }
 
     #[test]

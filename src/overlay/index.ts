@@ -227,7 +227,11 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     request('POST', '/player/report', body)
       .then((r) => {
         if (destroyed || mine !== reportSeq) return;
-        if (r.status === 403 || r.status === 404) { reporterOff = true; return; }
+        // A refused or missing report is not the page's retirement: before the
+        // person confirms an embedded player the command answers 403, and the
+        // reports after the confirmed job must still arrive. Only the page
+        // leaving its document or the account changing ends reporting.
+        if (r.status === 403 || r.status === 404) return;
         if (r.body?.error === 'account_changed') { retireAccount(); return; }
         if (r.status !== 200) return;
         // The companion owns the band once it is ready; if it cannot be made,

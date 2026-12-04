@@ -120,12 +120,21 @@ pub trait Browser: Send + Sync {
     fn navigate(&self, url: &str, overlay: bool) -> Result<(), String>;
     /// Deletes cookies and site storage.
     fn clear_site_data(&self) -> Result<(), String>;
-    /// The page at `caller` made this video's job through its webview: the
-    /// frame player a lecture page actually granted. Cleared on navigation.
+    /// The person answered, in app-owned UI a page cannot forge, that the page
+    /// at `caller` may show this video's companion. Only then is the pair
+    /// stored; a page asking for a job is not evidence of an embedded player.
     fn grant_video(&self, _caller: &str, _video_key: &str) {}
-    /// Whether this page made this video's job in this run; P27 accepts a
-    /// YouTube player for another subject page only with this association.
+    /// Whether the person confirmed this page/video pair in this run. P27
+    /// accepts a YouTube player for another subject page only with it, and it
+    /// is cleared on navigation.
     fn video_granted(&self, _caller: &str, _video_key: &str) -> bool {
+        false
+    }
+    /// Asks the person whether this external page may show this YouTube
+    /// video's companion; `title` is the stored video's title. False when
+    /// declined or when this host has no app-owned UI to ask in. `caller` is
+    /// the webview's own address, never a page-supplied one.
+    fn confirm_embedded(&self, _caller: &str, _page_url: &str, _title: &str) -> bool {
         false
     }
     /// P27: shows the page's resolved subtitle band and reader in the app-owned

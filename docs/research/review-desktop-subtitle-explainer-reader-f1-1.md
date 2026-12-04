@@ -231,7 +231,58 @@ Add a production-issuer test using the existing mock-runtime pattern (app.rs:763
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed 2026-12-04 on Windows, branch `desktop-subtitle-explainer-reader`.
+
+Reproduction, through the production issuer: the new test
+`commands::tests::create_job_asks_the_person_before_granting_a_foreign_youtube_video`
+builds a mock-runtime site webview at an unrelated lecture address, seeds the
+stored ready YouTube job, calls the real `create_job` for that video's URL,
+then calls `companion::report` as that page. With the pre-fix unconditional
+grant restored for the check (`grant_video` straight after `create_job`), the
+test failed at "the person is asked about the pair" (0 prompts, 1 expected):
+the declined pair was granted and the report accepted — the finding through
+the production path, not a manual grant. `cargo test --locked
+-p video-translate-overlay --features app --lib commands --jobs 2`.
+
+Fix, the page's first recommendation (person confirmation): `create_job` asks
+`Browser::confirm_embedded` only for the one cross-page pair
+(`companion::embedded_pair`), only from the site webview's own address, and
+only while the pair is not already confirmed. `app.rs` answers it with an
+app-owned `MessageBoxW` naming the page host and the stored video's title
+(Yes/No, No default); Yes records the grant, No records nothing and the page
+keeps its own overlay subtitles. With the fix the same test passes: declined →
+no grant and `403 wrong_page`; confirmed → the grant, the stored cue resolved;
+another caller and another video do not borrow the pair. The engine-attested
+`WebMessageReceived.Source` channel was not taken: its availability on
+youtube.com is an open WebView2 bug (S3) and cannot be exercised offline,
+while the confirmation is app-owned UI the page cannot forge and is testable
+with an injected confirmer.
+
+The same refusal had a second consequence, fixed in the same commit
+(`F14`): `src/overlay/index.ts` turned reporting off permanently on a 403.
+A lecture page's bare report before the confirmation would then silence the
+player even after the person confirmed. It no longer stops on 403/404, and
+the `tests/overlay/reporter.test.ts` table gained a "403 on the report before
+the confirmed grant" form that asserts the later reports still arrive
+(`npx vitest run tests/overlay/reporter.test.ts` → 4 passed).
+
+Other places the same rule reaches, counted: (1) the issuer,
+`commands::create_job` — fixed; (2) the reporter's 403 consequence above —
+fixed; (3) `TauriBrowser::confirm_embedded` in `app.rs` is the only confirmer,
+and its caller check keeps the app's own watch screen (a different webview
+address) from prompting or granting; (4) `companion::may_report` still trusts
+only the stored pair, now documented as the person's answer.
+
+The Windows acceptance was re-run at the commit carrying this result
+(`docs/evidence/subtitle-explainer-reader/scripts/collect.mjs`): the loopback
+lecture page asks the real app's dialog for the stored YouTube video, No is
+answered and the report is refused, Yes is answered and the report is
+followed by the companion; the prompt PNG and the receipt are committed under
+`docs/evidence/subtitle-explainer-reader/windows/`. The fixture is loopback,
+so this exercises the dialog and the production issuer against a stored
+YouTube job rather than a live youtube.com embed — that limit remains.
+
+Fix commit: the commit titled "설명 읽기의 임베드 승인을 사람의 확인으로 발급하고 403이 보고를 끄지 않게 한다" that carries this result.
 
 ## Unresolved limits
 

@@ -488,6 +488,66 @@ try {
   await companion.getByRole('button', { name: '설명 닫기' }).click();
   await until(() => companion.evaluate(() => !document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader closed after the settings check');
 
+  // An embedded player's grant is the person's answer in the app's own dialog,
+  // not the page's request: the lecture page asks to show a stored YouTube
+  // video. Declined, the report is refused; confirmed, the companion follows
+  // that stored cue. The stored ready job makes the request free.
+  const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
+  const YK = 'kCc8FmEb1nY';
+  const EMBED_PROMPT = '자막 표시 확인'; // app.rs EMBED_PROMPT_TITLE
+  const embedDigest = (await invoke(main, 'get_subtitles', { video_key: YK, account_generation: status.generation })).subtitle_version_digest;
+  if (!embedDigest) throw new Error('the stored YouTube video has no served subtitles');
+  await companion.evaluate(() => {
+    window.__reports = [];
+    const orig = window.vtoReport;
+    window.vtoReport = (p) => { window.__reports.push(p); return orig(p); };
+  });
+  const askEmbed = () => site.evaluate(({ url, generation }) => {
+    window.__vtoPrompt = null;
+    window.__TAURI_INTERNALS__.invoke('create_job', { page_url: url, duration_ms: 3000, title: 'Attention (embedded)', account_generation: generation })
+      .then((reply) => { window.__vtoPrompt = { reply }; })
+      .catch((error) => { window.__vtoPrompt = { status: error?.status, error: error?.error }; });
+  }, { url: YT, generation: status.generation });
+  const answerPrompt = async (button, capture) => {
+    const dialog = await until(() => display('-Action', 'dialog', '-Title', EMBED_PROMPT), (d) => d.found === true, 'embedded confirmation dialog', 20_000);
+    const png = capture ? display('-Action', 'capture', '-Title', EMBED_PROMPT, '-Out', join(out, capture)) : null;
+    return { dialog, png, click: display('-Action', 'dialog', '-Title', EMBED_PROMPT, '-Button', String(button)) };
+  };
+  const embedReport = () => site.evaluate(async ({ url, generation, digest }) => {
+    try {
+      const reply = await window.__TAURI_INTERNALS__.invoke('player_report', { report: {
+        page_url: url, navigation: 9, player: 'embed01', playing: true, ad: false,
+        cue_seq: 0, subtitle_version_digest: digest,
+        video_rect: { left: 0, top: 0, width: innerWidth, height: innerHeight },
+        subtitle_rect: { left: 0, top: innerHeight - 120, width: innerWidth, height: 60 },
+        viewport: { width: innerWidth, height: innerHeight }, dpr: devicePixelRatio, font_px: 32,
+      }, account_generation: generation });
+      return { reply };
+    } catch (error) { return { status: error?.status, error: error?.error }; }
+  }, { url: YT, generation: status.generation, digest: embedDigest });
+
+  await askEmbed();
+  const declined = await answerPrompt(7, 'embedded-confirmation.png'); // IDNO
+  receipt.steps.embedded_prompt_png = declined.png;
+  const declinedJob = await until(() => site.evaluate(() => window.__vtoPrompt), (p) => !!p, 'declined create_job answer', 20_000);
+  if (declinedJob.reply?.reused !== true) throw new Error(`the stored job was not reused: ${JSON.stringify(declinedJob)}`);
+  const refused = await embedReport();
+  if (refused?.status !== 403) throw new Error(`a declined prompt still allowed the report: ${JSON.stringify(refused)}`);
+  await askEmbed();
+  const confirmed = await answerPrompt(6); // IDYES
+  const confirmedJob = await until(() => site.evaluate(() => window.__vtoPrompt), (p) => !!p, 'confirmed create_job answer', 20_000);
+  if (confirmedJob.reply?.reused !== true) throw new Error(`the stored job was not reused: ${JSON.stringify(confirmedJob)}`);
+  const followed = await embedReport();
+  if (followed?.reply?.active !== true) throw new Error(`the confirmed report was refused: ${JSON.stringify(followed)}`);
+  await until(() => companion.evaluate((key) => window.__reports.some((p) => p.video_key === key && p.cue_text === '어텐션만 있으면 됩니다.'), YK), (v) => v, 'confirmed embedded cue followed');
+  receipt.steps.embedded_confirmation = {
+    dialog: { declined: declined.dialog, confirmed: confirmed.dialog },
+    reused: [declinedJob.reply.reused, confirmedJob.reply.reused],
+    refused,
+    followed,
+    cues: await companion.evaluate((key) => window.__reports.filter((p) => p.video_key === key).map((p) => p.cue_text), YK),
+  };
+
   // Account retirement closes the reader and leaves the player paused.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();

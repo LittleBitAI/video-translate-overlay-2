@@ -6,13 +6,14 @@
 # P/Invoke only; nothing is sent anywhere. The caller must be in the same
 # interactive session as the app (it is: both are started by the acceptance).
 param(
-  [ValidateSet('info', 'capture', 'close', 'move', 'scale', 'probe')] [string]$Action = 'info',
+  [ValidateSet('info', 'capture', 'close', 'move', 'scale', 'probe', 'dialog')] [string]$Action = 'info',
   [string]$Title = '영상',
   [string]$Out,
   [string]$Device = 'DISPLAY2',
   [int]$X = 0,
   [int]$Y = 0,
-  [int]$Rel = 1
+  [int]$Rel = 1,
+  [int]$Button = 6
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +62,8 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
@@ -82,6 +85,22 @@ public static class Native {
       return true;
     }, IntPtr.Zero);
     return found;
+  }
+  /// A message box by its window title: class #32770 is the dialog class.
+  public static IntPtr FindDialog(string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      var s = new StringBuilder(512); GetWindowText(h, s, 512);
+      if (s.ToString() == title && Class(h) == "#32770") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static bool ClickButton(IntPtr dialog, int id) {
+    var b = GetDlgItem(dialog, id);
+    if (b == IntPtr.Zero) return false;
+    SendMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
+    return true;
   }
   public static string Text(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
   public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
@@ -206,6 +225,15 @@ switch ($Action) {
     $dpi = [Native]::GetDpiForWindow($f.Handle)
     $f.Close()
     [ordered]@{ device = $Device; window_dpi = $dpi } | ConvertTo-Json -Compress
+  }
+  'dialog' {
+    # The app-owned confirmation is a native message box: its Yes/No button is
+    # clicked from outside the page, which is exactly what a page cannot do.
+    $d = [Native]::FindDialog($Title)
+    if ($d -eq [IntPtr]::Zero) { [ordered]@{ found = $false; title = $Title } | ConvertTo-Json -Compress; exit 0 }
+    $clicked = [Native]::ClickButton($d, $Button)
+    Start-Sleep -Milliseconds 150
+    [ordered]@{ found = $true; button = $Button; clicked = $clicked; open = [Native]::IsWindow($d) } | ConvertTo-Json -Compress
   }
   default {
     if ($h -eq [IntPtr]::Zero) { [ordered]@{ found = $false; title = $Title } | ConvertTo-Json -Compress -Depth 5; exit 0 }

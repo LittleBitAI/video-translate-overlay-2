@@ -179,6 +179,22 @@ impl Browser for TauriBrowser {
     fn video_granted(&self, caller: &str, video_key: &str) -> bool {
         self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
     }
+    fn confirm_embedded(&self, caller: &str, _page_url: &str, title: &str) -> bool {
+        #[cfg(windows)]
+        {
+            let Ok(app) = app(&self.0) else { return false; };
+            // Only the site window's external page asks. The app's own watch
+            // screen is the person's own choice already and never needs a grant.
+            let Some(site) = app.get_webview(SITE) else { return false; };
+            if !site.url().is_ok_and(|u| u.as_str() == caller) { return false; }
+            return embedded_confirmation(&app, caller, title);
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (caller, title);
+            false
+        }
+    }
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
         self.companion_retire();
         // A grant belongs to the page that made it; a new page must earn its own.
@@ -731,6 +747,33 @@ fn foreground(app: &AppHandle<Wry>, window_label: Option<&str>) {
         }
         NOTICE_OPEN.store(false, Ordering::SeqCst);
     });
+}
+
+/// The app-owned answer an embedded player needs: a page cannot click this
+/// dialog or answer it, so the pair it confirms is the person's, not the page's.
+/// The title matches what the acceptance fixture looks for.
+const EMBED_PROMPT_TITLE: &str = "자막 표시 확인";
+
+#[cfg(windows)]
+fn embedded_confirmation(app: &AppHandle<Wry>, caller: &str, title: &str) -> bool {
+    #[link(name = "user32")]
+    extern "system" { fn MessageBoxW(parent: *mut std::ffi::c_void, text: *const u16, title: *const u16, flags: u32) -> i32; }
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let origin = url::Url::parse(caller).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| caller.to_string());
+    let video = if title.trim().is_empty() { "유튜브 영상".to_string() } else { format!("\"{}\"", title.trim()) };
+    let caption = wide(EMBED_PROMPT_TITLE);
+    let text = wide(&format!(
+        "{origin} 페이지의 {video} 자막과 설명을 이 화면에 표시할까요?\n\n예: 이 페이지에서 설명과 기록을 엽니다.\n아니요: 이 페이지의 자막만 표시합니다."
+    ));
+    let parent = app.get_window(SITE).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let (reply, action) = std::sync::mpsc::channel();
+    // The modal belongs to the window's UI thread; only this worker waits.
+    // Yes/No with No as the default: an accidental Enter declines.
+    let shown = app.run_on_main_thread(move || {
+        let result = unsafe { MessageBoxW(parent as *mut _, text.as_ptr(), caption.as_ptr(), 0x4 | 0x20 | 0x100 | 0x10000) }; // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
+        let _ = reply.send(result);
+    });
+    shown.is_ok_and(|_| matches!(action.recv(), Ok(6)))
 }
 
 fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::Window<Wry>, update: &crate::updates::Update) -> Result<bool, String> {

@@ -79,6 +79,9 @@ path, both through the one `Explainer` component.
   receipt, and the collector exited non-zero.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
+- `embedded-confirmation.png`: the app-owned Yes/No dialog the lecture page's
+  request to show a stored YouTube video produced. The page cannot draw or
+  click it; the acceptance answers it from outside the app.
 
 The receipt for the run records:
 
@@ -95,12 +98,18 @@ The receipt for the run records:
 - P28 `pause` and `play` delivered to the site overlay (`__vtoPlayback`,
   captured in the page), and Return resumed only after the pause;
 - a report or retire naming another page's video returned `403 wrong_page`
-  before the companion changed. The embedded YouTube form is covered by
-  `src-tauri/src/companion.rs`, which needs no window: a lecture page's frame
-  report is accepted only for the video that page made or reused through its
-  own `create_job` (the grant), and refused with 403 for a stored video the
-  page never made, for another lecture, and for a YouTube page naming another
-  video; a grant is not borrowed by another page or video;
+  before the companion changed. The embedded YouTube form is covered without a
+  window by the Rust tests: a lecture page's frame report is accepted only for
+  the video the person confirmed in the app's own dialog, refused with 403 for
+  a stored video nobody confirmed, for another lecture, and for a YouTube page
+  naming another video; a confirmation is not borrowed by another page or
+  video (`create_job_asks_the_person_before_granting_a_foreign_youtube_video`
+  and `a_lecture_page_reports_the_youtube_player_only_after_the_confirmation`);
+- the embedded confirmation ran in the app too: from the loopback lecture
+  page, `create_job` for a stored YouTube video's URL asked the app-owned
+  dialog (`embedded-confirmation.png`, title `자막 표시 확인`), whose No
+  answer left the report refused (403) and whose Yes answer let the same
+  report through, with the companion following the stored YouTube cue;
 - a deleted video's `410` from the job lookup is treated as absence: the
   companion is hidden instead of keeping its last cue
   (`a_deleted_video_hides_the_companion_instead_of_erroring`), and the
@@ -137,8 +146,12 @@ The receipt for the run records:
   the production one.
 - The evidence commit differs from the built head only in `docs/evidence`;
   the executable hashes and embedded build head above name the code that ran.
-- A grant does not survive an app restart: an embedded player in a page
-  reopened after restart shows the app's ordinary subtitles until detection is
-  pressed again there, which records the grant (a direct YouTube page needs
-  none). The native run's restart step reopened the direct page.
+- A confirmation does not survive an app restart or a navigation: an embedded
+  player in a page reopened afterwards shows the app's ordinary subtitles until
+  the person answers the dialog again (a direct YouTube page needs none). The
+  native run's restart step reopened the direct page.
+- The Windows fixture is loopback: the embedded-confirmation step asks the real
+  dialog for a stored YouTube video and reports it from the lecture page, not
+  from a live youtube.com iframe. The frame-forwarding path itself is covered
+  by `src/overlay/page.ts` and the browser tests, not by this native run.
 - The Android task's reader integration is not covered here.
