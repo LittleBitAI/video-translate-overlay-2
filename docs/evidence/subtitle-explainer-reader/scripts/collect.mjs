@@ -435,9 +435,12 @@ try {
   // The reader webview is placed over the whole site window: the companion
   // page now has the page's own viewport, and the OS shows two full-size
   // webview children instead of the site's page and the band.
-  const widths = reloadReader.window.children.filter((c) => c.visible).map((c) => c.width);
-  const heights = reloadReader.window.children.filter((c) => c.visible).map((c) => c.height);
-  reloadReader.full_children = reloadReader.window.children.filter((c) => c.visible && c.width >= Math.max(...widths) - 3 && c.height >= Math.max(...heights) - 3).length;
+  const fullWebviews = (info) => {
+    const views = info.children.filter((c) => c.visible && c.class === 'WRY_WEBVIEW');
+    return views.filter((c) => c.width >= Math.max(...views.map((v) => v.width)) - 3 && c.height >= Math.max(...views.map((v) => v.height)) - 3).length;
+  };
+  reloadBand.full_children = fullWebviews(reloadBand.window);
+  reloadReader.full_children = fullWebviews(reloadReader.window);
   receipt.steps.reload_reader = reloadReader;
   if (Math.abs(reloadReader.companion.width - reloadReader.site.width) > 1 || Math.abs(reloadReader.companion.height - reloadReader.site.height) > 1) {
     throw new Error(`the reloaded page's reader stayed in a band-sized webview: ${JSON.stringify(reloadReader)}`);
