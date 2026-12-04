@@ -11,11 +11,11 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8204 9354 artifacts/reader-native-final11` | `c4fd2a0` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4977 artifacts/reader-browser-final8` | `c4fd2a0` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8207 9357 artifacts/reader-native-final13` | `2a570af` | `PASS`; `windows/receipt.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4980 artifacts/reader-browser-final10` | `2a570af` | `PASS`; `browser/browser-receipt.json` |
 
 Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`3680f392…154c074c`, 94,810,624 bytes; `vto-web.exe` `f9a0eb80…6a71177d`)
+`47911cc6…3180696f3`, 94,821,376 bytes; `vto-web.exe` `51a64312…0638b403`)
 and record the head the binary reports it was built from; it equals the source
 head in both, and both started from a clean working tree (`dirty: []`). Both
 scripts start their own loopback stand-ins and seed a disposable data folder;
@@ -144,8 +144,9 @@ The receipt for the run records:
 - The browser capture uses a local iframe stub in place of YouTube's embed
   page; the app's embed path (iframe, postMessage, pause/resume commands) is
   the production one.
-- The evidence commit differs from the built head only in `docs/evidence`;
-  the executable hashes and embedded build head above name the code that ran.
+- The evidence commit differs from the built head only in documentation
+  (`docs/evidence` and the research page's observed result); the executable
+  hashes and embedded build head above name the code that ran.
 - A confirmation does not survive an app restart or a navigation: an embedded
   player in a page reopened afterwards shows the app's ordinary subtitles until
   the person answers the dialog again (a direct YouTube page needs none). The

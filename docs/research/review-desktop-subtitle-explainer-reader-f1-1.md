@@ -273,8 +273,9 @@ and its caller check keeps the app's own watch screen (a different webview
 address) from prompting or granting; (4) `companion::may_report` still trusts
 only the stored pair, now documented as the person's answer.
 
-The Windows acceptance was re-run at the commit carrying this result
-(`docs/evidence/subtitle-explainer-reader/scripts/collect.mjs`): the loopback
+The Windows acceptance was re-run right after this fix (head `2a570af`, the
+dialog-polling fix and the confirmation log on top of the fix commit;
+`docs/evidence/subtitle-explainer-reader/scripts/collect.mjs`): the loopback
 lecture page asks the real app's dialog for the stored YouTube video, No is
 answered and the report is refused, Yes is answered and the report is
 followed by the companion; the prompt PNG and the receipt are committed under
