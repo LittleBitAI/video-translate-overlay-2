@@ -4,6 +4,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { LIMITS, jsonBytes, type VisualBlock } from './contract';
+  import { claimSlot, releaseSlot, type VisualSlot } from './coordinator';
   import { bindings, controlValue, VisualPainter } from './dom';
   import { VisualRuntime } from './runtime';
   import { labelControls, sanitizeView } from './tree';
@@ -27,6 +28,7 @@
   } = $props();
 
   let look = $state<'loading' | 'ready' | 'failed'>('loading');
+  let preempted = $state(false);
   let stage = $state<HTMLDivElement | undefined>();
   const captionId = `vto-visual-caption-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
   const painter = new VisualPainter();
@@ -36,6 +38,7 @@
   let running = false;
 
   function begin() {
+    claimSlot(slot);
     stop();
     const mine = ++generation;
     look = 'loading';
@@ -89,11 +92,28 @@
     stage?.replaceChildren();
   }
 
-  // One running visual per answer: becoming inactive disposes the worker; a
-  // different program in the slot restarts with the state the reader holds.
+  // Another answer or visual claimed the one worker slot: this visual stops
+  // and waits behind its host activation button.
+  const slot: VisualSlot = {
+    preempt() {
+      preempted = true;
+      running = false;
+      stop();
+      look = 'loading';
+    },
+  };
+
+  function activate() {
+    preempted = false;
+    onactivate();
+  }
+
+  // At most one running visual in the app: becoming inactive disposes the
+  // worker, and a different program in the slot restarts with the reader's
+  // state.
   $effect(() => {
     const key = `${block.id}\u0000${block.program}`;
-    if (active) {
+    if (active && !preempted) {
       if (!running || key !== startedKey) {
         startedKey = key;
         running = true;
@@ -102,14 +122,18 @@
     } else if (running) {
       running = false;
       stop();
+      releaseSlot(slot);
       look = 'loading';
     }
   });
 
-  onDestroy(stop);
+  onDestroy(() => {
+    releaseSlot(slot);
+    stop();
+  });
 
   function onControl(event: Event) {
-    if (!active || look !== 'ready' || !runtime) return;
+    if (!active || preempted || look !== 'ready' || !runtime) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     // Only a control this renderer created, with this event bound, emits a
@@ -135,9 +159,9 @@
 
 <figure class="vto-visual" aria-labelledby={captionId} data-visual-id={block.id}>
   <figcaption id={captionId}>{block.caption}</figcaption>
-  {#if !active}
+  {#if !active || preempted}
     <p class="vto-visual-idle">그림은 한 번에 하나씩 실행합니다.</p>
-    <button type="button" class="vto-visual-activate" onclick={onactivate}>그림 보기</button>
+    <button type="button" class="vto-visual-activate" onclick={activate}>그림 보기</button>
   {:else if look === 'loading'}
     <p role="status" class="vto-visual-status">시각 자료를 준비하는 중입니다.</p>
   {:else if look === 'failed'}
@@ -147,7 +171,7 @@
   <div
     bind:this={stage}
     class="vto-visual-stage"
-    aria-hidden={active && look === 'ready' ? undefined : 'true'}
+    aria-hidden={active && !preempted && look === 'ready' ? undefined : 'true'}
     onclick={onControl}
     oninput={onControl}
     onchange={onControl}

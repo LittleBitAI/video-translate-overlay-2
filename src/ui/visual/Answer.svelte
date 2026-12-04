@@ -4,6 +4,7 @@
      answer keeps each visual's bounded state so switching back restores it. -->
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import type { AnswerBlock, VisualBlock } from './contract';
   import Visual from './Visual.svelte';
 
@@ -19,8 +20,10 @@
   } = $props();
 
   // Bounded interaction state stays with the answer, so moving between visuals
-  // restores the view without a model or network call.
-  let states = $state<Record<string, unknown>>(untrack(() => ({ ...visualStates })));
+  // restores the view without a model or network call. A Map lookup reads only
+  // entries this answer holds: a valid id such as `constructor` cannot resolve
+  // to an inherited object property.
+  let states = new SvelteMap<string, unknown>(untrack(() => Object.entries(visualStates)));
   const first = untrack(() => blocks.find((block): block is VisualBlock => block.kind === 'visual')?.id ?? null);
   let activeId = $state<string | null>(first);
 
@@ -35,7 +38,7 @@
   }
 
   function reported(id: string, state: unknown) {
-    states[id] = state;
+    states.set(id, state);
     onvisualstate(id, state);
   }
 </script>
@@ -52,7 +55,7 @@
       <Visual
         block={block}
         active={activeId === block.id}
-        savedState={states[block.id]}
+        savedState={states.get(block.id)}
         onactivate={() => activated(block.id)}
         onstate={(state) => reported(block.id, state)}
       />

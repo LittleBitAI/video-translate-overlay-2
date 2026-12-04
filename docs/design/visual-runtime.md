@@ -38,11 +38,17 @@ caption; while the guest starts it shows a status line, and if the program canno
 run it shows the model's `fallback` text and a host-owned `다시 시도` button.
 A visual is never required for an answer.
 
-An answer runs one visual at a time. Its first visual block is active; every
+The app runs one visual at a time, across every answer on screen and every
+standalone visual. Within an answer its first visual block is active; every
 other visual block shows its caption and a host-owned `그림 보기` button.
-Activating one disposes the previous worker before the new one starts, and the
-answer keeps each visual's bounded state so switching back restores the view
-without a model or network call.
+Activating any visual disposes the previous worker before the new one starts,
+even when the previous one belongs to another answer, and each answer keeps its
+visuals' bounded state so switching back restores the view without a model or
+network call.
+
+Saved state is looked up as an own entry of the answer's map. A valid visual id
+such as `constructor` is an ordinary key, never an inherited object property,
+so an answer with no saved state starts from `initial_state`.
 
 `Visual.svelte` can be used alone with `block`, `active`, `savedState` and
 `onstate`. A different `id`/`program` in the same component slot disposes the
@@ -158,10 +164,12 @@ host's retry button is outside the sandbox and stays responsive.
 
 ## Isolation and lifecycle
 
-- One dedicated module worker and one QuickJS runtime per active visual, and an
-  answer activates at most one visual at a time. Switching visuals disposes the
-  previous worker before the next starts. There is no shared interpreter between
-  visuals, conversations or accounts, and no hidden visual keeps one running.
+- One dedicated module worker and one QuickJS runtime for the app's one active
+  visual. Every answer and standalone visual shares one activation slot;
+  claiming it stops the previous worker before the next starts, so opening
+  another answer cannot leave two programs running. There is no shared
+  interpreter between visuals, conversations or accounts, and no hidden visual
+  keeps one running.
 - The only values crossing the boundary are JSON: `init(initial_state)` once,
   bounded `{name, value}` events, and `{state, view}` results. Results are
   measured in the worker (node count, depth, state/view sizes) and validated
@@ -194,8 +202,11 @@ host's retry button is outside the sandbox and stays responsive.
    model to save state; control changes and restoration are local.
 3. Restore a saved state by passing it in `visualStates` at mount. A missing
    entry starts from `initial_state`; a stored `null` is restored as null. The
-   first visual block is active; `그림 보기` on another block is the host
-   activation gesture, and activation starts at most one worker.
+   entries are read as the answer's own map keys, so a valid id that names an
+   inherited object property starts from `initial_state` when no state is
+   stored. The first visual block is active; `그림 보기` on another block is the
+   host activation gesture. Activating a visual in any answer takes the one
+   shared slot, and activation starts at most one worker.
 4. On account change, video retirement or leaving the screen, unmount the answer.
    The component's disposal is the retirement path; do not keep a visual mounted
    in a hidden view.
@@ -209,13 +220,15 @@ Offline only; no paid call is made by this runtime.
 | Check | File |
 | --- | --- |
 | Isolation, three demonstrations, stable Softmax, limits, unsafe markup, forged events, resource-bearing style values, edited-control reset, queued clicks, null state | `tests/ui/visual-sandbox.test.ts` |
-| Prose integration, keyboard and labels, reduced motion, layouts, fallback, one-active-visual handover, look-alike keys, cleanup | `tests/ui/visual-renderer.test.ts` |
+| Prose integration, keyboard and labels, reduced motion, layouts, fallback, one-active-visual handover within and across answers, inherited-name ids, look-alike keys, served build identity, cleanup | `tests/ui/visual-renderer.test.ts` |
 | Fixed programs used by both | `tests/ui/visual-fixtures.ts` |
 
 The Softmax fixture computes probabilities with a max-shifted exponentiation; the
 check compares its rendered values at temperatures 0.1, 1 and 5 with an
 independent stable softmax in the test to within 0.0001 absolute probability.
 
-Machine receipts for these checks, including the environment, the built head
-identity and the packaged worker probe, are in
+The browser page carries the Vite `wiki-build-head` revision and the renderer
+test reads it, so a run names the build it exercised. Machine receipts for
+these checks, the isolated explanation contract, the environment, the built
+head identity and the packaged worker probe are in
 [the visual runtime evidence](../evidence/visual-runtime/receipts.md).

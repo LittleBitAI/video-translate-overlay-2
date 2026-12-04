@@ -23,6 +23,15 @@ const textOf = (root: ParentNode) => (root.textContent ?? '').replace(/\s+/g, ' 
 const wait = (check: () => void, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 20 });
 const media = commands as unknown as { emulateMedia: (value: { reducedMotion: 'reduce' | 'no-preference' }) => Promise<void> };
 
+// The browser page itself is served by Vite with the build-revision plugin, so
+// this reads the identity of the code under test; the name carries the value
+// into the JUnit receipt.
+const servedHead = document.querySelector('meta[name="wiki-build-head"]')?.getAttribute('content') ?? 'missing';
+
+test(`the served browser page names its build ${servedHead}`, () => {
+  expect(servedHead).toMatch(/^[0-9a-f]{40}$/);
+});
+
 const UNLABELLED_SLIDER = `
 function view(t) { return { tag: 'input', attrs: { type: 'range', min: '0', max: '10', step: '1', value: String(t) }, on: { input: 't' } }; }
 function init() { return { state: 5, view: view(5) }; }
@@ -256,6 +265,87 @@ test('an answer runs one visual at a time and restores state after switching', a
   await wait(() => expect((($(root, '[data-visual-id="softmax"] input[type="range"]') as HTMLInputElement)?.value)).toBe('0.1'));
   expect(created).toBe(4);
   expect(terminated).toBe(3);
+});
+
+test('two answers share the one worker slot and hand it over in turn', async () => {
+  const Base = globalThis.Worker;
+  let created = 0;
+  let terminated = 0;
+  class SpyWorker extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      created++;
+    }
+    terminate() {
+      terminated++;
+      super.terminate();
+    }
+  }
+  vi.stubGlobal('Worker', SpyWorker);
+  const firstStates: Record<string, any> = {};
+  const secondStates: Record<string, any> = {};
+  const first = mountAnswer([visual('process', PROCESS, null, { caption: '요청 처리' })], {
+    onvisualstate: (id, state) => (firstStates[id] = state),
+  });
+  let second: AnswerHarness | null = null;
+  try {
+    await wait(() => expect(firstStates.process).toEqual({ step: 0 }));
+    await userEvent.click($(first.target, 'button[aria-label="다음 단계"]')!);
+    await wait(() => expect(firstStates.process.step).toBe(1));
+    expect(created).toBe(1);
+    expect(terminated).toBe(0);
+
+    // A second answer's visual claims the one slot; the first worker is gone
+    // and the first answer waits behind its host activation button.
+    second = mountAnswer([visual('gradient', GRADIENT, null, { caption: '경사 하강' })], {
+      onvisualstate: (id, state) => (secondStates[id] = state),
+    });
+    await wait(() => expect(secondStates.gradient).toMatchObject({ n: 0 }));
+    expect(created).toBe(2);
+    expect(terminated).toBe(1);
+    expect($(first.target, 'button.vto-visual-activate')).toBeTruthy();
+    expect($(first.target, '[data-visual-id="process"] button[aria-label="다음 단계"]')).toBeNull();
+    expect($(second.target, '[data-visual-id="gradient"] button[aria-label="한 걸음"]')).toBeTruthy();
+
+    await userEvent.click($(second.target, 'button[aria-label="한 걸음"]')!);
+    await wait(() => expect(secondStates.gradient.n).toBe(1));
+    await userEvent.click($(first.target, 'button.vto-visual-activate')!);
+    await wait(() => expect(textOf($(first.target, '[data-visual-id="process"]'))).toContain('현재 단계: 2'));
+    expect(created).toBe(3);
+    expect(terminated).toBe(2);
+    expect($(second.target, 'button.vto-visual-activate')).toBeTruthy();
+  } finally {
+    first.close();
+    second?.close();
+  }
+});
+
+test('valid visual ids that are inherited object property names start from their initial state', async () => {
+  const names = [
+    'constructor',
+    'toString',
+    'hasOwnProperty',
+    'valueOf',
+    '__proto__',
+    'isPrototypeOf',
+    'propertyIsEnumerable',
+    'toLocaleString',
+    '__defineGetter__',
+    '__lookupSetter__',
+  ];
+  for (const id of names) {
+    const states = new Map<string, unknown>();
+    const mounted = mountAnswer([visual(id, PROCESS, null, { caption: '그림' })], {
+      onvisualstate: (name, state) => states.set(name, state),
+    });
+    try {
+      await wait(() => expect(textOf($(mounted.target, `[data-visual-id="${id}"]`))).toContain('현재 단계: 1'));
+      expect(states.get(id)).toEqual({ step: 0 });
+      expect(textOf(mounted.target)).not.toContain('이 시각 자료를 표시하지 못했습니다.');
+    } finally {
+      mounted.close();
+    }
+  }
 });
 
 test('a visual id that resembles a generated prose key does not collide with it', async () => {
