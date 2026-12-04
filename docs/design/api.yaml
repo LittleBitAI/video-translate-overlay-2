@@ -632,6 +632,89 @@
           "503": {"description": "gemini_unreachable"}
         }
       }
+    },
+    "/videos/{video_key}/explanations": {
+      "parameters": [{"name": "video_key", "in": "path", "required": true, "schema": {"type": "string"}, "description": "The video's key, as P7 returns it"}],
+      "get": {
+        "operationId": "P23-get",
+        "summary": "List the current video entry's subtitle-explanation conversations, newest first, without a model call. Local app screens only; site capabilities stay P6-P8. Also removes conversations of a replaced video row.",
+        "responses": {
+          "200": {"description": "{video_key, conversations: [{id, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, created_at, updated_at, turns, cost_krw}]}, newest first, at most 200; empty when the video has no entry yet"},
+          "410": {"description": "video_deleted"}
+        }
+      },
+      "post": {
+        "operationId": "P23-post",
+        "summary": "Resolve a UTF-16 range of the saved Korean subtitle against the served subtitle version and ask for the first explanation with gemini-3.8-flash under the supplied explanation prompt. The backend resolves the selected text; the page never sends it. The attempt and conversation are stored before dispatch. A repeated submission_id returns the stored outcome without another provider request. Local app screens only: it spends the key. Contract: docs/design/subtitle-explainer.md.",
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["subtitle_version_digest", "cue_seq", "start_utf16", "end_utf16", "submission_id"], "properties": {
+          "subtitle_version_digest": {"description": "string: the digest P8 returned for the version the selection was made on (64 lowercase hex)"},
+          "cue_seq": {"description": "integer: the selected cue's seq"},
+          "start_utf16": {"description": "integer: UTF-16 offset into the cue's text_ko; an offset inside a surrogate pair is refused"},
+          "end_utf16": {"description": "integer: UTF-16 end offset, exclusive; must be greater than start_utf16"},
+          "submission_id": {"description": "string: 1-128 characters of A-Z, a-z, 0-9, '-' or '_'; the durable attempt id"}
+        }}}}},
+        "responses": {
+          "200": {"description": "The P24 conversation view, with reused=false for a new attempt or true when the submission id was already completed"},
+          "400": {"description": "bad_range (cue missing, offsets out of bounds, inverted, empty, whitespace-only or splitting a surrogate pair); bad_version; bad_submission"},
+          "401": {"description": "key_rejected"},
+          "404": {"description": "no_video"},
+          "409": {"description": "not_ready (subtitles not ready or no Korean in the cue); stale_version; submission_conflict; attempt_interrupted; turn_in_progress; context_too_large"},
+          "410": {"description": "video_deleted"},
+          "428": {"description": "no_key"},
+          "502": {"description": "explanation_invalid: the reply was not a valid envelope; not stored, its reported usage is metered"},
+          "503": {"description": "explanation_unavailable: timeout, transport failure, provider 5xx or rate limit"}
+        }
+      }
+    },
+    "/explanations/{conversation_id}": {
+      "parameters": [{"name": "conversation_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "32 lowercase hex characters, as P23 returned"}],
+      "get": {
+        "operationId": "P24",
+        "summary": "Read one stored explanation conversation, its ordered turns, artifacts, bounded visual state, every attempt (including failed and invalid ones, with their usage and cost) and its known cost. Reading or reopening invokes no model. Local app screens only.",
+        "responses": {
+          "200": {"description": "{conversation: {id, video_key, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, title, source_sentence, before, after, terms, created_at, updated_at}, turns: [{seq, question, blocks, attempt_id, created_at}], attempts: [{id, kind, subtitle_version_digest, state, error, message, input_amount, output_amount, cost_krw, model, created_at, updated_at}], visual_state, cost_krw, reused, account_generation}"},
+          "404": {"description": "no_conversation"},
+          "410": {"description": "video_deleted when an unfinished attempt or the conversation itself was removed by a deletion that is still marked"}
+        }
+      }
+    },
+    "/explanations/{conversation_id}/turns": {
+      "parameters": [{"name": "conversation_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "32 lowercase hex characters, as P23 returned"}],
+      "post": {
+        "operationId": "P25",
+        "summary": "Ask one contextual follow-up with gemini-3.8-flash. The request carries the conversation's stored passage and every stored turn in order (older text is never dropped); a stored visual program is included only when the new question names that visual's id. Turns of one conversation are serialized, so the history order is the order the model saw. A repeated submission_id returns the stored outcome without another request; a fresh submission_id is the explicit retry. Local app screens only: it spends the key.",
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["message", "submission_id"], "properties": {
+          "message": {"description": "string: 1-16384 characters"},
+          "submission_id": {"description": "string: 1-128 characters of A-Z, a-z, 0-9, '-' or '_'"}
+        }}}}},
+        "responses": {
+          "200": {"description": "The P24 conversation view, with reused=false for a new attempt or true when the submission id was already completed"},
+          "400": {"description": "bad_message; bad_submission"},
+          "401": {"description": "key_rejected"},
+          "404": {"description": "no_conversation"},
+          "409": {"description": "submission_conflict; attempt_interrupted; turn_in_progress; context_too_large"},
+          "410": {"description": "video_deleted"},
+          "428": {"description": "no_key"},
+          "502": {"description": "explanation_invalid: not stored, its reported usage is metered"},
+          "503": {"description": "explanation_unavailable"}
+        }
+      }
+    },
+    "/explanations/{conversation_id}/visual-state": {
+      "parameters": [{"name": "conversation_id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "32 lowercase hex characters, as P23 returned"}],
+      "put": {
+        "operationId": "P26",
+        "summary": "Store the reader's bounded visual/interaction state for a conversation (any JSON value up to 16 KiB; null clears it). It is device-local, never sent to the model by this operation, and never calls a model. Local app screens only.",
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["state"], "properties": {
+          "state": {"description": "any JSON value up to 16 KiB; null clears the stored state"}
+        }}}}},
+        "responses": {
+          "200": {"description": "{conversation_id, visual_state}"},
+          "400": {"description": "bad_visual_state"},
+          "404": {"description": "no_conversation"},
+          "410": {"description": "video_deleted"}
+        }
+      }
     }
   }
 }

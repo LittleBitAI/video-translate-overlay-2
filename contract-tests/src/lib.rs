@@ -472,6 +472,12 @@ pub struct GeminiOptions {
     /// Every summary reply is valid JSON that breaks one value rule:
     /// `empty_topics`, `bad_level` or `empty_gist`.
     pub summary_fault: Option<&'static str>,
+    /// The first explanation answer passes; `followup_bad_envelope` breaks a
+    /// follow-up, so the earlier answer must stay and the reply is still metered.
+    pub explanation_fault: Option<&'static str>,
+    /// The explanation reply's usage is `missing` (no usageMetadata) or
+    /// `partial` (prompt count only): unknown, never zero.
+    pub explanation_usage: Option<&'static str>,
 }
 
 /// Mishearings the fake's glossary reports when the transcript holds them.
@@ -490,6 +496,7 @@ const TERMS: [(&str, &str, [&str; 3]); 4] = [
 pub struct FakeGemini {
     server: HttpServer,
     calls: Arc<Mutex<Vec<GeminiCall>>>,
+    most_in_flight: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl FakeGemini {
@@ -500,14 +507,31 @@ impl FakeGemini {
     pub fn with_routes(opts: GeminiOptions, route: impl Fn(&HttpRequest) -> Option<HttpResponse> + Send + Sync + 'static) -> Self {
         let calls: Arc<Mutex<Vec<GeminiCall>>> = Arc::default();
         let log = calls.clone();
+        let in_flight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let most_in_flight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (active, most) = (in_flight.clone(), most_in_flight.clone());
         let server = HttpServer::start(Arc::new(move |req: &HttpRequest| {
+            use std::sync::atomic::Ordering;
+            let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+            most.fetch_max(now, Ordering::SeqCst);
             let resp = route(req).unwrap_or_else(|| gemini_reply(req, opts, &log));
             if opts.delay_ms > 0 {
                 sleep_ms(opts.delay_ms);
             }
+            active.fetch_sub(1, Ordering::SeqCst);
             resp
         }));
-        FakeGemini { server, calls }
+        FakeGemini { server, calls, most_in_flight }
+    }
+
+    /// The most provider requests that were ever handled at the same time.
+    pub fn most_in_flight(&self) -> usize {
+        self.most_in_flight.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Starts counting concurrent requests from zero (after a job's translations).
+    pub fn reset_peak(&self) {
+        self.most_in_flight.store(0, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub fn base_url(&self) -> String {
@@ -545,6 +569,35 @@ fn replace_ci(hay: &str, needle: &str, with: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// A visual program that runs in the reader's sandbox: a tree and one control event.
+const VISUAL_PROGRAM: &str = "function init(input) { return {state: {step: input.step || 0}, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + (input.step || 0)}}; }\
+ function update(state, event) { const next = {step: state.step + (event === 'next' ? 1 : 0)}; return {state: next, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + next.step, on: {click: 'next'}}}; }";
+
+/// The fake explanation answer. It quotes the selected wording on the first
+/// answer and the question on a follow-up, so tests can read the request's
+/// effect from the stored turn; a visual carries its program and initial state.
+fn explanation_reply(o: &Value, opts: GeminiOptions) -> String {
+    let selected = o["passage"]["selected_ko"].as_str().unwrap_or("");
+    let question = o["question"].as_str();
+    let prose = match question {
+        Some(question) => format!("이어지는 질문에 답합니다: {question}"),
+        None => format!("선택한 표현은 {selected}이며, 강의의 문장 안에서 그 원인과 결과를 설명합니다."),
+    };
+    let visual = json!({
+        "kind": "visual", "id": "diagram", "caption": "단계 그림", "fallback": "단계를 글로 설명합니다.",
+        "program": VISUAL_PROGRAM, "initial_state": {"step": 0},
+    });
+    let blocks = vec![json!({"kind": "prose", "text": prose}), visual];
+    match opts.explanation_fault {
+        // The first answer passes; a follow-up breaks the envelope, so the
+        // earlier answer must stay and the billed follow-up is still metered.
+        Some("followup_bad_envelope") if question.is_some() => json!({"version": 3, "blocks": []}).to_string(),
+        Some("followup_bad_envelope") => json!({"version": 1, "blocks": blocks}).to_string(),
+        Some(other) => panic!("unknown explanation fault {other}"),
+        None => json!({"version": 1, "blocks": blocks}).to_string(),
+    }
 }
 
 fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCall>>) -> HttpResponse {
@@ -650,6 +703,7 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
             };
             json!({ "segments": segs }).to_string()
         }
+        (Some("explain" | "explain_followup"), Some(o)) => explanation_reply(o, opts),
         (Some("summary"), Some(o)) => {
             let all = o["transcript"].to_string();
             let topics: Vec<&str> = TERMS.iter().filter(|(src, _, _)| find_ci(&all, src).is_some()).map(|(src, _, _)| *src).collect();
@@ -685,21 +739,25 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
     call.system = system.join("\n");
     call.prompt_tokens = prompt;
     call.output_tokens = candidates + thoughts;
+    let explanation = call.task.as_deref().is_some_and(|t| t == "explain" || t == "explain_followup");
     guard.push(call);
     drop(guard);
-    HttpResponse::json(
-        200,
-        &json!({
-            "candidates": [{"content": {"role": "model", "parts": [{"text": reply_text}]}, "finishReason": "STOP", "index": 0}],
-            "usageMetadata": {
-                "promptTokenCount": prompt,
-                "candidatesTokenCount": candidates,
-                "thoughtsTokenCount": thoughts,
-                "totalTokenCount": prompt + candidates + thoughts
-            },
-            "modelVersion": model.unwrap_or_default()
+    let mut reply = json!({
+        "candidates": [{"content": {"role": "model", "parts": [{"text": reply_text}]}, "finishReason": "STOP", "index": 0}],
+        "modelVersion": model.unwrap_or_default()
+    });
+    match opts.explanation_usage.filter(|_| explanation) {
+        Some("missing") => {}
+        Some("partial") => reply["usageMetadata"] = json!({"promptTokenCount": prompt}),
+        Some(other) => panic!("unknown explanation usage {other}"),
+        None => reply["usageMetadata"] = json!({
+            "promptTokenCount": prompt,
+            "candidatesTokenCount": candidates,
+            "thoughtsTokenCount": thoughts,
+            "totalTokenCount": prompt + candidates + thoughts
         }),
-    )
+    }
+    HttpResponse::json(200, &reply)
 }
 
 // ---------------------------------------------------------------- contract host
@@ -747,6 +805,9 @@ pub struct Host {
     child: Child,
     stdin: ChildStdin,
     lines: mpsc::Receiver<String>,
+    /// Replies to `call_async` requests that arrived while another request waited.
+    pending: HashMap<u64, Value>,
+    next_call: u64,
 }
 
 impl Host {
@@ -777,7 +838,7 @@ impl Host {
                 }
             }
         });
-        let mut host = Host { child, stdin, lines: rx };
+        let mut host = Host { child, stdin, lines: rx, pending: HashMap::new(), next_call: 1 };
         // The launch record: which build of the backend this run's checks exercise.
         let build = host.request(json!({"op": "build"}));
         let head = build["head"].as_str().unwrap_or("").to_string();
@@ -786,14 +847,53 @@ impl Host {
         host
     }
 
-    fn request(&mut self, req: Value) -> Value {
-        writeln!(self.stdin, "{req}").expect("write to the contract host");
-        self.stdin.flush().unwrap();
+    fn next_line(&mut self) -> Value {
         let line = self
             .lines
-            .recv_timeout(Duration::from_secs(60))
-            .unwrap_or_else(|e| panic!("no answer from the contract host to {req}: {e}"));
-        serde_json::from_str(&line).unwrap_or_else(|e| panic!("contract host answered {line:?} to {req}: {e}"))
+            .recv_timeout(Duration::from_secs(120))
+            .unwrap_or_else(|e| panic!("no answer from the contract host: {e}"));
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("contract host answered {line:?}: {e}"))
+    }
+
+    fn send(&mut self, req: &Value) {
+        writeln!(self.stdin, "{req}").expect("write to the contract host");
+        self.stdin.flush().unwrap();
+    }
+
+    fn request(&mut self, req: Value) -> Value {
+        self.send(&req);
+        loop {
+            let answer = self.next_line();
+            match answer.get("id").and_then(Value::as_u64) {
+                Some(id) => {
+                    self.pending.insert(id, answer);
+                }
+                None => return answer,
+            }
+        }
+    }
+
+    fn start_call(&mut self, method: &str, path: &str, body: &Value, origin: &str) -> u64 {
+        let id = self.next_call;
+        self.next_call += 1;
+        self.send(&json!({"op": "call_async", "id": id, "method": method, "path": path, "body": body, "origin": origin}));
+        id
+    }
+
+    fn await_call(&mut self, id: u64) -> Value {
+        if let Some(answer) = self.pending.remove(&id) {
+            return answer;
+        }
+        loop {
+            let answer = self.next_line();
+            match answer.get("id").and_then(Value::as_u64) {
+                Some(other) if other == id => return answer,
+                Some(other) => {
+                    self.pending.insert(other, answer);
+                }
+                None => panic!("a synchronous reply arrived while waiting for call {id}: {answer}"),
+            }
+        }
     }
 
     fn kill(&mut self) {
@@ -925,6 +1025,25 @@ impl App {
 
     pub fn app_call(&mut self, method: &str, path: &str, body: Value) -> Resp {
         self.call(APP, method, path, body)
+    }
+
+    /// Starts an app call that runs on the contract host's own thread; other
+    /// requests may be sent meanwhile. Await it with [`App::await_call`].
+    pub fn start_app_call(&mut self, method: &str, path: &str, body: Value) -> u64 {
+        self.host().start_call(method, path, &body, APP)
+    }
+
+    pub fn await_call(&mut self, id: u64) -> Resp {
+        let r = self.host().await_call(id);
+        let status = r["status"].as_u64().unwrap_or_else(|| panic!("no status in {r} for call {id}")) as u16;
+        Resp { status, body: r["body"].clone() }
+    }
+
+    /// The explanation model's applied USD rates this build records at today's date.
+    pub fn explanation_pricing(&mut self) -> (f64, f64) {
+        let r = self.host().request(json!({"op": "pricing"}));
+        let f = |k: &str| r[k].as_f64().unwrap_or_else(|| panic!("pricing.{k}: {r}"));
+        (f("explanation_input_usd_per_million"), f("explanation_output_usd_per_million"))
     }
 
     pub fn set_key(&mut self, key: &str) -> Resp {

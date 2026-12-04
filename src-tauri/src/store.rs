@@ -97,7 +97,77 @@ CREATE TABLE IF NOT EXISTS summary (
   -- The entry of the video row the summary was made for (video.entry). A build without summaries deletes the
   -- video but not this row, and the same key can come back as a new video row: the row counts only while this matches.
   video_entry TEXT
-)
+);
+-- Subtitle explanations (docs/design/subtitle-explainer.md). Device-local only: no sync record is written for
+-- these tables, and an account library projection never reads them. A conversation is bound to one video row's
+-- entry and one selected subtitle version, and to the selected Korean range inside one cue.
+CREATE TABLE IF NOT EXISTS explanation_conversation (
+  id TEXT PRIMARY KEY,
+  video_key TEXT NOT NULL,
+  video_entry TEXT NOT NULL,
+  subtitle_version_digest TEXT NOT NULL,
+  cue_seq INTEGER NOT NULL,
+  start_utf16 INTEGER NOT NULL,
+  end_utf16 INTEGER NOT NULL,
+  selected_text TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source_sentence TEXT NOT NULL,
+  before_json TEXT NOT NULL,
+  after_json TEXT NOT NULL,
+  terms_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS explanation_conversation_by_video ON explanation_conversation(video_key, created_at);
+CREATE TABLE IF NOT EXISTS explanation_turn (
+  conversation_id TEXT NOT NULL REFERENCES explanation_conversation(id),
+  seq INTEGER NOT NULL,
+  question TEXT,
+  blocks TEXT NOT NULL,
+  attempt_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, seq)
+);
+CREATE TABLE IF NOT EXISTS explanation_artifact (
+  conversation_id TEXT NOT NULL,
+  turn_seq INTEGER NOT NULL,
+  block_index INTEGER NOT NULL,
+  artifact_id TEXT NOT NULL,
+  program TEXT NOT NULL,
+  initial_state TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, turn_seq, block_index)
+);
+CREATE TABLE IF NOT EXISTS explanation_state (
+  conversation_id TEXT PRIMARY KEY REFERENCES explanation_conversation(id),
+  state TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+-- One row per provider request. Usage and cost are NULL when the provider reported none: unknown, not free.
+CREATE TABLE IF NOT EXISTS explanation_attempt (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT,
+  video_key TEXT NOT NULL,
+  video_entry TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  subtitle_version_digest TEXT,
+  message TEXT,
+  owner TEXT NOT NULL,
+  state TEXT NOT NULL,
+  status INTEGER,
+  error TEXT,
+  error_message TEXT,
+  input_amount INTEGER,
+  output_amount INTEGER,
+  cost_krw REAL,
+  model TEXT NOT NULL,
+  input_usd_per_million REAL NOT NULL,
+  output_usd_per_million REAL NOT NULL,
+  krw_per_usd REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS explanation_attempt_by_conversation ON explanation_attempt(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS explanation_attempt_by_video ON explanation_attempt(video_key, video_entry)
 ";
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -625,6 +695,11 @@ mod wal_tests;
 
 #[path = "library_store.rs"]
 mod library;
+
+#[path = "explanation_store.rs"]
+mod explanation_store;
+
+pub(crate) use explanation_store::{Attempt, Claim, Conversation, ConversationSummary, ConversationView, Finish, Finished, NewAttempt, NewConversation, Outcome, Turn};
 
 #[cfg(test)]
 #[path = "library_store_tests.rs"]

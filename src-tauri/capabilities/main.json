@@ -25,6 +25,10 @@
     "allow-video-summary",
     "allow-put-youtube-key",
     "allow-delete-youtube-key",
-    "allow-playlist-recommendation"
+    "allow-playlist-recommendation",
+    "allow-video-explanations",
+    "allow-get-explanation",
+    "allow-create-explanation-turn",
+    "allow-save-explanation-visual-state"
   ]
 }

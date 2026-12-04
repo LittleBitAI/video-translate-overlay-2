@@ -1,0 +1,36 @@
+{
+  "authorization_usd": 5,
+  "settled_usd": 0.010977,
+  "remaining_usd": 4.989023,
+  "rates": {
+    "period": "through 2026-12-31",
+    "input_usd_per_million": 0.75,
+    "output_usd_per_million": 3.75,
+    "krw_per_usd": 1450
+  },
+  "reservations": [],
+  "attempts": [
+    {
+      "id": "live-2026-12-04-initial",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 1892,
+      "output_tokens_including_thinking": 1288,
+      "cost_usd": 0.006249,
+      "cost_krw": 9.06105,
+      "envelope_version": 1,
+      "block_kinds": ["prose", "equation", "prose"],
+      "state": "succeeded"
+    },
+    {
+      "id": "live-2026-12-04-follow-up",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 2289,
+      "output_tokens_including_thinking": 803,
+      "cost_usd": 0.004728,
+      "cost_krw": 6.8556,
+      "envelope_version": 1,
+      "block_kinds": ["prose"],
+      "state": "succeeded"
+    }
+  ]
+}

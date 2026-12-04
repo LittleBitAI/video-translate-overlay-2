@@ -171,6 +171,10 @@ erDiagram
 | P20–P21 | PUT, DELETE | `/settings/youtube-key` | Check and store or remove the device's verification key. Local screens only. |
 | P22 | GET, POST | `/library/recommendations` | Read a playlist's recommendation state, run recommendations or dismiss a candidate. Local screens only. |
 | P19 | GET, POST | `/videos/{video_key}/summary` | The 요약 button: the stored summary (GET), or a summary of a video whose subtitles are ready (POST; `again` asks Gemini even when one is stored). Local app screens only. See [Video summary](#video-summary-p19). |
+| P23 | GET, POST | `/videos/{video_key}/explanations` | List the video's explanation conversations (GET), or explain an exact Korean subtitle selection with gemini-3.8-flash (POST). Local app screens only. See [Subtitle explainer](#subtitle-explainer-p23p26). |
+| P24 | GET | `/explanations/{conversation_id}` | Read one stored explanation conversation, its turns, artifacts, visual state and metered attempts. No model call. Local app screens only. |
+| P25 | POST | `/explanations/{conversation_id}/turns` | Ask one contextual follow-up with the stored passage and ordered conversation. Local app screens only: it spends the key. |
+| P26 | PUT | `/explanations/{conversation_id}/visual-state` | Store the reader's bounded interaction state. No model call. Local app screens only. |
 
 ### Playlist recommendations (P20–P22)
 
@@ -432,6 +436,65 @@ a translation finishes. The call is `src-tauri/src/summary.rs`.
 - Who. `video_summary` is granted to the app's own screen
   (`capabilities/main.json`) only. Site pages keep P6-P8, so a page cannot spend
   the key.
+
+### Subtitle explainer (P23–P26)
+
+A reader selects Korean subtitle text and asks what it means. The full shared
+contract, including the work orders and the answer envelope, is
+[subtitle-explainer.md](subtitle-explainer.md). The translation model is
+unchanged; explanations are a separate `gemini-3.8-flash` service in
+`src-tauri/src/explanation.rs` and `explanation_store.rs`.
+
+- Input. The browser sends `cue_seq`, `start_utf16`, `end_utf16` and the
+  `subtitle_version_digest` P8 returned, never the selected text. The backend
+  finds the cue in the served saved version, rejects stale digests or UTF-16
+  offsets that are out of bounds, inverted, empty or split a surrogate pair,
+  and resolves the exact Korean wording. The work order carries that wording,
+  its original-language sentence, two preceding and two following source
+  sentences, the title, and stored glossary entries that occur in those texts.
+  Context is fixed when the conversation is created, so a later subtitle
+  re-make does not change it.
+- Model. Standard `gemini-3.8-flash` with `thinkingLevel: "medium"`, a 16,384
+  output-token ceiling that includes thinking, JSON response mode and a
+  180-second HTTP timeout, under the supplied prompt resource
+  `src-tauri/src/explanation_prompt.txt` plus a separate transport
+  instruction. Lecture content is sent as data. Explanation prices are dated
+  (0.75/3.75 USD per 1M through 2026-12-31, 1.50/7.50 from 2027-01-01) and
+  the applied rates, model, usage and exchange rate are stored on each
+  attempt; missing usage is unknown, never zero.
+- Output. Envelope version 1 with ordered prose, code, equation and visual
+  blocks. A visual carries a sandbox program (`init(input)`, `update(state,
+  event)`, each returning `{state, view}`), an initial state, and a caption
+  and fallback. The backend normalizes known fields and validates the shape;
+  the reader renders programs in its own sandbox. A bad envelope is not stored
+  and answers `502`, but its reported usage is still metered.
+- Follow-ups. A follow-up reuses the stored passage and sends every stored
+  turn in order, so no older text is silently dropped. Visual programs are
+  resent only when the question names that visual. A work order that would
+  exceed 262,144 characters is refused with `409 context_too_large` before any
+  model call rather than truncated or summarized.
+- Storage and ownership. Conversations, turns, artifacts, bounded visual
+  state and attempts live in device-local tables of the captured account
+  library. They are not published to the LAN journal; the summary sync
+  protocol is unchanged. Ownership is the account library plus the video row's
+  `entry`, and the conversation also carries the subtitle digest and selected
+  range. A deleted and re-made video under the same key is another entry;
+  deletion removes explanation content in its transaction while minimal
+  attempt rows keep usage and cost. A late reply cannot attach content or cost
+  to a replacement video or another account.
+- Attempts. The submission id is stored with the attempt before dispatch.
+  Duplicate delivery returns the stored outcome without a second provider
+  request; one paid turn runs per conversation at a time; a fresh submission
+  id is the explicit retry. Unfinished attempts of a process that ended are
+  marked `interrupted` and never resent automatically. Failed and invalid
+  replies keep earlier successful turns.
+- Cost. P7 adds the current entry's explanation attempt costs to `cost_krw`
+  exactly once and reports `explanation_cost_krw`, plus
+  `explanation_cost_unknown` when any attempt has no reported usage. There is
+  no product spending cap for explanations; the output ceiling and one paid
+  request per turn bound each call.
+- Who. P23–P26 are granted to the app's own screen only. Site pages keep
+  P6-P8.
 
 ## 시나리오와 확인할 테스트
 
