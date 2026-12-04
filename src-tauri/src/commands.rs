@@ -557,8 +557,8 @@ mod tests {
                 *self.document.lock().unwrap() += 1;
                 *self.grant.lock().unwrap() = None;
             }
-            fn companion_report(&self, _document: Option<u64>, _account: Option<u64>, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
-            fn companion_hide(&self, _document: Option<u64>, _account: Option<u64>) -> bool { true }
+            fn companion_report(&self, _owner: crate::CompanionOwner<'_>, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
+            fn companion_hide(&self, _owner: crate::CompanionOwner<'_>) -> bool { true }
         }
 
         // A stored ready YouTube job: the reuse path answers without a player

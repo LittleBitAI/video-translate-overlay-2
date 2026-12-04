@@ -9,7 +9,7 @@
 //! true about the report before any window is touched.
 
 use crate::api::{self, ApiResult};
-use crate::Core;
+use crate::{CompanionOwner, Core};
 use serde_json::{json, Value};
 
 /// A rectangle in the page's CSS pixels, relative to its viewport.
@@ -215,11 +215,25 @@ fn denied() -> api::ApiError {
     api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다.")
 }
 
+/// The refusal a report gets when the library entry it resolved was deleted
+/// while the report was being handled: its cue and opener belong to an entry
+/// that is gone, and no state may be restored from it.
+fn gone() -> api::ApiError {
+    api::err(410, "video_deleted", "삭제된 영상의 자막은 표시하지 않습니다.")
+}
+
 /// Whether the site document that sent a report was replaced while the report
 /// was being handled. Such a report may not act on the new document's
 /// companion: its opener, retire or cue belongs to a document that is gone.
 fn replaced(core: &Core, document: Option<u64>) -> bool {
     document.is_some_and(|document| core.svc.browser.document_generation() != document)
+}
+
+/// Whether the library entry a report resolved was deleted while the report
+/// was being handled. The generation is read at the report's entry, before the
+/// library lookups; deleting the entry advances it.
+fn entry_is_gone(core: &Core, video: Option<(&str, u64)>) -> bool {
+    video.is_some_and(|(key, generation)| core.svc.browser.video_generation(key) != generation)
 }
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
@@ -236,6 +250,13 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
     let Some(report) = PlayerReport::read(raw) else {
         return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
     };
+    // The library entry this report is about and its deletion generation, read
+    // at the command's entry: a deletion that completes while the report waits
+    // for the library, the dialog or the companion makes the resolved text and
+    // opener stale. The page never chooses the key; it is derived from the
+    // page's own address exactly as the job's was.
+    let page_key = url::Url::parse(&report.page_url).ok().map(|url| api::video_key(&url));
+    let entry_generation = page_key.as_ref().map(|key| core.svc.browser.video_generation(key));
     // The account ticket is required before anything changes, retire included:
     // a page without the current account's ticket must not close its reader.
     api::require_ticket(core, generation)?;
@@ -263,12 +284,17 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
             }
         }
     }
+    // Every mutation carries the player session that sent the report: a page
+    // can replace its player without a navigation, and the old player's
+    // delayed retirement or hide is not the replacement reader's to close.
+    let player = Some((report.player.as_str(), report.navigation));
+    let video = page_key.as_deref().zip(entry_generation);
     // A retired page asks for the companion to go.
     if report.action.as_deref() == Some("retire") {
         if replaced(core, document) {
             return Err(denied());
         }
-        retire(core, document, generation);
+        retire(core, CompanionOwner { document, account: generation, player, video });
         // The mutation can wait for the companion slot: re-read the document
         // in case it was replaced during the wait.
         if replaced(core, document) {
@@ -292,13 +318,22 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
         if replaced(core, document) {
             return Err(denied());
         }
-        let active = core.svc.browser.companion_hide(document, generation);
+        let active = core.svc.browser.companion_hide(CompanionOwner { document, account: generation, player, video });
         if replaced(core, document) {
             return Err(denied());
         }
         return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
     };
     let video_key = job["video_key"].as_str().unwrap_or_default().to_string();
+    // The job's key is derived from the page's address by the same function
+    // that produced the report's, so the entry generation read at the report's
+    // entry is this entry's; if the library ever resolved another key, its
+    // generation is read here, adjacent to the lookup.
+    let video = if page_key.as_deref() == Some(video_key.as_str()) {
+        video
+    } else {
+        Some((video_key.as_str(), core.svc.browser.video_generation(&video_key)))
+    };
     let title = job["title"].as_str().unwrap_or_default();
     let subtitles = api::library_request(core, generation, "get_subtitles", &json!({"video_key": &video_key}))?;
     let served_digest = subtitles["subtitle_version_digest"].as_str().map(str::to_string);
@@ -315,25 +350,33 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
     let body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
     // The document may have been replaced while this report was resolved (or
     // while its confirmation was open): its cue or opener must not land on the
-    // new document's companion.
+    // new document's companion. The entry it resolved may also have been
+    // deleted in the meantime: its text and opener belong to an entry that is
+    // gone and must not be restored.
     if replaced(core, document) {
         return Err(denied());
     }
-    let overlay_subtitles = core.svc.browser.companion_report(document, generation, &body).unwrap_or(true);
-    // The companion mutation can wait for its slot: a replacement during that
-    // wait discarded it, and the stale report gets the same refusal.
+    if entry_is_gone(core, video) {
+        return Err(gone());
+    }
+    let overlay_subtitles = core.svc.browser.companion_report(CompanionOwner { document, account: generation, player, video }, &body).unwrap_or(true);
+    // The companion mutation can wait for its slot: a replacement or deletion
+    // during that wait discarded it, and the stale report gets the refusal.
     if replaced(core, document) {
         return Err(denied());
+    }
+    if entry_is_gone(core, video) {
+        return Err(gone());
     }
     Ok(json!({"companion": !overlay_subtitles, "overlay_subtitles": overlay_subtitles, "active": true}))
 }
 
 /// The site page went away, or the app has nothing left to show over it.
-/// `document` and `account` are the invoking report's generations, so a retire
-/// that waited for the companion slot cannot close the next document's or
-/// account's reader.
-pub fn retire(core: &Core, document: Option<u64>, account: Option<u64>) {
-    core.svc.browser.companion_retire(document, account);
+/// `owner` is the invoking report's document, account, player session and
+/// entry generation, so a retire that waited for the companion slot cannot
+/// close the next document's, account's or player's reader.
+pub fn retire(core: &Core, owner: CompanionOwner<'_>) {
+    core.svc.browser.companion_retire(owner);
 }
 
 /// The message the site page's overlay hears when the companion pauses or
@@ -378,6 +421,7 @@ pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
 mod tests {
     use super::*;
     use crate::Browser;
+    use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     use crate::pipeline::worker_tests::idle_core;
 
@@ -450,19 +494,54 @@ mod tests {
         /// while a mutation waits for the slot.
         account: Arc<Mutex<Option<u64>>>,
         retire_account_on_mutation: Arc<Mutex<bool>>,
+        /// The deletion generation of each library entry the fake companion
+        /// knows, and the two orderings of a deletion against a report: after
+        /// its text was resolved but before delivery, and while the mutation
+        /// waits for the slot.
+        videos: Arc<Mutex<HashMap<String, u64>>>,
+        video_reads: Arc<Mutex<u32>>,
+        delete_on_second_read: Arc<Mutex<bool>>,
+        delete_video_on_mutation: Arc<Mutex<bool>>,
+        /// The player the fake companion last saw: a destructive mutation from
+        /// another player is discarded, as on the Windows slot.
+        player: Arc<Mutex<Option<(String, u64)>>>,
     }
 
     impl Capture {
-        fn mutate(&self, document: Option<u64>, account: Option<u64>) -> bool {
-            if *self.replace_on_mutation.lock().unwrap() && document.is_some() {
+        fn mutate(&self, owner: CompanionOwner<'_>) -> bool {
+            if *self.replace_on_mutation.lock().unwrap() && owner.document.is_some() {
                 self.forget_video_grant();
             }
-            if *self.retire_account_on_mutation.lock().unwrap() && account.is_some() {
+            if *self.retire_account_on_mutation.lock().unwrap() && owner.account.is_some() {
                 let mut current = self.account.lock().unwrap();
                 *current = current.and_then(|generation| generation.checked_add(1)).or(Some(1));
             }
-            document.is_none_or(|document| self.document_generation() == document)
-                && account.is_none_or(|account| *self.account.lock().unwrap() == Some(account))
+            if *self.delete_video_on_mutation.lock().unwrap() {
+                if let Some((key, _)) = owner.video {
+                    self.delete(key);
+                }
+            }
+            owner.document.is_none_or(|document| self.document_generation() == document)
+                && owner.account.is_none_or(|account| *self.account.lock().unwrap() == Some(account))
+                && owner.video.is_none_or(|(key, generation)| self.generation(key) == generation)
+        }
+
+        fn delete(&self, key: &str) {
+            let mut videos = self.videos.lock().unwrap();
+            let next = videos.get(key).copied().unwrap_or(0).wrapping_add(1);
+            videos.insert(key.to_string(), next);
+        }
+
+        fn generation(&self, key: &str) -> u64 {
+            self.videos.lock().unwrap().get(key).copied().unwrap_or(0)
+        }
+
+        /// A destructive mutation acts only on the player the fake last saw.
+        fn session_matches(&self, player: Option<(&str, u64)>) -> bool {
+            match (self.player.lock().unwrap().clone(), player) {
+                (Some((slot, _)), Some((player, _))) => slot == player,
+                _ => true,
+            }
         }
     }
 
@@ -498,15 +577,26 @@ mod tests {
             }
             *self.allow.lock().unwrap()
         }
-        fn companion_report(&self, document: Option<u64>, account: Option<u64>, report: &Value) -> Result<bool, String> {
-            if !self.mutate(document, account) {
+        fn video_generation(&self, key: &str) -> u64 {
+            let mut reads = self.video_reads.lock().unwrap();
+            *reads += 1;
+            let second = *reads == 2;
+            drop(reads);
+            if second && *self.delete_on_second_read.lock().unwrap() {
+                self.delete(key);
+            }
+            self.generation(key)
+        }
+        fn companion_report(&self, owner: CompanionOwner<'_>, report: &Value) -> Result<bool, String> {
+            if !self.mutate(owner) {
                 return Ok(true);
             }
+            *self.player.lock().unwrap() = owner.player.map(|(player, navigation)| (player.to_string(), navigation));
             self.reports.lock().unwrap().push(report.clone());
             Ok(*self.subtitle.lock().unwrap())
         }
-        fn companion_hide(&self, document: Option<u64>, account: Option<u64>) -> bool {
-            if !self.mutate(document, account) {
+        fn companion_hide(&self, owner: CompanionOwner<'_>) -> bool {
+            if !self.mutate(owner) || !self.session_matches(owner.player) {
                 return false;
             }
             *self.hides.lock().unwrap() += 1;
@@ -517,8 +607,8 @@ mod tests {
         fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
             self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
         }
-        fn companion_retire(&self, document: Option<u64>, account: Option<u64>) {
-            if !self.mutate(document, account) {
+        fn companion_retire(&self, owner: CompanionOwner<'_>) {
+            if !self.mutate(owner) || !self.session_matches(owner.player) {
                 return;
             }
             self.calls.lock().unwrap().push("retire".into());
@@ -721,7 +811,7 @@ mod tests {
         let mut core = idle_core(&dir, "");
         core.account = crate::account::tests::signed_in_manager(&dir, "reader-ticket");
         let generation = core.account.status().unwrap().generation;
-        let mut capture = Capture::default();
+        let capture = Capture::default();
         *capture.account.lock().unwrap() = Some(generation);
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
@@ -1013,6 +1103,69 @@ mod tests {
             assert!(reports.lock().unwrap().is_empty(), "{form}: a stale payload was delivered");
             assert_eq!(*hides.lock().unwrap(), 0, "{form}: a stale hide closed the companion");
             assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: a stale retire closed the companion");
+        }
+    }
+
+    /// A page can replace its `<video>` without navigating, so the document
+    /// and account stay the same while the player session changes. The old
+    /// overlay's delayed hide or retirement belongs to the old player and may
+    /// not close the replacement's reader; the replacement's own mutation
+    /// still acts.
+    #[test]
+    fn a_delayed_mutation_from_a_replaced_player_cannot_close_the_replacement_reader() {
+        for form in ["hide", "retire"] {
+            let (mut core, digest) = seeded(&format!("player-{form}"));
+            let mut capture = Capture::default();
+            capture.subtitle = Arc::new(Mutex::new(false));
+            let (calls, hides) = (capture.calls.clone(), capture.hides.clone());
+            core.svc.browser = Box::new(capture);
+            // The replacement player opens its reader in the same document.
+            sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "open_history"}))).unwrap();
+            let stale = if form == "hide" {
+                // No served job makes an old lifecycle report ask for a hide.
+                core.store.begin_delete(KEY, "delete-token").unwrap();
+                raw(&digest, json!({"player": "player-1", "cue_seq": null}))
+            } else {
+                raw(&digest, json!({"player": "player-1", "action": "retire"}))
+            };
+            sent(&core, None, Some(PAGE), &stale).unwrap();
+            assert_eq!(*hides.lock().unwrap(), 0, "{form}: a replaced player hid the replacement reader");
+            assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: a replaced player retired the replacement reader");
+            // The replacement player's own mutation acts.
+            let current = if form == "hide" {
+                raw(&digest, json!({"player": "player-2", "cue_seq": null}))
+            } else {
+                raw(&digest, json!({"player": "player-2", "action": "retire"}))
+            };
+            sent(&core, None, Some(PAGE), &current).unwrap();
+            if form == "hide" {
+                assert_eq!(*hides.lock().unwrap(), 1, "{form}: the replacement player's hide did not act");
+            } else {
+                assert!(calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: the replacement player's retire did not act");
+            }
+        }
+    }
+
+    /// A report resolved before its library entry was deleted may not restore
+    /// that entry's cue or opener. The deletion can land while the report is
+    /// still resolving its text, or while it waits for the companion slot;
+    /// both orderings deliver nothing and answer the deletion.
+    #[test]
+    fn a_report_resolved_before_its_video_was_deleted_is_refused_after_it() {
+        for ordering in ["lookups", "slot"] {
+            let (mut core, digest) = seeded(&format!("deleted-{ordering}"));
+            let mut capture = Capture::default();
+            capture.subtitle = Arc::new(Mutex::new(false));
+            let reports = capture.reports.clone();
+            if ordering == "lookups" {
+                *capture.delete_on_second_read.lock().unwrap() = true;
+            } else {
+                *capture.delete_video_on_mutation.lock().unwrap() = true;
+            }
+            core.svc.browser = Box::new(capture);
+            let denied = sent(&core, None, Some(PAGE), &raw(&digest, json!({}))).unwrap_err();
+            assert_eq!((denied.status, denied.error.as_str()), (410, "video_deleted"), "{ordering}: a report resolved before the deletion was served");
+            assert!(reports.lock().unwrap().is_empty(), "{ordering}: the deleted entry's cue or opener was restored");
         }
     }
 

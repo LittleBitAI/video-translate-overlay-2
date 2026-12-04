@@ -108,6 +108,28 @@ pub trait KeyStore: Send + Sync {
     fn youtube(&self) -> Option<Box<dyn KeyStore>> { None }
 }
 
+/// The identities a companion mutation belongs to, captured when the invoking
+/// report was accepted. The companion re-reads each one at the slot, after any
+/// wait, and discards a mutation whose owner has been replaced: another site
+/// document, another account, another player session in the same document, or
+/// a library entry that was deleted after its text was resolved. `None` fields
+/// are not checked: the browser host has no site document, an app-driven
+/// retire has no player, and a report without a ticket has no account.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CompanionOwner<'a> {
+    pub document: Option<u64>,
+    pub account: Option<u64>,
+    /// The player that sent the report: its id and the page's navigation
+    /// generation. A page can replace its video element without a navigation,
+    /// so a delayed mutation from the old player may not close or prepare the
+    /// replacement player's reader.
+    pub player: Option<(&'a str, u64)>,
+    /// The library entry the report resolved, with its deletion generation at
+    /// the report's entry. Deleting the entry advances it, so a report resolved
+    /// before the deletion cannot restore the deleted entry's cue or opener.
+    pub video: Option<(&'a str, u64)>,
+}
+
 /// The in-app webview that shows video sites.
 pub trait Browser: Send + Sync {
     fn refresh_library(&self) -> Result<(), String> { Ok(()) }
@@ -116,6 +138,12 @@ pub trait Browser: Send + Sync {
     fn open_privacy_policy(&self) -> Result<(), String> { self.open_download(PRIVACY_POLICY_URL) }
     /// Drops cached subtitles in open views before permanent cleanup starts.
     fn invalidate_video(&self, _key: &str) -> Result<(), String> { Ok(()) }
+    /// The deletion generation of a library entry. `invalidate_video` advances
+    /// it when the entry is removed; a report that read it before the removal
+    /// carries the old generation and is discarded after it.
+    fn video_generation(&self, _key: &str) -> u64 {
+        0
+    }
     /// Shows `url`; `overlay` attaches the overlay script (never on Google's sign-in pages).
     fn navigate(&self, url: &str, overlay: bool) -> Result<(), String>;
     /// Deletes cookies and site storage.
@@ -152,19 +180,20 @@ pub trait Browser: Send + Sync {
         false
     }
     /// P27: shows the page's resolved subtitle band and reader in the app-owned
-    /// companion over the site window. `document` and `account` are the
-    /// site-document and account generations the report was accepted for; a
-    /// mutation whose document or account has been replaced by the time it
-    /// reaches the companion is discarded, so a late report never lands on the
-    /// next document's or account's reader. False when the page must keep
-    /// drawing its own subtitles (no companion on this platform, or it could
-    /// not be made).
-    fn companion_report(&self, _document: Option<u64>, _account: Option<u64>, _report: &serde_json::Value) -> Result<bool, String> {
+    /// companion over the site window. `owner` carries the document, account,
+    /// player session and library entry the report was accepted for; a
+    /// mutation whose owner has been replaced by the time it reaches the
+    /// companion is discarded, so a late report never lands on the next
+    /// document's, account's or player's reader, or restores a deleted entry.
+    /// False when the page must keep drawing its own subtitles (no companion
+    /// on this platform, or it could not be made).
+    fn companion_report(&self, _owner: CompanionOwner<'_>, _report: &serde_json::Value) -> Result<bool, String> {
         Ok(true)
     }
     /// Nothing on this page should stay in the companion (no subtitle, a replaced version).
-    /// `document` and `account` as for [`Browser::companion_report`]. True when a companion is up.
-    fn companion_hide(&self, _document: Option<u64>, _account: Option<u64>) -> bool {
+    /// `owner` as for [`Browser::companion_report`]; a hide from another player
+    /// may not close the player the page now shows. True when a companion is up.
+    fn companion_hide(&self, _owner: CompanionOwner<'_>) -> bool {
         false
     }
     /// A site load finished. Its document may retire the companion an earlier
@@ -178,10 +207,10 @@ pub trait Browser: Send + Sync {
     /// The companion asks the page's own player to pause or play, for the player
     /// identity it captured; the page never gets a general playback command.
     fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}
-    /// Drops the companion when its page or window goes away. `document` and
-    /// `account` as for [`Browser::companion_report`]; both `None` are an
-    /// app-driven navigation, which retires regardless of what replaces it.
-    fn companion_retire(&self, _document: Option<u64>, _account: Option<u64>) {}
+    /// Drops the companion when its page or window goes away. `owner` as for
+    /// [`Browser::companion_report`]; an owner with no player is an app-driven
+    /// navigation, which retires regardless of what replaces it.
+    fn companion_retire(&self, _owner: CompanionOwner<'_>) {}
 }
 
 /// The notification shade.

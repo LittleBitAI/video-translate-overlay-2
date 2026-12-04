@@ -209,9 +209,19 @@ The site overlay receives only the two narrow commands:
   drops the cached report and hides the companion before any page hears of the
   change, and every pending mutation re-reads the account at the slot, so a
   report that waited through a sign-out neither delivers nor reopens the
-  retired account's reader. When the companion page signals ready, the saved
-  report's document and account are re-read after placement, before the replay
-  is sent, so a replacement during the placement gets neither the previous cue
+  retired account's reader. It also includes the player session — the mounted
+  overlay's id and its navigation counter — because a page can replace its
+  `<video>` element without a navigation: the replacement overlay has a new
+  id under the same document and account, and the old overlay's delayed
+  retirement is sent as it is destroyed. The slot records the player that last
+  reported into it, and a hide or retire whose player id differs from that
+  session is discarded, so the replacement's reader (with its draft and
+  pending Return) stays; a mutation with no player is the app's own
+  navigation, which retires regardless. A same-player navigation does not
+  detach a mutation: it invalidates the pending resume, not the reader. When
+  the companion page signals ready, the saved report's document, account and
+  library-entry generation are re-read after placement, before the replay is
+  sent, so a replacement during the placement gets neither the previous cue
   nor its opener. `create_job` reads its generation at the command's entry,
   before its backend work, so a reload during the job lookup or the dialog
   earns no pair. A finished page load
@@ -233,7 +243,16 @@ The site overlay receives only the two narrow commands:
   instead of the page retiring its reporter, so later subtitles report again.
   A deletion also evaluates `vto-video-deleted` into every webview; the
   companion closes its band, reader and reading session (dropping the pending
-  resume) only for the video key it was showing.
+  resume) only for the video key it was showing. The app keeps a deletion
+  generation per library entry: a report reads it at its entry, before the
+  library lookups, and `invalidate_video` advances it when the entry is
+  removed. A report that resolved its cue or opener before the deletion is
+  therefore refused with 410 `video_deleted` — before delivery and again after
+  any wait for the companion slot — and restores nothing; a report read after
+  the deletion carries the new generation and is served, so a re-made video
+  reports again. `invalidate_video` also drops the cached report when it was
+  that entry's and hides the companion, so a ready replay after the deletion
+  has nothing to restore.
 - **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
   companion's own lifecycle. `pause`/`play` carry the player id and
   navigation; the app forwards them to the site overlay as `__vtoPlayback` in
