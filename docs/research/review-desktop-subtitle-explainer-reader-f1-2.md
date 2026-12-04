@@ -366,6 +366,16 @@ instead of replaying. The rule now governs the command capture, the
 report-without-document refusal, both grants, the report/hide/retire slot
 checks, the ready pre/post-placement checks and the finished-load cleanup.
 
+At `28e9ae0` (clean tree) the runs passed: `collect.mjs 8238 9388
+artifacts/reader-native-final18` → PASS (`windows/receipt.json`, app
+`91f74f1f…125982b3`, 94,839,808 bytes; `embedded_reload` 403 then reasked and
+reused; restart still three calls), `late-confirmation.mjs 8237 9387
+artifacts/late-final7` → PASS (Yes answered, extra ask declined,
+`after_answer` 403), `load-finished.mjs 8236 9386 artifacts/load-finished2` →
+PASS (reader kept, `readyState` interactive then complete), and `browser.mjs
+4984 artifacts/reader-browser-final14` → PASS (`vto-web.exe`
+`9ad2d7b2…36df35db`, 12,760,576 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를

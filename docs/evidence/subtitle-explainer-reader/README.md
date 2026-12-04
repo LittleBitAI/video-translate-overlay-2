@@ -11,19 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8233 9383 artifacts/reader-native-final17` | `89d32d6` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8235 9385 artifacts/late-final6` | `89d32d6` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8232 9382 artifacts/load-finished1` | `89d32d6` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4983 artifacts/reader-browser-final13` | `89d32d6` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8238 9388 artifacts/reader-native-final18` | `28e9ae0` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8237 9387 artifacts/late-final7` | `28e9ae0` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8236 9386 artifacts/load-finished2` | `28e9ae0` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4984 artifacts/reader-browser-final14` | `28e9ae0` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `f4e8d6bf…dd847b0`, 94,838,784 bytes;
-`vto-web.exe` `6d9fbb7f…c836322d`, 12,760,576 bytes) and record the head the
+(`video-translate-overlay.exe` `91f74f1f…125982b3`, 94,839,808 bytes;
+`vto-web.exe` `9ad2d7b2…36df35db`, 12,760,576 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`89d32d6`). All scripts start their own loopback stand-ins and seed a
+`28e9ae0`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
 profile.
 
@@ -207,4 +207,10 @@ The receipt for the run records:
   DOM and the app's own log line; the held image is a loopback response the
   script releases, so the page's load event timing is deterministic for this
   run but not a measured network condition.
+- The queued-report ordering (a P27 report delayed before its document read)
+  and the ready-time replay gap are proven by the Rust tests
+  (`a_queued_report_cannot_act_on_the_replacement_documents_companion`,
+  `a_caller_report_without_its_document_is_refused_in_every_form`, and the
+  slot/ownership tables), not by a timed native suspension; the native runs
+  cover the reload-with-dialog and finished-load orderings.
 - The Android task's reader integration is not covered here.
