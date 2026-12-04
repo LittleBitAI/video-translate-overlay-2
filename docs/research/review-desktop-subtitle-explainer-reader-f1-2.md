@@ -1,0 +1,206 @@
+# Review research — F1, cycle 2
+
+Draft research before the fix of review round 5 of PR #28, written 2026-12-04. It is not a verified fact or a shared rule: the review reads it with the fix.
+
+## Problem
+
+F1: the companion must show only the stored video the site webview's current document is playing, and only a document the person confirmed may report or retire for the cross-page YouTube pair. Round 4's person-confirmation issuer is sound, but the grant it records has no document-scoped lifetime: it is cleared only by TauriBrowser::navigate. A reload or page-driven navigation replaces the document without calling navigate, so the new document at the same URL matches the stored (caller URL, video key) pair and can report or retire the previously confirmed video without a fresh answer. This breaks the documented per-navigation lifetime: docs/design/subtitle-reader.md:185 says 'The grant is cleared on navigation, so a reloaded or reopened page asks again.'
+
+Trigger: recurrence, rounds 1, 2, 3, 4, 5.
+
+- [P1] [P1] src-tauri/src/app.rs:596 — Site-document reloads retain the previous document’s confirmation grant
+
+## Failed fixes
+
+- Round 1 (c67fbb9): checked the invoking webview URL against the page-supplied page_url and added an account ticket before mutating. It did not hold: the cross-key YouTube exception accepted any YouTube page_url from a non-YouTube caller, the account ticket is account-wide rather than page- or video-scoped, and the test only exercised a foreign non-YouTube page.
+- Round 2 (24ddf31): required the current account ticket and the generation-bound library check before retire, closing the ticketless-retire case. It did not hold for the invariant: any page holding the account ticket could still use the cross-key exception to report or retire, because the ticket says nothing about which page or video is playing.
+- Round 3 (8669817): minted a (caller, video key) grant in create_job and made the cross-key exception require it, clearing it in navigate. It did not hold: create_job's page_url is page-supplied and the stored-ready reuse path returns any video's key without probing a player, so the grant proved only that the top webview asked. The test called grant_video manually and never exercised the issuer.
+- Round 4 (31bde79/2a570af): replaced the page-request issuer with an app-owned person confirmation and tested decline, accept, another caller and another video. It fixed the issuer but left round 3's clearing in navigate, so page-driven document replacement kept the grant. The production test builds a mock site webview and never navigates it; the native receipt claims the navigation lifetime while the run only reopened a direct page after restart.
+- Round 5 (ffea3e8): no fix; the reviewer named the page-load handler (app.rs:596) that retires the companion but does not clear the grant, and asked for confirmation followed by reload.
+
+## Sources
+
+### S1 — Navigation events for WebView2 apps - Microsoft Edge Developer documentation
+
+- URL: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/navigation-events
+- Retrieved: 2026-12-04
+- Locator: Navigation IDs; Standard sequence of events
+- Fragment: The NavigationId value changes every time a successful navigation to a new document is completed. ... Same-document navigation events, such as navigating to a fragment in the same document, don't cause a NavigationStarting event to be fired, and don't cause the Navigation ID to change. ... In error cases, there may or may not be a ContentLoading event, depending on whether the navigation is continued to an error page. ... Navigation events that have different Navigation IDs may overlap.
+- Applicability: WebView2 has a document-instance identity distinct from the URL string; the app's grant is keyed to the URL, so it cannot tell the confirmed document from a replacement at the same URL. The overlap and error notes constrain any event-based reset.
+- Counterevidence: NavigationId is not exposed to Tauri commands, and overlapping navigations mean an event can belong to a superseded navigation.
+- Validation: The reload in collect.mjs must drop the grant; a same-document hash change must not.
+
+### S2 — CoreWebView2.Reload Method - Microsoft Learn
+
+- URL: https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.reload
+- Retrieved: 2026-12-04
+- Locator: Remarks
+- Fragment: This is similar to navigating to the URI of current top level document including all navigation events firing and respecting any entries in the HTTP cache. But, the back or forward history will not be modified.
+- Applicability: Reload() - and, by NavigationKind, location.reload() and F5 - goes through the same page-load event path, including ContentLoading/Started, which the app already handles.
+- Counterevidence: Stated for the .NET Reload() method; the collector's reload is a CDP Page.reload, and 'similar to navigating' is a comparison, not a per-event guarantee.
+- Validation: The native receipt shows the dialog again after site.reload().
+
+### S3 — CoreWebView2.ContentLoading Event - Microsoft Learn
+
+- URL: https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.contentloading
+- Retrieved: 2026-12-04
+- Locator: Definition and Remarks
+- Fragment: ContentLoading is raised before any content is loaded, including scripts added with AddScriptToExecuteOnDocumentCreatedAsync(String). ContentLoading is not raised if a same page navigation occurs (such as through fragment navigations or history.pushState navigations). ... This operation follows the NavigationStarting and SourceChanged events and precedes the HistoryChanged and NavigationCompleted events.
+- Applicability: Tauri's PageLoadEvent::Started maps to ContentLoading (S5). Clearing the grant on Started happens before the new document's overlay or injected initialization script can call create_job or player_report, and is skipped for same-document navigations that keep the confirmed document.
+- Counterevidence: The exclusion list names same-page navigation but not reload; that link comes from S2 and S4. A failed navigation may not raise ContentLoading.
+- Validation: After the reload the first cross-key report is 403, before any dialog.
+
+### S4 — CoreWebView2NavigationKind Enum - Microsoft Learn
+
+- URL: https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2navigationkind
+- Retrieved: 2026-12-04
+- Locator: Reload field
+- Fragment: A navigation caused by Reload(), location.reload(), the end user using F5 or other UX, or other reload mechanisms to reload the current document without modifying the navigation history.
+- Applicability: The platform classifies the user or page reload as a navigation, not a same-page event, so the page-load event path is the right lifetime boundary.
+- Counterevidence: NavigationKind is read at NavigationStarting, not at ContentLoading; it establishes that reload is a navigation, not by itself that Started fires.
+- Validation: Same as S2 and S3.
+
+### S5 — wry 0.55.1 src/webview2/mod.rs (pinned by the repository's Cargo.lock)
+
+- URL: https://raw.githubusercontent.com/tauri-apps/wry/wry-v0.55.1/src/webview2/mod.rs
+- Retrieved: 2026-12-04
+- Locator: page load handler block: 'if let Some(on_page_load_handler) = attributes.on_page_load_handler.take()'
+- Fragment: webview.add_ContentLoading( ... on_page_load_handler_(PageLoadEvent::Started, Self::url_from_webview(&webview)?); ... webview.add_NavigationCompleted( ... on_page_load_handler(PageLoadEvent::Finished, Self::url_from_webview(&webview)?);
+- Applicability: In the exact pinned version, Tauri's PageLoadEvent::Started is WebView2 ContentLoading and Finished is NavigationCompleted, so the app's on_page_load handler is the engine's document-load seam.
+- Counterevidence: This is dependency implementation read from source, not a documented Tauri contract; a different future version could map differently, but the repository pins 0.55.1.
+- Validation: The app's handler receives Started on the native reload, recorded in the receipt or log.
+
+### S6 — OWASP Session Management Cheat Sheet - Renew the Session ID After Any Privilege Level Change
+
+- URL: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+- Retrieved: 2026-12-04
+- Locator: Renew the Session ID After Any Privilege Level Change; session fixation
+- Fragment: The session ID must be renewed or regenerated by the web application after any privilege level change within the associated user session. ... The most common scenario where the session ID regeneration is mandatory is during the authentication process ... though in some cases still not yet the authorized state. ... This is mandatory to prevent session fixation attacks ... attacker sets the session ID on the victim user's web browser. ... any previous session IDs must be ignored ... old or previous session ID must be destroyed.
+- Applicability: Analogy: the confirmation is a bearer permission; carrying it into a replacement document is the same shape as a token that survives into a new session context. It motivates tying the grant's life to the document, not to a code path.
+- Counterevidence: The rule is about authentication and privilege changes in a user session, not about a new document at the same URL; it is an analogy, not a specification for this app.
+- Validation: After the fix a new document requires a new answer, the analogue of regeneration.
+
+### S7 — src-tauri/src/app.rs - grant storage, navigate, and the page-load handler
+
+- URL: src-tauri/src/app.rs
+- Retrieved: 2026-12-04
+- Locator: lines 176-181, 203-206, 590-601
+- Fragment: fn grant_video(&self, caller: &str, video_key: &str) { *self.2.lock()... = Some((caller.to_string(), video_key.to_string())); } ... fn video_granted(...) -> bool { ... is_some_and(|(page, key)| page == caller && key == video_key) } ... fn navigate(...) { self.companion_retire(); // A grant belongs to the page that made it; a new page must earn its own. *self.2.lock()... = None; ... } ... .on_page_load(|webview, payload| { if webview.label() != SITE || payload.event() != tauri::webview::PageLoadEvent::Finished { return; } ... crate::companion::retire(&core); ... })
+- Applicability: The grant is a pair of strings; only navigate clears it; the page-load handler ignores Started and does not clear it. A same-URL reload therefore matches video_granted.
+- Counterevidence: The handler does run on reload (it retires the companion), so the omission is the grant clear, not a missing hook.
+- Validation: Move or add the clear to Started; the native reload then 403s until a new confirmation.
+
+### S8 — docs/design/subtitle-reader.md - P27 and the grant lifetime
+
+- URL: docs/design/subtitle-reader.md
+- Retrieved: 2026-12-04
+- Locator: lines 180-186
+- Fragment: Yes records the pair (webview address, video key); No records nothing and leaves the page's own overlay subtitles in place. ... The grant is cleared on navigation, so a reloaded or reopened page asks again (direct YouTube pages need none).
+- Applicability: The documented contract already demands the behavior the reviewer cites; reload is named explicitly.
+- Counterevidence: 'Navigation' is not defined as the engine event in the document, but the reload example removes that ambiguity.
+- Validation: The collector's reload step demonstrates the sentence is now true.
+
+### S9 — docs/evidence/subtitle-explainer-reader/README.md - companion evidence
+
+- URL: docs/evidence/subtitle-explainer-reader/README.md
+- Retrieved: 2026-12-04
+- Locator: lines 100-112 and 150-153
+- Fragment: The embedded YouTube form is covered without a window by the Rust tests: a lecture page's frame report is accepted only for the video the person confirmed in the app's own dialog ... A confirmation does not survive an app restart or a navigation: an embedded player in a page reopened afterwards shows the app's ordinary subtitles until the person answers the dialog again (a direct YouTube page needs none). The native run's restart step reopened the direct page.
+- Applicability: The evidence claims the navigation lifetime but the run only covers restart on a direct page; the reload-after-confirmation case was never executed. This is why the review could refuse the claim.
+- Counterevidence: The Rust tests do cover decline, accept and other pairs; they are not wrong, only silent on lifetime.
+- Validation: Add the reload step to the run and re-record the receipt.
+
+### S10 — src-tauri/src/commands.rs - create_job issuer and its production test
+
+- URL: src-tauri/src/commands.rs
+- Retrieved: 2026-12-04
+- Locator: lines 183-200 and 507-595
+- Fragment: if crate::companion::embedded_pair(&caller, &page_url) && !core.svc.browser.video_granted(&caller, key) { ... if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) { core.svc.browser.grant_video(&caller, key); } } ... the test builds WebviewWindowBuilder::new(&app, "site", WebviewUrl::External(LECTURE.parse().unwrap())).build() and calls create_job and report without navigating or reloading.
+- Applicability: After a reload the grant makes the !video_granted guard false, so the replacement document's create_job skips the dialog. The production test proves the issuer but not the document lifetime.
+- Counterevidence: The test is a genuine production-issuer test and was the right fix for round 4's finding.
+- Validation: Extend the collector with reload; the dialog must reappear.
+
+### S11 — src-tauri/src/companion.rs - may_report, report, retire, and the embedded test
+
+- URL: src-tauri/src/companion.rs
+- Retrieved: 2026-12-04
+- Locator: lines 175-208 and 580-619
+- Fragment: embedded_pair(caller, page) && browser.video_granted(caller, &api::video_key(&page_url)) ... api::require_ticket(core, generation)?; let _ = core.library(generation)?; ... if report.action.as_deref() == Some("retire") { retire(core); ... } ... the test calls core.svc.browser.grant_video(lecture, KEY);
+- Applicability: The cross-key report and retire are accepted solely on the stored pair; the module cannot distinguish two documents at the same URL. The unit test supplies the grant directly.
+- Counterevidence: The ticket and caller checks are correct and necessary; the pair check is correct for its purpose.
+- Validation: With the grant cleared on Started, the same report is 403 wrong_page and retire cannot run until a new confirmation.
+
+### S12 — Cargo.lock - pinned Tauri and wry versions
+
+- URL: Cargo.lock
+- Retrieved: 2026-12-04
+- Locator: entries for tauri, tauri-runtime-wry, wry
+- Fragment: name = "tauri" version = "2.11.6" ... name = "tauri-runtime-wry" version = "2.11.4" ... name = "wry" version = "0.55.1"
+- Applicability: Fixes the version whose source S5 maps Started/Finished to ContentLoading/NavigationCompleted.
+- Counterevidence: None for this finding.
+- Validation: The built app's receipt names the head; the mapping is read from that tree.
+
+### S13 — docs/evidence/subtitle-explainer-reader/scripts/collect.mjs - acceptance steps
+
+- URL: docs/evidence/subtitle-explainer-reader/scripts/collect.mjs
+- Retrieved: 2026-12-04
+- Locator: lines 496-545
+- Fragment: const askEmbed = () => site.evaluate(... window.__TAURI_INTERNALS__.invoke('create_job', ...)) ... const embedReport = () => site.evaluate(... invoke('player_report', ...)) ... await askEmbed(); const declined = await answerPrompt(7, ...); ... await askEmbed(); ... const followed = await embedReport(); if (followed?.reply?.active !== true) throw ...
+- Applicability: The collector already drives the production create_job, the real app-owned dialog and player_report from the site page; it has no site.reload() after the confirmation. The reload step fits here.
+- Counterevidence: The site is a loopback fixture, not a live YouTube iframe; the reload of the site document is still the exact path in the finding.
+- Validation: Add site.reload() and the post-reload assertions; rerun the Windows acceptance.
+
+## Claims
+
+- C1 (source; S1): WebView2 assigns a new NavigationId for every successful navigation to a new document, and same-document navigations (fragment, pushState) do not change it.
+- C2 (source; S2, S4): Reload (Reload(), location.reload(), F5) is a full navigation that fires all navigation events; the platform classifies it as NavigationKind.Reload.
+- C3 (source; S3, S5, S12): Tauri's PageLoadEvent::Started maps to WebView2 ContentLoading, which is raised before any content or initialization script loads in the new document and is not raised for same-document navigation.
+- C4 (source; S6): Security practice renews authorization tokens after the context they authorize changes; a token that survives into a new context is the session-fixation failure shape.
+- C5 (source; S7, S8): The app stores the grant as one (caller URL, video key) pair, clears it only inside TauriBrowser::navigate, and the page-load handler retires the companion without clearing the grant, while the design promises a reloaded page asks again.
+- C6 (source; S9, S10, S11, S13): The production issuer test and the native acceptance run never reload or page-drive the confirmed site document; the unit tests grant manually or build a mock webview without navigating it, so the documented lifetime was claimed but untested.
+- C7 (interpretation; S1, S3, S7): A URL string is not a document identity: a reload at the same URL is a new document that matches the stored pair, so the grant transfers to a document the person never answered for.
+- C8 (interpretation; S2, S3, S5): The earliest app-visible point at which the replacement document exists and its scripts have not run is page-load Started (ContentLoading); clearing there ties the grant to the document rather than to the app's navigate call.
+- C9 (interpretation; S7, S8): Round 4 changed the grant's meaning but not its lifetime; the round-3 clear-on-navigate no longer matches what the grant represents, which is why the finding recurs at the lifetime link.
+- C10 (interpretation; S9, S10, S13): The recurrence is sustained by tests that reproduce each finding's exact transition; the invariant needs a transition test: confirm, replace the document, then refuse until a new answer.
+
+## Core theory
+
+WebView2 gives every new document a new NavigationId and does not change it for same-document navigations (fragment, pushState), so document identity is an engine fact distinct from the URL. Reload is a full navigation: 'This is similar to navigating to the URI of current top level document including all navigation events firing.' ContentLoading is raised before any content, including initialization scripts, and is skipped only for same-page navigation. Security tokens must be renewed when the context they authorize changes; a token that survives into a new context is the session-fixation failure shape (OWASP: 'The session ID must be renewed or regenerated ... after any privilege level change'). Applied here: the confirmation is a bearer permission for one document; a replacement document must not carry it.
+
+## Applicability
+
+app.rs:176-181 stores one (caller URL, video key) pair and video_granted compares only those strings. app.rs:203-206 clears the pair inside navigate. app.rs:590-601, the on_page_load handler, returns unless PageLoadEvent::Finished, then retires the companion but leaves the pair. commands.rs:190 skips confirm_embedded when video_granted is already true, so a reloaded document's create_job never asks. companion.rs:182 accepts the cross-key report, and companion.rs:205 lets the same pair retire. So after confirm -> reload, the replacement document at the same URL reports and retires without a fresh answer. The clear belongs in the Started arm of the existing handler, before the replacement document's overlay or injected script can send anything; the Finished arm keeps youtube_page_loaded. The evidence README's untested navigation claim must be replaced by the reload step in collect.mjs.
+
+## Hypothesis
+
+The grant's lifetime is derived from the app's own navigation call, not from the webview's document lifecycle. Round 4 changed what the grant means (a person's answer about a document) without re-deriving when it ends; the round-3 clear-on-navigate stayed. A document is replaced by paths the app does not drive (Reload(), location.reload(), F5, links, redirects, history), and WebView2 reports every such new document through ContentLoading before any of its content or initialization scripts load. Tauri maps ContentLoading to PageLoadEvent::Started, and the app's existing page-load handler ignores Started and handles only Finished. Clearing the grant in that Started arm binds it to the document the person actually answered for; a same-URL reload then no longer matches, and create_job shows the app-owned dialog again. The navigate clear can stay for navigations that never commit a document.
+
+## Counterevidence
+
+- The ContentLoading reference excludes only same-page navigation (fragment/pushState) and does not say 'reload' by name; the reload conclusion relies on CoreWebView2.Reload's 'all navigation events firing' and NavigationKind.Reload. If the pinned WebView2/wry drops ContentLoading on a CDP Page.reload, Started will not fire and the reloaded page still inherits the grant.
+- A failed reload may commit an error page without ContentLoading (Microsoft: 'In error cases, there may or may not be a ContentLoading event'); the grant then survives, but the error page is browser content that cannot invoke Tauri, and the next committed document clears it.
+- The OWASP rule is about authentication and privilege changes in a user session, not document replacement; it supports the lifetime principle, not a literal requirement.
+- Same-document history (pushState) does not fire Started, so a page that changes its URL without a document load keeps the grant; that is consistent with document-scoped consent, but a reviewer who treats a path change as a new page would want origin-level consent made explicit.
+- Tauri exposes no NavigationId to commands, so the app infers 'same document' from the absence of a page-load event; this is a proxy for the engine's identity, not the identity itself.
+- The Windows acceptance fixture is loopback, not a live youtube.com iframe; it exercises the site webview's reload and the production issuer, not the real frame forwarding.
+
+## Alternatives
+
+- Recommended: clear the grant in the Started arm of the existing on_page_load handler (via a Browser::forget_video_grant default method or a companion helper), keep the navigate clear, and prove it with a reload in collect.mjs. Smallest change at the engine chokepoint.
+- Store a document generation with the grant: increment a counter on every page-load Started, have grant_video record it and video_granted compare it. This makes the lifetime explicit and also voids a grant answered after the document changed, but adds state and a new trait signature; only needed if the reviewer wants the dialog race closed too.
+- Clear on Tauri on_navigation (NavigationStarting): fires on redirects and cancellable requests and can drop the grant for a navigation that never commits; over-clears compared with ContentLoading, which marks the committed document.
+- Clear inside companion::retire: wrong, because retire is also the page's ad/player-replacement action and would force a new confirmation after every ad.
+- Remove the cross-key exception: closes F1 by construction but regresses the embedded flow the round-3 reviewer asked to preserve; cycle 1 already rejected it.
+- Engine-attested iframe Source: addresses who forwarded the report, not how long a person's answer lasts; not the fix for this finding.
+
+## Experiment
+
+On Windows, extend docs/evidence/subtitle-explainer-reader/scripts/collect.mjs after the confirmed embedded report (around lines 529-545): confirm the pair, call site.reload() (or site.evaluate(() => location.reload())) and wait for the reloaded page, then call the same embedReport() with no dialog. Before the fix it returns active (the finding); after the fix it must return 403 wrong_page. Then call askEmbed(): the app-owned dialog titled '자막 표시 확인' must appear again; answer Yes and embedReport() must be accepted. Record the receipt. In Rust, test the reset path the handler calls (grant -> reset -> video_granted false -> report 403), and, if the handler body is factored out, unit-test that a Started event calls the reset and a Finished event does not. The Tauri mock runtime's navigate only rewrites the URL and emits no page-load event, so the reload wiring itself can only be proven in the native run. Run the full repository gate; the native receipt is the evidence.
+
+## Result
+
+pending — the fix records what it observed here, with the tests and the commit.
+
+## Unresolved limits
+
+No shell here: nothing was built or run. The ContentLoading-on-reload conclusion is from Microsoft's documentation and the pinned wry 0.55.1 source, not observed on this machine. The mock runtime cannot emit page-load events, so the Rust unit test proves the reset transition but not the wiring. Tauri exposes no NavigationId, so the fix uses Started as the document-change proxy. The dialog-open-across-reload race remains with clearing alone. Whether the reviewer accepts page-load Started as 'actual site-document navigation', or wants a navigation generation, is unknown.
