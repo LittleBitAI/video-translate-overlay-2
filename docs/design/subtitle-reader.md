@@ -218,7 +218,19 @@ The site overlay receives only the two narrow commands:
   session is discarded, so the replacement's reader (with its draft and
   pending Return) stays; a mutation with no player is the app's own
   navigation, which retires regardless. A same-player navigation does not
-  detach a mutation: it invalidates the pending resume, not the reader. When
+  detach a mutation: it invalidates the pending resume, not the reader. A
+  player session the page retires is closed for good: the slot remembers the
+  players that retired, and any later mutation from them — a report, hide or
+  retire — is discarded. A player that merely loses the slot to another
+  reporter is not closed: a lecture page's own overlay and an embedded
+  player's forwarded reports alternate under the same document, and both stay
+  live. While the reader is open, an ordinary report from a different player
+  may not take the slot either, even one the slot has never seen: a delayed
+  report from the player the page replaced would deliver a player change, and
+  the companion would dismiss the replacement's reader with its draft and
+  pending Return. A new player takes the slot while the reader is closed (or
+  when no report is saved), so the rule protects the open reader without
+  locking the companion to a player the page has left. When
   the companion page signals ready, the saved report's document, account and
   library-entry generation are re-read after placement, before the replay is
   sent, so a replacement during the placement gets neither the previous cue

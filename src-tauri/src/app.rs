@@ -6,7 +6,7 @@
 
 use crate as vto;
 use crate::{commands, whisper::Whisper, youtube, Browser, CompanionOwner, Config, Core, Notifier, Services};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_notification::NotificationExt;
@@ -36,6 +36,12 @@ struct CompanionSlot {
     /// navigation, and the replacement's reader is not the old player's to
     /// close.
     player: Option<(String, u64)>,
+    /// Player sessions that retired. Their reports may still be in flight, so
+    /// a mutation from them may not act on the slot. A player that merely lost
+    /// the slot to another reporter is not retired: a lecture page's own
+    /// overlay and an embedded player's reports can alternate under the same
+    /// document, and both stay live.
+    closed: HashSet<String>,
     /// The library entry the saved report resolved, with its deletion
     /// generation. A deletion drops the cache and every pending mutation for
     /// the old generation.
@@ -91,6 +97,27 @@ impl CompanionSlot {
 
     fn saved_player(&self) -> Option<(&str, u64)> {
         self.player.as_ref().map(|(player, navigation)| (player.as_str(), *navigation))
+    }
+
+    /// Whether a report's player session has been left behind: its overlay
+    /// retired, or a newer player took the slot. A superseded player's delayed
+    /// report may still be in flight.
+    fn player_is_closed(&self, player: Option<(&str, u64)>) -> bool {
+        player.is_some_and(|(player, _)| self.closed.contains(player))
+    }
+
+    /// Remembers a player session that retired and will not report again.
+    fn close_player(&mut self, player: Option<(&str, u64)>) {
+        if let Some((player, _)) = player {
+            self.closed.insert(player.to_string());
+        }
+    }
+
+    /// Records the player an accepted report belongs to. The previous player
+    /// is not closed: a lecture page's own overlay and an embedded player can
+    /// alternate reports, and only an explicit retirement proves one is gone.
+    fn set_player(&mut self, player: Option<(String, u64)>) {
+        self.player = player;
     }
 
     fn saved_video(&self) -> Option<(&str, u64)> {
@@ -169,6 +196,21 @@ fn account_is_current(account: Option<u64>, current: Option<u64>) -> bool {
 fn session_matches(slot: Option<(&str, u64)>, mutation: Option<(&str, u64)>) -> bool {
     match (slot, mutation) {
         (Some((slot, _)), Some((player, _))) => slot == player,
+        _ => true,
+    }
+}
+
+/// Whether an ordinary report may take the saved slot's player. A different
+/// player may take over only while the reader is closed: with the reader open,
+/// a report from another player is a delayed one from the player the page
+/// replaced, and delivering it would make the companion see a player change
+/// and dismiss the reader with its draft and pending Return. A first-time
+/// delayed report is indistinguishable from a succession by its fields alone,
+/// so the open reader is the boundary; once closed, the next player may take
+/// over and the displaced one is remembered as closed.
+fn takeover_allowed(saved: Option<(&str, u64)>, incoming: Option<(&str, u64)>, panel: bool) -> bool {
+    match (saved, incoming) {
+        (Some((saved, _)), Some((incoming, _))) => saved == incoming || !panel,
         _ => true,
     }
 }
@@ -272,12 +314,14 @@ impl TauriBrowser {
     /// Whether a companion mutation may still happen: its document, account
     /// and library-entry generation are re-read at the slot, after any wait, so
     /// a mutation whose owner was replaced or whose entry was deleted is
-    /// discarded. `None` fields are the browser host's or the report's absent
-    /// identities, as on [`CompanionOwner`].
+    /// discarded, and a player session the page has already left behind may
+    /// not act again. `None` fields are the browser host's or the report's
+    /// absent identities, as on [`CompanionOwner`].
     fn mutation_allowed(&self, slot: &CompanionSlot, owner: CompanionOwner<'_>) -> bool {
         mutation_is_current(owner.document, self.document_generation())
             && account_is_current(owner.account, self.current_account())
             && slot.video_is_current(owner.video)
+            && !slot.player_is_closed(owner.player)
     }
 
     fn send(&self, _app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
@@ -404,7 +448,11 @@ impl Browser for TauriBrowser {
         let app = app(&self.0)?;
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if !self.mutation_allowed(&slot, owner) {
-            vto::log("companion report discarded: the document, account or video that sent it was replaced");
+            vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
+            return Ok(true);
+        }
+        if !takeover_allowed(slot.saved_player(), owner.player, slot.panel) {
+            vto::log("companion report discarded: another player's report cannot take the open reader");
             return Ok(true);
         }
         if slot.failed {
@@ -424,15 +472,17 @@ impl Browser for TauriBrowser {
             }
         }
         // Creating the webview can wait on the UI thread: re-read the owner at
-        // the write, not only on entry to the slot.
+        // the write, not only on entry to the slot. The player-session facts
+        // live under this same slot lock, so the entry check already covered
+        // them; the generations can move without it.
         if !self.mutation_allowed(&slot, owner) {
-            vto::log("companion report discarded: the document, account or video that sent it was replaced");
+            vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
             return Ok(true);
         }
         slot.last = Some(report.clone());
         slot.owner = owner.document;
         slot.account = owner.account;
-        slot.player = owner.player.map(|(player, navigation)| (player.to_string(), navigation));
+        slot.set_player(owner.player.map(|(player, navigation)| (player.to_string(), navigation)));
         slot.video = owner.video.map(|(key, generation)| (key.to_string(), generation));
         let action = report["action"].as_str().filter(|a| !a.is_empty());
         let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
@@ -450,7 +500,7 @@ impl Browser for TauriBrowser {
             // Placement can wait on the window: the payload may only be sent
             // while the owner that produced it is still current.
             if !self.mutation_allowed(&slot, owner) {
-                vto::log("companion report discarded: the document, account or video that sent it was replaced");
+                vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
                 return Ok(true);
             }
             if let Err(e) = self.send(app, &mut slot) {
@@ -472,7 +522,7 @@ impl Browser for TauriBrowser {
     fn companion_hide(&self, owner: CompanionOwner<'_>) -> bool {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if !self.mutation_allowed(&slot, owner) {
-            vto::log("companion hide discarded: the owner or video that sent it was replaced");
+            vto::log("companion hide discarded: the document, account, video or player session that sent it was replaced");
             return false;
         }
         // The page can replace its player without a navigation: the old
@@ -564,7 +614,7 @@ impl Browser for TauriBrowser {
     fn companion_retire(&self, owner: CompanionOwner<'_>) {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if !self.mutation_allowed(&slot, owner) {
-            vto::log("companion retire discarded: the owner or video that sent it was replaced");
+            vto::log("companion retire discarded: the document, account, video or player session that sent it was replaced");
             return;
         }
         // A page that replaced its player without a navigation keeps the
@@ -577,6 +627,9 @@ impl Browser for TauriBrowser {
             let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
             let _ = view.hide();
         }
+        // The retired player will not report again; a report or hide it left
+        // in flight may not reclaim the slot or act on the next player's.
+        slot.close_player(owner.player);
         slot.clear();
     }
 
@@ -1260,6 +1313,26 @@ mod window_tests {
         }
     }
 
+    /// A different player may take the slot only while the reader is closed;
+    /// with the reader open, its owner stays the player the reader belongs to,
+    /// so a delayed report from a player the page replaced cannot make the
+    /// companion see a player change and dismiss it.
+    #[test]
+    fn a_new_player_takes_the_slot_only_while_the_reader_is_closed() {
+        let cases = [
+            (None, Some(("a", 0)), true, true, "an empty slot"),
+            (None, Some(("a", 0)), false, true, "an empty slot with the reader closed"),
+            (Some(("a", 0)), Some(("a", 0)), true, true, "the same player"),
+            (Some(("a", 0)), Some(("a", 2)), true, true, "the same player after a navigation"),
+            (Some(("a", 0)), Some(("b", 0)), false, true, "another player while the reader is closed"),
+            (Some(("a", 0)), Some(("b", 0)), true, false, "another player while the reader is open"),
+            (Some(("a", 0)), None, true, true, "a report with no player"),
+        ];
+        for (saved, incoming, panel, allowed, what) in cases {
+            assert_eq!(takeover_allowed(saved, incoming, panel), allowed, "{what}");
+        }
+    }
+
     /// A deletion advances the entry's generation and drops the saved report
     /// only when it was that entry's: a ready replay then finds nothing to
     /// restore, and a pending report from the old generation is discarded.
@@ -1282,6 +1355,31 @@ mod window_tests {
         assert!(slot.saved_player().is_none());
         assert!(!slot.video_is_current(Some(("a", 0))), "the old generation is still current");
         assert!(slot.video_is_current(Some(("a", 1))), "a report read after the deletion is not current");
+    }
+
+    /// The slot records the player an accepted report belongs to. Another
+    /// reporter taking the slot does not close the previous one: a lecture
+    /// page's own overlay and an embedded player alternate reports under the
+    /// same document and both stay live. Only an explicit retirement closes a
+    /// session, so its in-flight reports cannot act.
+    #[test]
+    fn a_player_session_is_closed_only_when_it_retires() {
+        let mut slot = CompanionSlot::default();
+        slot.set_player(Some(("player-a".into(), 0)));
+        assert!(!slot.player_is_closed(Some(("player-a", 0))), "a live player was closed");
+        assert_eq!(slot.saved_player(), Some(("player-a", 0)));
+        // Another reporter takes the slot; the previous one is still live.
+        slot.set_player(Some(("player-b".into(), 0)));
+        assert!(!slot.player_is_closed(Some(("player-a", 0))), "a displaced reporter was closed");
+        assert_eq!(slot.saved_player(), Some(("player-b", 0)));
+        // The same player keeps its session across a navigation.
+        slot.set_player(Some(("player-b".into(), 2)));
+        assert!(!slot.player_is_closed(Some(("player-b", 2))));
+        // A retired player is closed; an absent player is not.
+        slot.close_player(Some(("player-b", 0)));
+        slot.close_player(None);
+        assert!(slot.player_is_closed(Some(("player-b", 0))), "a retired player could act again");
+        assert!(!slot.player_is_closed(None));
     }
 
     /// The mock runtime reports every window visible, so the hidden-window

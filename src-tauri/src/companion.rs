@@ -421,7 +421,7 @@ pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
 mod tests {
     use super::*;
     use crate::Browser;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::sync::{Arc, Mutex};
     use crate::pipeline::worker_tests::idle_core;
 
@@ -502,9 +502,14 @@ mod tests {
         video_reads: Arc<Mutex<u32>>,
         delete_on_second_read: Arc<Mutex<bool>>,
         delete_video_on_mutation: Arc<Mutex<bool>>,
-        /// The player the fake companion last saw: a destructive mutation from
-        /// another player is discarded, as on the Windows slot.
+        /// The player the fake companion last saw, the player sessions the page
+        /// has left behind, and whether its reader covers the video: a mutation
+        /// from another or a superseded player is discarded, and another
+        /// player's ordinary report may not take an open reader, as on the
+        /// Windows slot.
         player: Arc<Mutex<Option<(String, u64)>>>,
+        closed: Arc<Mutex<HashSet<String>>>,
+        panel: Arc<Mutex<bool>>,
     }
 
     impl Capture {
@@ -524,6 +529,24 @@ mod tests {
             owner.document.is_none_or(|document| self.document_generation() == document)
                 && owner.account.is_none_or(|account| *self.account.lock().unwrap() == Some(account))
                 && owner.video.is_none_or(|(key, generation)| self.generation(key) == generation)
+                && owner.player.is_none_or(|(player, _)| !self.closed.lock().unwrap().contains(player))
+        }
+
+        /// Records the player the accepted report belongs to. Another reporter
+        /// taking the slot does not close the previous one: only a retirement
+        /// does.
+        fn set_player(&self, player: Option<(&str, u64)>) {
+            *self.player.lock().unwrap() = player.map(|(player, navigation)| (player.to_string(), navigation));
+        }
+
+        /// Whether an ordinary report may take the fake slot: another player
+        /// may take over only while its reader is closed.
+        fn may_take_slot(&self, player: Option<(&str, u64)>) -> bool {
+            let saved = self.player.lock().unwrap().clone();
+            match (saved, player) {
+                (Some((saved, _)), Some((player, _))) => saved == player || !*self.panel.lock().unwrap(),
+                _ => true,
+            }
         }
 
         fn delete(&self, key: &str) {
@@ -588,10 +611,15 @@ mod tests {
             self.generation(key)
         }
         fn companion_report(&self, owner: CompanionOwner<'_>, report: &Value) -> Result<bool, String> {
-            if !self.mutate(owner) {
+            if !self.mutate(owner) || !self.may_take_slot(owner.player) {
                 return Ok(true);
             }
-            *self.player.lock().unwrap() = owner.player.map(|(player, navigation)| (player.to_string(), navigation));
+            self.set_player(owner.player);
+            let action = report["action"].as_str();
+            let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
+            if action == Some("open_history") || (action == Some("open_select") && has_cue) {
+                *self.panel.lock().unwrap() = true;
+            }
             self.reports.lock().unwrap().push(report.clone());
             Ok(*self.subtitle.lock().unwrap())
         }
@@ -600,6 +628,8 @@ mod tests {
                 return false;
             }
             *self.hides.lock().unwrap() += 1;
+            *self.player.lock().unwrap() = None;
+            *self.panel.lock().unwrap() = false;
             true
         }
         fn companion_ready(&self) { self.calls.lock().unwrap().push("ready".into()); }
@@ -611,6 +641,11 @@ mod tests {
             if !self.mutate(owner) || !self.session_matches(owner.player) {
                 return;
             }
+            if let Some((player, _)) = owner.player {
+                self.closed.lock().unwrap().insert(player.to_string());
+            }
+            *self.player.lock().unwrap() = None;
+            *self.panel.lock().unwrap() = false;
             self.calls.lock().unwrap().push("retire".into());
         }
     }
@@ -1144,6 +1179,98 @@ mod tests {
                 assert!(calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: the replacement player's retire did not act");
             }
         }
+    }
+
+    /// The slot's owner follows the page's player succession, not the order in
+    /// which independently dispatched reports happen to finish. A delayed
+    /// ordinary report from a player the page left behind may not take the slot
+    /// back: if it did, the companion would see a player change and dismiss the
+    /// replacement's reader, and the old player's later retirement would match
+    /// the overwritten slot. The superseded player's report, hide and retire
+    /// are all denied; the replacement's own forms still act.
+    #[test]
+    fn a_delayed_mutation_from_a_superseded_player_cannot_reclaim_the_companion() {
+        for form in ["report", "hide", "retire"] {
+            let (mut core, digest) = seeded(&format!("superseded-{form}"));
+            let mut capture = Capture::default();
+            capture.subtitle = Arc::new(Mutex::new(false));
+            let (reports, hides, calls) = (capture.reports.clone(), capture.hides.clone(), capture.calls.clone());
+            core.svc.browser = Box::new(capture);
+            // The old player owned the companion.
+            sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+            // The page replaced its video without a navigation: the replacement
+            // reports and its reader opens under the same document and account.
+            sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "open_history"}))).unwrap();
+            assert_eq!(reports.lock().unwrap().len(), 2);
+            assert_eq!(reports.lock().unwrap()[1]["player"], "player-2");
+            if form == "hide" {
+                // No served job makes a bare report a hide.
+                core.store.begin_delete(KEY, "delete-token").unwrap();
+            }
+            let stale = match form {
+                "hide" => raw(&digest, json!({"player": "player-1", "cue_seq": null})),
+                "retire" => raw(&digest, json!({"player": "player-1", "action": "retire"})),
+                _ => raw(&digest, json!({"player": "player-1"})),
+            };
+            sent(&core, None, Some(PAGE), &stale).unwrap();
+            // The replacement's delivered report and saved owner are unchanged,
+            // so the companion sees no player change to dismiss the reader.
+            assert_eq!(reports.lock().unwrap().len(), 2, "{form}: a superseded player's payload was delivered");
+            assert_eq!(reports.lock().unwrap()[1]["player"], "player-2", "{form}: the saved owner changed");
+            assert_eq!(*hides.lock().unwrap(), 0, "{form}: a superseded player hid the companion");
+            assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: a superseded player retired the companion");
+            // The replacement's own mutation still acts.
+            match form {
+                "hide" => {
+                    sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "cue_seq": null}))).unwrap();
+                    assert_eq!(*hides.lock().unwrap(), 1, "{form}: the replacement player's hide did not act");
+                }
+                "retire" => {
+                    sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "retire"}))).unwrap();
+                    assert!(calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: the replacement player's retire did not act");
+                }
+                _ => {
+                    sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
+                    assert_eq!(reports.lock().unwrap().len(), 3, "{form}: the replacement player's report did not act");
+                    assert_eq!(reports.lock().unwrap()[2]["player"], "player-2");
+                }
+            }
+        }
+    }
+
+    /// The page's old player can have an ordinary report in flight while the
+    /// replacement reports and opens its reader. The saved slot has never seen
+    /// the old player, so only the open reader can tell the delayed report from
+    /// a succession: while it is open, another player may not take the slot,
+    /// deliver a payload or let its retirement match. With the reader closed,
+    /// the next player may take over.
+    #[test]
+    fn a_delayed_report_from_a_replaced_player_cannot_reclaim_the_open_reader() {
+        let (mut core, digest) = seeded("held-report");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let (reports, hides, calls, panel) = (capture.reports.clone(), capture.hides.clone(), capture.calls.clone(), capture.panel.clone());
+        core.svc.browser = Box::new(capture);
+        // The old player's ordinary report is still in flight; the replacement
+        // reports and its opener opens the reader under the same document.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "open_history"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1);
+        assert_eq!(reports.lock().unwrap()[0]["player"], "player-2");
+        // The delayed report and retirement of the player the page replaced
+        // arrive while the reader is open: the replacement's report stays the
+        // delivered one, so the companion sees no player change to dismiss it.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1", "action": "retire"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1, "a delayed report reclaimed the open reader");
+        assert_eq!(reports.lock().unwrap()[0]["player"], "player-2", "the saved owner changed");
+        assert_eq!(*hides.lock().unwrap(), 0);
+        assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "the delayed retirement matched the reader");
+        // The boundary protects the open reader, not a lockout: once the
+        // reader is closed, the next player may take over.
+        *panel.lock().unwrap() = false;
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-3"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 2);
+        assert_eq!(reports.lock().unwrap()[1]["player"], "player-3");
     }
 
     /// A report resolved before its library entry was deleted may not restore
