@@ -1,17 +1,17 @@
 {
   "fixture": "loopback Gemini stand-in, one held image",
-  "page_url": "http://127.0.0.1:8258/saved.mp4",
+  "page_url": "http://127.0.0.1:8264/saved.mp4",
   "os": "10.0.26200",
-  "at": "2026-12-04T22:21:04.927Z",
+  "at": "2026-12-04T22:36:44.093Z",
   "source": {
-    "head": "a075675e3d40ff8f266ee6f28a993254811104c4",
-    "tree": "2622e263d553854688d7a83e07513a2fe370afe9",
+    "head": "a9441f5303f075a07bd6b320b2577e89c0fa7668",
+    "tree": "a3f04bac9f449e7ae5caf26ad6f10ba48bd2c173",
     "dirty": []
   },
   "app": {
     "path": "C:/vt/debug/video-translate-overlay.exe",
-    "sha256": "8d55e6761bd01c6c31a5da7acf2fe48e80fca4faac1e0f69bcbc9d2fd739320f",
-    "bytes": 94855168
+    "sha256": "d4d4a35880a9c78a19106b28df4e99ad89b9cef07521be3bb8f1add9f2fddf90",
+    "bytes": 94872576
   },
   "steps": {
     "slow": {
@@ -40,5 +40,5 @@
       "[vto] companion kept: the finished load belongs to the document that owns the reader"
     ]
   },
-  "build": "a075675e3d40ff8f266ee6f28a993254811104c4"
+  "build": "a9441f5303f075a07bd6b320b2577e89c0fa7668"
 }

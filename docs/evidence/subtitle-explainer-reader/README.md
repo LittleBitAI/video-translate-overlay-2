@@ -11,19 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8256 9406 artifacts/reader-native-final24` | `a075675` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8257 9407 artifacts/late-final13` | `a075675` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8258 9408 artifacts/load-finished7` | `a075675` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4990 artifacts/reader-browser-final19` | `a075675` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8262 9412 artifacts/reader-native-final26` | `a9441f5` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8263 9413 artifacts/late-final15` | `a9441f5` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8264 9414 artifacts/load-finished9` | `a9441f5` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4992 artifacts/reader-browser-final21` | `a9441f5` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `8d55e676…d739320f`, 94,855,168 bytes;
-`vto-web.exe` `28d9a96b…bd79bcdc`, 12,764,160 bytes) and record the head the
+(`video-translate-overlay.exe` `d4d4a358…f2fddf90`, 94,872,576 bytes;
+`vto-web.exe` `614e5d59…63f49fca`, 12,765,696 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`a075675`). All scripts start their own loopback stand-ins and seed a
+`a9441f5`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
 profile.
 
@@ -82,7 +82,11 @@ path, both through the one `Explainer` component.
   and the child `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted
   at 1.25. An earlier attempt of this run failed exactly here when another
   application held the foreground: the helper threw instead of writing a
-  receipt, and the collector exited non-zero.
+  receipt, and the collector exited non-zero. This round's first full run
+  (`artifacts/reader-native-final25`) failed the same way at the fullscreen
+  composite because Windows Search held the foreground; the run was repeated
+  from the same clean head (`final26`, the receipt here) and passed, so no
+  result is reused from the failed attempt.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
 - `before-load-finished.png`: the reader open over the band while the page's
@@ -231,12 +235,21 @@ The receipt for the run records:
   return after Close
   (`a_retirement_is_recorded_even_when_it_cannot_clear_the_slot`), and the
   right-drag claim that holds the slot for the player the person pressed on
-  before the asynchronous panel mode lands, restoring the owner if a delayed
-  report got in first and releasing it on abort or close
+  before the asynchronous panel mode lands, restoring that player's whole
+  report — payload, geometry and ownership — if a delayed report got in
+  first, ignoring an obsolete or another page's mode update, and releasing the
+  claim on abort or close
   (`a_right_drag_claim_refuses_the_replaced_players_report_until_released`,
   `a_claim_restores_the_owner_a_delayed_report_took_before_it_landed`,
-  `a_companion_claim_restores_and_releases_the_slot_owner`; the companion's
-  own state is covered by `tests/ui/companion.test.ts`). A
+  `a_claim_restores_the_snapshot_of_the_player_it_names`,
+  `an_obsolete_or_foreign_mode_update_changes_nothing`,
+  `a_press_or_band_update_does_not_move_focus`, and the P27-level
+  `an_obsolete_mode_cannot_resurrect_a_released_claim_or_shrink_the_reader`;
+  the companion's own state and mode sequence are covered by
+  `tests/ui/companion.test.ts`). The native run holds the first right-press
+  for one second (`press_hold_ms`) so the asynchronous native press claim
+  completes while the gesture is still down: a focus move from that claim
+  would cancel the drag before the release. A
   deletion that lands while a P27 report is being resolved is proven by
   `a_report_resolved_before_its_video_was_deleted_is_refused_after_it`. The
   native run exercises the ordinary player lifecycle and the video-deletion

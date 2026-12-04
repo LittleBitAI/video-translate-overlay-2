@@ -551,6 +551,51 @@ interactive with one pending response, then complete with the reader still
 open), and `browser.mjs 4990 artifacts/reader-browser-final19` → PASS
 (`vto-web.exe` `28d9a96b…bd79bcdc`, 12,764,160 bytes).
 
+Round 14 found three defects in the round-13 claim. (1) Mode updates had no
+ordering or page identity: independent P28 workers applied whichever arrived
+last, so a held release could clear a newer press, a held band update could
+shrink the open reader back to the band, and a claim queued before an account
+change or navigation could be reinstated after the slot was cleared — even for
+a retired player, after which every replacement report was refused against the
+obsolete claim. The companion now names its page instance and a monotonic per-
+page sequence in every `mode`; the slot adopts the first page it hears, ignores
+another page's updates, applies only a newer sequence, and accepts a press or
+reader claim only for a player with an accepted report that is still current
+for the captured document, account and library entry and has not retired. A
+retirement now drops the claim it names. (2) The claim restored only the
+player token: a delayed report of the replaced player could have become the
+slot's current payload, so placement used its rectangle (or hid the band when
+it had none) and a ready replay would have sent it. The slot keeps the last
+accepted report per player with its ownership; a claim restores that whole
+snapshot — payload, cue, geometry, document, account and video — and
+placement and replay read it. (3) Announcing a right-press sent
+`mode(panel:false)`, and the native handler focused the site webview on every
+band update; the companion page treats a window blur as a cancelled drag, so
+the gesture died as soon as the claim was processed. Focus now moves only when
+the reader opens (to the companion) or closes (to the page); a press or band
+update leaves it alone. The native collector now holds the first right-press
+for one second while the claim completes (`press_hold_ms`), which the earlier
+synchronous press-move-release never exercised. Tests:
+`an_obsolete_or_foreign_mode_update_changes_nothing`,
+`a_claim_restores_the_snapshot_of_the_player_it_names` and
+`a_press_or_band_update_does_not_move_focus` — window 14;
+`an_obsolete_mode_cannot_resurrect_a_released_claim_or_shrink_the_reader` and
+the updated claim/press tests with page and sequence — companion 27; the UI
+test asserting one page identity and increasing sequences — UI 41; commands 5.
+At `a9441f5` (clean tree) the runs passed: `collect.mjs 8262 9412
+artifacts/reader-native-final26` → PASS with `press_hold_ms` 1000,
+`first_call` 1 and `account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+(`windows/receipt.json`, app `d4d4a358…f2fddf90`, 94,872,576 bytes);
+`late-confirmation.mjs 8263 9413 artifacts/late-final15` → PASS;
+`load-finished.mjs 8264 9414 artifacts/load-finished9` → PASS; and
+`browser.mjs 4992 artifacts/reader-browser-final21` → PASS (`vto-web.exe`
+`614e5d59…63f49fca`, 12,765,696 bytes). The first attempt at this head
+(`final25`, ports 8260/9410) failed only the fullscreen composite capture
+because Windows Search held the foreground — the helper refuses an image whose
+window is not the foreground root — and the run was repeated from the same
+clean head; nothing from that attempt is used.
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
@@ -559,8 +604,10 @@ Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶�
 보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", the round-10 commit
 "설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다",
 the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다", the
-round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다", and the
-round-13 commit "설명 읽기의 드래그와 열린 읽기를 플레이어 소유 주장으로 지킨다".
+round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다", the
+round-13 commit "설명 읽기의 드래그와 열린 읽기를 플레이어 소유 주장으로 지킨다",
+and the round-14 commit "설명 읽기의 모드 갱신을 페이지 순서와 온전한 보고서
+복원에 묶는다".
 
 ## Unresolved limits
 
