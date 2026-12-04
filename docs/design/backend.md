@@ -461,7 +461,8 @@ unchanged; explanations are a separate `gemini-3.8-flash` service in
   instruction. Lecture content is sent as data. Explanation prices are dated
   (0.75/3.75 USD per 1M through 2026-12-31, 1.50/7.50 from 2027-01-01) and
   the applied rates, model, usage and exchange rate are stored on each
-  attempt; missing usage is unknown, never zero.
+  attempt; a dispatched request with missing usage is unknown, never zero,
+  while a request refused before dispatch stores a known zero.
 - Output. Envelope version 1 with ordered prose, code, equation and visual
   blocks. A visual carries a sandbox program (`init(input)`, `update(state,
   event)`, each returning `{state, view}`), an initial state, and a caption
@@ -484,15 +485,20 @@ unchanged; explanations are a separate `gemini-3.8-flash` service in
   to a replacement video or another account.
 - Attempts. The submission id is stored with the attempt before dispatch.
   Duplicate delivery returns the stored outcome without a second provider
-  request; one paid turn runs per conversation at a time; a fresh submission
-  id is the explicit retry. Unfinished attempts of a process that ended are
-  marked `interrupted` and never resent automatically. Failed and invalid
-  replies keep earlier successful turns.
+  request only when the video and selection identity (cue, range, digest for a
+  first answer; conversation and exact question for a follow-up) also match;
+  any other reuse answers `409 submission_conflict`. One paid turn runs per
+  conversation at a time; a fresh submission id is the explicit retry. A turn
+  left waiting when the account changed is ended in its original library as a
+  failed, known-zero attempt rather than staying pending. Unfinished attempts
+  of a process that ended are marked `interrupted` and never resent
+  automatically. Failed and invalid replies keep earlier successful turns.
 - Cost. P7 adds the current entry's explanation attempt costs to `cost_krw`
   exactly once and reports `explanation_cost_krw`, plus
-  `explanation_cost_unknown` when any attempt has no reported usage. There is
-  no product spending cap for explanations; the output ceiling and one paid
-  request per turn bound each call.
+  `explanation_cost_unknown` when a dispatched attempt reported no usage. A
+  request refused before dispatch stores zero. There is no product spending
+  cap for explanations; the output ceiling and one paid request per turn bound
+  each call.
 - Who. P23–P26 are granted to the app's own screen only. Site pages keep
   P6-P8.
 

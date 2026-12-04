@@ -221,6 +221,19 @@ fn a_duplicate_submission_returns_the_first_answer_without_another_request() {
     assert_eq!((again.status, &again.body["conversation"]["id"], &again.body["reused"]), (200, &first.body["conversation"]["id"], &json!(true)), "{again:?}");
     assert_eq!(explanation_calls(&app).len(), 1, "a duplicate initial submission was sent twice");
 
+    // The submission id names one passage: the same id with another range,
+    // cue or subtitle version is a different request, not a duplicate delivery.
+    let other_digest = "f".repeat(64);
+    for (label, digest, cue, start, end) in [
+        ("another range", digest.as_str(), 3, start + 1, end),
+        ("another cue", digest.as_str(), 4, start, end),
+        ("another version", other_digest.as_str(), 3, start, end),
+    ] {
+        let conflicted = create(&mut app, &key, digest, cue, start, end, "same-id");
+        assert_eq!((conflicted.status, conflicted.body["error"].as_str()), (409, Some("submission_conflict")), "{label}: {conflicted:?}");
+    }
+    assert_eq!(explanation_calls(&app).len(), 1, "a conflicting submission id reached the model");
+
     // The same id cannot name a different question; a fresh id is the explicit retry.
     let id = first.body["conversation"]["id"].as_str().unwrap();
     let conflict = followup(&mut app, id, "다른 질문입니다.", "same-id");
@@ -263,7 +276,9 @@ fn concurrent_followups_are_serialized_and_each_sees_the_stored_history() {
     assert_eq!(read.body["attempts"].as_array().unwrap().len(), 3);
 
     // The second provider request carries the first stored question and answer
-    // in order, after the fixed passage and the selected wording.
+    // in order, after the fixed passage and the selected wording. Which
+    // question was dispatched first depends on the lock order, so the history
+    // is compared with the stored order, not with the order the test sent them.
     let calls = explanation_calls(&app);
     assert_eq!(calls.len(), 3);
     let second = calls.last().unwrap();
@@ -274,7 +289,7 @@ fn concurrent_followups_are_serialized_and_each_sees_the_stored_history() {
     let history = second.order.as_ref().unwrap()["conversation"].as_array().unwrap();
     let texts: Vec<&str> = history.iter().filter_map(|m| m["text"].as_str()).collect();
     assert_eq!(texts[0], made.body["conversation"]["selected_text"].as_str().unwrap());
-    assert_eq!(texts[1], "첫 질문입니다.", "{history:?}");
+    assert_eq!(texts[1], first_question, "{history:?}");
     assert_eq!(history.len(), 4, "passage question, follow-up question, and two answer turns");
     for block in history.iter().filter_map(|m| m["blocks"].as_array()) {
         for b in block {
@@ -477,6 +492,11 @@ fn explanations_need_a_ready_keyed_video_and_stay_off_the_video_site() {
     let no_key = create(&mut app, &key, &digest, 3, start, end, "no-key");
     assert_eq!((no_key.status, no_key.body["error"].as_str()), (428, Some("no_key")), "{no_key:?}");
     assert!(explanation_calls(&app).is_empty());
+    // Refused before dispatch: nothing was sent, so the charge is known zero,
+    // not an unknown one that would make the video's total look uncertain.
+    let job = app.job(TALK).body;
+    assert_eq!(job["explanation_cost_krw"], 0.0, "{job}");
+    assert_eq!(job["explanation_cost_unknown"], false, "a request refused before dispatch was counted as unknown: {job}");
     let read = get(&mut app, "0123456789abcdef0123456789abcdef");
     assert_eq!(read.status, 404);
 }

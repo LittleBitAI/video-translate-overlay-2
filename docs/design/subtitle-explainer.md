@@ -56,8 +56,12 @@ acceptance and before the 2027 change takes effect.
 the field is absent. If `usageMetadata`, the prompt count or the candidate
 count is missing, the usage is unknown: the attempt stores NULL usage and NULL
 cost, and P7 reports `explanation_cost_unknown: true`. Missing usage is never
-recorded as free. This includes a timed-out or interrupted request that returns
-no usage.
+recorded as free. This applies to a request that was dispatched and may have
+reached the provider, including a timeout or interruption that returns no
+usage. A request refused before dispatch (no device key, unreadable credential,
+oversized context, or an account change while it waited) is different: no
+provider request was sent, so its attempt stores a known zero usage and zero
+charge and does not make the video total unknown.
 
 ## Operations
 
@@ -130,7 +134,10 @@ The backend resolves the selection; the page never sends the selected text.
 
 Success returns the P24 view with `reused: false`. A repeated delivery of the
 same submission id returns the stored result with `reused: true` and makes no
-provider request.
+provider request, but only for the same video and the same immutable selection
+(cue, UTF-16 range and subtitle-version digest). The same id with any different
+selection is a conflicting request and answers `409 submission_conflict`
+without a provider call.
 
 ### P24 GET — stored conversation
 
@@ -389,11 +396,16 @@ process ended before the provider answered).
   that creates the follow-up or the initial conversation, before any HTTP
   request is sent.
 - Duplicate delivery of a submission id returns the existing attempt's stored
-  outcome and makes no second provider request. Reusing an id for a different
-  video, initial/kind or question answers `409 submission_conflict`.
+  outcome and makes no second provider request. It is a duplicate only when the
+  video and the immutable selection identity (cue, range and subtitle-version
+  digest for an initial answer; conversation and exact question for a
+  follow-up) also match. Any other reuse answers `409 submission_conflict`.
 - Turns within one conversation are serialized by an in-process lock held
   across claim, provider call and storage. Two paid turns never run at once,
   so the stored history order is the order the model saw.
+- A turn that was persisted but had not claimed its place when the visible
+  account changed is ended in its original library as a failed attempt with a
+  known zero charge. It cannot stay pending waiting for this process's lease.
 - `lease()` is a random per-process token stored on the attempt. On read or
   claim, another process's unfinished attempts on the conversation become
   `interrupted` and are never resent. A restart therefore never resends a paid
@@ -412,8 +424,10 @@ added exactly once to P7's device-local displayed video total:
 - `GET /jobs` returns `explanation_cost_krw` = sum of known attempt costs of
   the video's current entry, `cost_krw` = translation job cost + summary cost
   + that explanation sum.
-- `explanation_cost_unknown: true` appears when any attempt of the current
-  entry has NULL cost. The known sum is not presented as the whole charge.
+- `explanation_cost_unknown: true` appears when any dispatched attempt of the
+  current entry has NULL cost. The known sum is not presented as the whole
+  charge. An attempt refused before dispatch stores zero, so a local refusal
+  does not mark the video's total unknown.
 - The attempt row is the single source of the charge; reading P7 repeatedly
   cannot add it twice, and repricing a prior attempt is not done.
 - There is no product spending cap on explanations. The 16,384-token output

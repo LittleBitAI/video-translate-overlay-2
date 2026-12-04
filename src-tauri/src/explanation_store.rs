@@ -370,6 +370,23 @@ impl Store {
         })
     }
 
+    /// Ends this process's pending attempt when it will never be dispatched
+    /// (the account changed while it waited). No provider request was sent, so
+    /// the charge is a known zero; `false` when another writer already claimed
+    /// or ended the attempt.
+    pub(crate) fn abandon_explanation_attempt(&self, id: &str, owner: &str, status: u16, error: &str, message: &str) -> R<bool> {
+        let updated = self.explanation_write(|db| {
+            Ok(db.execute(
+                &format!(
+                    "UPDATE explanation_attempt SET state='failed', status=?, error=?, error_message=?, input_amount=0, output_amount=0,
+                     cost_krw=0, updated_at={NOW} WHERE id=? AND owner=? AND state='pending'"
+                ),
+                p![status as i64, error, message, id, owner],
+            )?)
+        })?;
+        Ok(updated > 0)
+    }
+
     /// Writes the answer turn and its visual artifacts, or the failure, in one
     /// transaction, and only while this attempt is still the live one. Usage of
     /// a paid reply that can no longer be attached is kept on the attempt.

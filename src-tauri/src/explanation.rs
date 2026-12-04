@@ -666,12 +666,24 @@ fn view_json(v: &ConversationView, reused: bool) -> Value {
 
 // ---------------------------------------------------------------- service
 
+/// The immutable selection identity a submission id names: the served subtitle
+/// version and the exact cue range. A repeated id with any other value is a
+/// different request, not a duplicate delivery.
+#[derive(Clone)]
+struct Selection {
+    digest: String,
+    cue_seq: i64,
+    start_utf16: i64,
+    end_utf16: i64,
+}
+
 struct Dispatch {
     conversation_id: String,
     attempt_id: String,
     video_key: String,
     kind: &'static str,
     message: Option<String>,
+    selection: Option<Selection>,
     rates: Rates,
     title: String,
     passage: Passage,
@@ -753,6 +765,7 @@ fn prepare_initial(store: &Store, key: &str, submission: &str, digest: &str, cue
         video_key: key.to_string(),
         kind: "initial",
         message: None,
+        selection: Some(Selection { digest: version.digest, cue_seq, start_utf16: start, end_utf16: end }),
         rates,
         title: video.title,
         passage,
@@ -793,6 +806,7 @@ fn prepare_followup(store: &Store, id: &str, submission: &str, question: &str) -
             video_key: conversation.video_key.clone(),
             kind: "follow_up",
             message: Some(question.to_string()),
+            selection: None,
             rates,
             title: conversation.title.clone(),
             passage: passage_of(&conversation),
@@ -801,17 +815,32 @@ fn prepare_followup(store: &Store, id: &str, submission: &str, question: &str) -
     }
 }
 
-#[derive(Clone, Copy)]
 enum Identity<'a> {
-    Initial { key: &'a str },
+    Initial { key: &'a str, selection: &'a Selection },
     Turn { conversation: &'a str, question: &'a str },
 }
 
 fn replay(library: &Library<'_>, attempt: Attempt, identity: Identity<'_>) -> ApiResult {
     match identity {
-        Identity::Initial { key } => {
+        Identity::Initial { key, selection } => {
             if attempt.kind != "initial" || attempt.video_key != key {
                 return Err(submission_conflict());
+            }
+            // The submission id names one passage, not just one video. A
+            // different cue, range or version is a conflicting request even
+            // while the first attempt still exists; a deleted conversation
+            // has no passage left to compare and follows its stored outcome.
+            if let Some(conversation) = attempt.conversation_id.as_deref() {
+                if let Some(view) = library.run(|store| Ok(store.explanation_view(conversation, lease())?))? {
+                    let stored = view.conversation;
+                    if stored.subtitle_version_digest != selection.digest
+                        || stored.cue_seq != selection.cue_seq
+                        || stored.start_utf16 != selection.start_utf16
+                        || stored.end_utf16 != selection.end_utf16
+                    {
+                        return Err(submission_conflict());
+                    }
+                }
             }
         }
         Identity::Turn { conversation, question } => {
@@ -871,21 +900,44 @@ fn not_live(state: &str) -> ApiError {
     if state == "invalidated" { deleted_mid_call() } else { interrupted() }
 }
 
+/// A request refused before any provider call is a known zero charge: the
+/// answer may be unknown, but the bill is not.
 fn fail_before_dispatch(library: &Library<'_>, dispatch: &Dispatch, error: ApiError) {
-    if let Err(e) = finish(library, dispatch, None, None, Outcome::Failed { status: error.status, error: &error.error, message: &error.message }) {
+    if let Err(e) = finish(library, dispatch, Some(Usage { input: 0, output: 0 }), Some(0.0), Outcome::Failed { status: error.status, error: &error.error, message: &error.message }) {
         crate::log(format!("explanation attempt {}: {e:?}", dispatch.attempt_id));
+    }
+}
+
+/// Ends a pending attempt this process will never dispatch, in the library it
+/// was written to. The account may have changed while the request waited for
+/// its conversation; no provider call was made, so the attempt is failed with
+/// a known zero charge instead of staying pending for this process forever.
+fn abandon(library: &Library<'_>, dispatch: &Dispatch, error: &ApiError) {
+    match library.run_original(|store| Ok(store.abandon_explanation_attempt(&dispatch.attempt_id, lease(), error.status, &error.error, &error.message)?)) {
+        Ok(true) => {}
+        Ok(false) => crate::log(format!("explanation attempt {}: no longer pending for this process", dispatch.attempt_id)),
+        Err(e) => crate::log(format!("explanation attempt {}: {e:?}", dispatch.attempt_id)),
     }
 }
 
 fn run_dispatch(library: &Library<'_>, dispatch: Dispatch) -> ApiResult {
     let lock = lock_conversation(&dispatch.conversation_id);
     let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    match library.run(|store| Ok(store.claim_explanation_attempt(&dispatch.attempt_id, lease())?))? {
+    let claim = match library.run(|store| Ok(store.claim_explanation_attempt(&dispatch.attempt_id, lease())?)) {
+        Ok(claim) => claim,
+        Err(error) => {
+            // The visible account changed while this request waited, before
+            // anything was sent: close the persisted attempt where it lives.
+            abandon(library, &dispatch, &error);
+            return Err(error);
+        }
+    };
+    match claim {
         Claim::Claimed => {}
         Claim::Replay => {
             let attempt = library.run(|store| Ok(store.explanation_attempt(&dispatch.attempt_id)?))?.ok_or_else(internal)?;
             let identity = match dispatch.kind {
-                "initial" => Identity::Initial { key: &dispatch.video_key },
+                "initial" => Identity::Initial { key: &dispatch.video_key, selection: dispatch.selection.as_ref().expect("an initial dispatch carries its selection") },
                 _ => Identity::Turn { conversation: &dispatch.conversation_id, question: dispatch.message.as_deref().unwrap_or("") },
             };
             return replay(library, attempt, identity);
@@ -897,7 +949,13 @@ fn run_dispatch(library: &Library<'_>, dispatch: Dispatch) -> ApiResult {
     let order = match dispatch.order.clone() {
         Some(order) => order,
         None => {
-            let turns = library.run(|store| Ok(store.explanation_turns(&dispatch.conversation_id)?))?;
+            let turns = match library.run(|store| Ok(store.explanation_turns(&dispatch.conversation_id)?)) {
+                Ok(turns) => turns,
+                Err(error) => {
+                    fail_before_dispatch(library, &dispatch, error.clone());
+                    return Err(error);
+                }
+            };
             let question = dispatch.message.as_deref().unwrap_or("");
             match followup_order(&dispatch.title, &dispatch.passage, &turns, question) {
                 Ok(order) => order,
@@ -977,7 +1035,10 @@ pub(crate) fn create(library: &Library<'_>, key: &str, args: &Value) -> ApiResul
     let start = args["start_utf16"].as_i64().ok_or_else(bad_range)?;
     let end = args["end_utf16"].as_i64().ok_or_else(bad_range)?;
     match library.run(|store| prepare_initial(store, key, &submission, &digest, cue_seq, start, end))? {
-        Prepared::Existing(attempt) => replay(library, attempt, Identity::Initial { key }),
+        Prepared::Existing(attempt) => {
+            let selection = Selection { digest, cue_seq, start_utf16: start, end_utf16: end };
+            replay(library, attempt, Identity::Initial { key, selection: &selection })
+        }
         Prepared::Fresh(dispatch) => run_dispatch(library, dispatch),
     }
 }
