@@ -97,9 +97,11 @@ const shadowClick = (page, selector) => page.evaluate((selector) => {
 }, selector);
 const cueText = '저장된 어텐션 자막입니다.';
 
-/** A right-drag over the companion band's text, using the same browser caret API the reader uses. */
-async function drag(companion, start, end) {
-  await companion.evaluate(({ start, end }) => {
+/** A right-drag over the companion band's text, using the same browser caret API the reader uses.
+ *  `holdMs` keeps the button down past the asynchronous native press claim: a focus change
+ *  triggered by that claim would blur the companion and cancel the gesture before the release. */
+async function drag(companion, start, end, holdMs = 0) {
+  const points = await companion.evaluate(({ start, end }) => {
     const line = document.querySelector('[data-feature="companion-subtitle"]');
     const node = line.firstChild;
     const point = (offset, side) => {
@@ -113,9 +115,13 @@ async function drag(companion, start, end) {
     const from = point(start, 'start');
     const to = point(end, 'end');
     window.dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: from.x, clientY: from.y, pointerId: 7, bubbles: true }));
+    return { from, to };
+  }, { start, end });
+  if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
+  await companion.evaluate(({ from, to }) => {
     window.dispatchEvent(new PointerEvent('pointermove', { button: 2, buttons: 2, clientX: to.x, clientY: to.y, pointerId: 7, bubbles: true }));
     window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: to.x, clientY: to.y, pointerId: 7, bubbles: true }));
-  }, { start, end });
+  }, points);
 }
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 const shot = async (page, name) => { await page.screenshot({ path: join(out, name) }); receipt.steps[name] = sha(readFileSync(join(out, name))); };
@@ -265,9 +271,12 @@ try {
   }
 
   // A right-drag on the companion band: one paid request, paused player, reader.
+  // The press is held while the native press claim completes, so a focus move
+  // from that claim would cancel the drag here instead of after the release.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
   await new Promise((r) => setTimeout(r, 300));
-  await drag(companion, 0, 4);
+  receipt.steps.press_hold_ms = 1000;
+  await drag(companion, 0, 4, 1000);
   await until(() => companion.evaluate(() => !!document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader opened');
   await until(() => site.evaluate(() => document.querySelector('video').paused), (v) => v, 'player paused by the selection');
   receipt.steps.seen_after_pause = await site.evaluate(() => window.__vtoSeen.slice(-5));

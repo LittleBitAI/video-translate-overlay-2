@@ -140,6 +140,12 @@ test('a replaced player’s report during the gesture and the reader opening kee
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
   expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('어텐');
   await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.panel === true && c.body?.player === 'player-1')).toBe(true));
+  // Every update names this companion page and carries the next sequence on
+  // it, so the app can reject an older press, release or panel update.
+  const modes = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'mode');
+  const seqs = modes.map((c) => c.body.seq);
+  expect(new Set(modes.map((c) => c.body.page)).size).toBe(1);
+  expect(seqs.every((s, i) => s > 0 && (i === 0 || s > seqs[i - 1]))).toBe(true);
   // The pending Return survived: it resumes the player the reader belongs to.
   button(root, '영상으로 돌아가기').click();
   await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play' && c.body?.player === 'player-1')).toBe(true));

@@ -130,6 +130,21 @@ pub struct CompanionOwner<'a> {
     pub video: Option<(&'a str, u64)>,
 }
 
+/// One mode update from the app-owned companion (P28): its layout and gesture
+/// state, the player that gesture or reader belongs to, and the companion page
+/// instance that sent it with that page's own sequence number. P28 workers run
+/// independently, so an update older than the one already applied — a release
+/// held behind a newer press, a band update behind the reader opening — must
+/// not change the slot; neither may an update from a page the app replaced.
+#[derive(Clone, Copy, Debug)]
+pub struct CompanionMode<'a> {
+    pub panel: bool,
+    pub pressed: bool,
+    pub player: Option<(&'a str, u64)>,
+    pub seq: u64,
+    pub page: &'a str,
+}
+
 /// The in-app webview that shows video sites.
 pub trait Browser: Send + Sync {
     fn refresh_library(&self) -> Result<(), String> { Ok(()) }
@@ -207,9 +222,11 @@ pub trait Browser: Send + Sync {
     /// (`pressed`), and `player` is the session that gesture or reader belongs
     /// to. The claim travels on the companion's own channel, so it can arrive
     /// after a report from the player the page replaced: the slot refuses
-    /// another player's report while the claim is active and restores this
-    /// owner if the delayed report took the slot first.
-    fn companion_mode(&self, _panel: bool, _pressed: bool, _player: Option<(&str, u64)>) {}
+    /// another player's report while the claim is active and restores the
+    /// claimed player's report and ownership if the delayed report took the
+    /// slot first. `seq` and `page` order updates from one companion page and
+    /// reject an update from a page the app replaced.
+    fn companion_mode(&self, _mode: CompanionMode<'_>) {}
     /// The companion asks the page's own player to pause or play, for the player
     /// identity it captured; the page never gets a general playback command.
     fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}

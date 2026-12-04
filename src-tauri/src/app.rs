@@ -5,7 +5,7 @@
 //! `main.rs` calls [`run`] on the desktop.
 
 use crate as vto;
-use crate::{commands, whisper::Whisper, youtube, Browser, CompanionOwner, Config, Core, Notifier, Services};
+use crate::{commands, whisper::Whisper, youtube, Browser, CompanionMode, CompanionOwner, Config, Core, Notifier, Services};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
@@ -41,6 +41,17 @@ struct CompanionSlot {
     /// before this claim reaches the slot, so the claim protects the gesture
     /// and the reader from a delayed report of the player the page replaced.
     interaction: Option<(String, u64)>,
+    /// The last accepted report of each player, so a claim restores that
+    /// player's cue, geometry and ownership rather than only its token: a
+    /// delayed report of the replaced player may have become the slot's
+    /// current report before the claim landed.
+    reports: HashMap<String, SavedReport>,
+    /// The companion page instance and the last sequence number applied. P28
+    /// workers run independently; a held press, release or panel update must
+    /// not resurrect a released claim, shrink an open reader back to the band
+    /// or take focus away from a gesture.
+    mode_page: Option<String>,
+    mode_seq: u64,
     /// Player sessions that retired. Their reports may still be in flight, so
     /// a mutation from them may not act on the slot. A player that merely lost
     /// the slot to another reporter is not retired: a lecture page's own
@@ -57,12 +68,29 @@ struct CompanionSlot {
     videos: HashMap<String, u64>,
 }
 
+/// One accepted report kept per player, so a press or reader claim can restore
+/// the snapshot of the player it names after a delayed report of the player the
+/// page replaced took the slot. The captured ownership travels with it: a
+/// claim may only restore a report that is still current for this document,
+/// account and library entry.
+#[derive(Clone)]
+struct SavedReport {
+    payload: serde_json::Value,
+    document: Option<u64>,
+    account: Option<u64>,
+    video: Option<(String, u64)>,
+    player: (String, u64),
+}
+
 impl CompanionSlot {
     /// Drops a webview whose window has gone (or whose calls fail): the next
-    /// report makes a new one if there is a site window to attach it to.
+    /// report makes a new one if there is a site window to attach it to. The
+    /// next page's mode updates start over with its own identity and sequence.
     fn drop_webview(&mut self) {
         self.webview = None;
         self.ready = false;
+        self.mode_page = None;
+        self.mode_seq = 0;
     }
 
     /// Forgets the saved report and the ownership it carried; the webview (if
@@ -74,7 +102,11 @@ impl CompanionSlot {
         self.account = None;
         self.player = None;
         self.interaction = None;
+        self.reports.clear();
         self.video = None;
+        // The companion page survives a slot clear, so its page identity and
+        // sequence stay: a claim queued before the clear must not be accepted
+        // as newer than what the page has since sent.
     }
 
     fn video_generation(&self, key: &str) -> u64 {
@@ -128,30 +160,79 @@ impl CompanionSlot {
 
     /// Records a retirement and decides whether it may clear the slot. The
     /// player is gone either way; only the retirement of the player the slot
-    /// shows may close the displayed reader. Returns true when it may.
+    /// shows may close the displayed reader. A claim for the retired player is
+    /// dropped with it: it can no longer be the subject of a gesture or reader.
+    /// Returns true when the retirement may clear the slot.
     fn take_retirement(&mut self, player: Option<(&str, u64)>) -> bool {
         self.close_player(player);
+        if player.is_some_and(|(player, _)| self.interaction.as_ref().is_some_and(|(interaction, _)| interaction == player)) {
+            self.interaction = None;
+        }
         session_matches(self.saved_player(), player)
     }
 
-    /// Records the companion's own claim — a right-drag press is in progress or
-    /// its reader is open — for the player that gesture or reader belongs to.
-    /// The claim travels on the companion's channel and may land after a
-    /// delayed report of the player the page replaced; the companion ignores
-    /// such a payload, so the claim restores the slot's owner to the player
-    /// whose cue and reader the person is using. A retired player is not
-    /// restored: it cannot report again. No claim (or a released one) clears
-    /// the interaction, and the ordinary reader-closed rule applies again.
-    fn set_interaction(&mut self, panel: bool, pressed: bool, player: Option<(&str, u64)>) {
-        self.interaction = player
-            .filter(|_| panel || pressed)
-            .map(|(player, navigation)| (player.to_string(), navigation));
-        let restored = self.interaction.clone();
-        if let Some((player, navigation)) = restored {
-            if self.last.is_some() && !self.closed.contains(&player) {
-                self.set_player(Some((player, navigation)));
-            }
+    /// Records an accepted report as the slot's current one and keeps the
+    /// player's own snapshot for a later claim: the payload and the ownership
+    /// it was accepted under.
+    fn accept(&mut self, owner: CompanionOwner<'_>, report: serde_json::Value) {
+        let Some((player, navigation)) = owner.player else { return };
+        let video = owner.video.map(|(key, generation)| (key.to_string(), generation));
+        self.reports.insert(player.to_string(), SavedReport {
+            payload: report.clone(),
+            document: owner.document,
+            account: owner.account,
+            video: video.clone(),
+            player: (player.to_string(), navigation),
+        });
+        self.last = Some(report);
+        self.owner = owner.document;
+        self.account = owner.account;
+        self.player = Some((player.to_string(), navigation));
+        self.video = video;
+    }
+
+    /// Applies a companion mode update. The update must come from the companion
+    /// page the slot is listening to and be newer than the last one applied: a
+    /// held release may not clear a newer press, and a held band update may not
+    /// shrink the open reader back to the band. A press or reader claim must
+    /// name a player whose saved report is still current for the document,
+    /// account and library entry, and that has not retired; the claim then
+    /// restores that player's whole snapshot — payload, geometry and ownership
+    /// — because a delayed report of the replaced player may have taken them.
+    /// An obsolete or unowned update changes neither the layout nor the claim.
+    /// Returns the applied panel state.
+    fn apply_mode(&mut self, mode: CompanionMode<'_>, document: u64, account: Option<u64>) -> Option<bool> {
+        match self.mode_page.as_deref() {
+            None => self.mode_page = Some(mode.page.to_string()),
+            Some(page) if page == mode.page => {}
+            Some(_) => return None,
         }
+        if mode.seq <= self.mode_seq {
+            return None;
+        }
+        self.mode_seq = mode.seq;
+        if mode.panel || mode.pressed {
+            let Some((player, _)) = mode.player else { return None; };
+            let Some(saved) = self.reports.get(player).cloned() else { return None; };
+            let saved_video = saved.video.as_ref().map(|(key, generation)| (key.as_str(), *generation));
+            if self.closed.contains(player)
+                || !mutation_is_current(saved.document, document)
+                || !account_is_current(saved.account, account)
+                || !self.video_is_current(saved_video)
+            {
+                return None;
+            }
+            self.interaction = Some((player.to_string(), saved.player.1));
+            self.last = Some(saved.payload);
+            self.owner = saved.document;
+            self.account = saved.account;
+            self.video = saved.video;
+            self.player = Some(saved.player);
+        } else {
+            self.interaction = None;
+        }
+        self.panel = mode.panel;
+        Some(mode.panel)
     }
 
     fn saved_video(&self) -> Option<(&str, u64)> {
@@ -261,6 +342,34 @@ fn takeover_allowed(
     }
 }
 
+/// The subtitle box a report names, in CSS pixels, when it has one. `place`
+/// sizes the band from it; a report without one hides the band instead of
+/// leaving a transparent webview over the page's controls.
+fn reported_rect(report: &serde_json::Value) -> Option<crate::companion::Rect> {
+    let rect = report["subtitle_rect"].as_object()?;
+    let n = |k: &str| rect.get(k).and_then(|v| v.as_f64());
+    Some(crate::companion::Rect { left: n("left")?, top: n("top")?, width: n("width")?, height: n("height")? })
+}
+
+/// Which webview a companion mode update focuses: the companion when its reader
+/// opens, the site page when it closes, and neither while only the band or a
+/// press changes. Announcing a right-press must not take focus away from the
+/// gesture: the companion page treats a window blur as a cancelled drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModeFocus {
+    None,
+    Companion,
+    Page,
+}
+
+fn mode_focus(was_panel: bool, panel: bool) -> ModeFocus {
+    match (was_panel, panel) {
+        (false, true) => ModeFocus::Companion,
+        (true, false) => ModeFocus::Page,
+        _ => ModeFocus::None,
+    }
+}
+
 /// The window and the page inside it. A window that also holds the companion is
 /// no longer a `WebviewWindow` (Tauri requires one webview per window for that),
 /// but its page webview keeps the window's label.
@@ -324,13 +433,9 @@ impl TauriBrowser {
             let inner = window.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
             (tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(inner.width, inner.height))
         } else {
-            let rect = report["subtitle_rect"].as_object().and_then(|r| {
-                let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
-                Some(crate::companion::Rect { left: n("left")?, top: n("top")?, width: n("width")?, height: n("height")? })
-            });
             // Without a served cue (an ad, a pause between cues) the band is
             // gone: a transparent webview left there would swallow page clicks.
-            let Some(rect) = rect else {
+            let Some(rect) = reported_rect(&report) else {
                 let _ = view.hide();
                 return Ok(());
             };
@@ -510,6 +615,9 @@ impl Browser for TauriBrowser {
                 Ok(view) => {
                     slot.webview = Some(view);
                     slot.ready = false;
+                    // A new companion page counts its mode updates from 1.
+                    slot.mode_page = None;
+                    slot.mode_seq = 0;
                 }
                 Err(e) => {
                     vto::log(format!("companion: {e}"));
@@ -526,11 +634,7 @@ impl Browser for TauriBrowser {
             vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
             return Ok(true);
         }
-        slot.last = Some(report.clone());
-        slot.owner = owner.document;
-        slot.account = owner.account;
-        slot.set_player(owner.player.map(|(player, navigation)| (player.to_string(), navigation)));
-        slot.video = owner.video.map(|(key, generation)| (key.to_string(), generation));
+        slot.accept(owner, report.clone());
         let action = report["action"].as_str().filter(|a| !a.is_empty());
         let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
         if action == Some("open_history") || (action == Some("open_select") && has_cue) {
@@ -627,21 +731,34 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_mode(&self, panel: bool, pressed: bool, player: Option<(&str, u64)>) {
+    fn companion_mode(&self, mode: CompanionMode<'_>) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        slot.set_interaction(panel, pressed, player);
-        slot.panel = panel;
+        let was_panel = slot.panel;
+        let document = self.document_generation();
+        let account = self.current_account();
+        let Some(applied) = slot.apply_mode(mode, document, account) else {
+            vto::log("companion mode discarded: an obsolete update or a claim whose report the slot no longer owns");
+            return;
+        };
         if let Err(e) = self.place(&app, &mut slot) {
             vto::log(format!("companion mode: {e}"));
         }
-        // Focus follows the reader into the companion and back to the page.
-        if let Some(view) = slot.webview.as_ref() {
-            if panel {
-                let _ = view.set_focus();
-            } else if let Some(site) = app.get_webview(SITE) {
-                let _ = site.set_focus();
+        // Focus follows the reader into the companion and back to the page. A
+        // press or band update leaves focus where it is: moving it would blur
+        // the companion mid-drag, which the page treats as a cancelled gesture.
+        match mode_focus(was_panel, applied) {
+            ModeFocus::Companion => {
+                if let Some(view) = slot.webview.as_ref() {
+                    let _ = view.set_focus();
+                }
             }
+            ModeFocus::Page => {
+                if let Some(site) = app.get_webview(SITE) {
+                    let _ = site.set_focus();
+                }
+            }
+            ModeFocus::None => {}
         }
     }
 
@@ -1389,33 +1506,106 @@ mod window_tests {
         }
     }
 
-    /// The companion's own claim records the player its gesture or reader
-    /// belongs to and restores the owner a delayed report may have taken
-    /// before the claim landed; releasing the gesture or closing the reader
-    /// drops the claim. A retired player is not restored: it cannot report
-    /// again, so the claim protects only the reader that is still open.
+    fn mode(seq: u64, panel: bool, pressed: bool, player: Option<(&str, u64)>) -> CompanionMode<'_> {
+        CompanionMode { panel, pressed, player, seq, page: "page" }
+    }
+
+    fn accepted(player: &'static str) -> CompanionOwner<'static> {
+        CompanionOwner { document: Some(1), account: Some(2), player: Some((player, 0)), video: Some(("video", 0)) }
+    }
+
+    /// A claim restores the whole snapshot of the player it names, not only
+    /// the token: a delayed report of the replaced player may have taken the
+    /// slot's payload, geometry and ownership, and placement and the ready
+    /// replay read them. A snapshot that is no longer current restores
+    /// nothing.
     #[test]
-    fn a_companion_claim_restores_and_releases_the_slot_owner() {
+    fn a_claim_restores_the_snapshot_of_the_player_it_names() {
         let mut slot = CompanionSlot::default();
-        slot.last = Some(serde_json::json!({}));
-        slot.set_player(Some(("player-a".into(), 0)));
-        slot.set_interaction(false, true, Some(("player-a", 0)));
-        assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-a"));
-        // A delayed report of the replaced player took the slot before the
-        // claim arrived; the claim puts the claiming player back.
-        slot.set_player(Some(("player-b".into(), 0)));
-        slot.set_interaction(true, false, Some(("player-a", 0)));
-        assert_eq!(slot.saved_player(), Some(("player-a", 0)), "the reader's owner stayed replaced");
-        // Closing releases the claim; the ordinary closed-reader rule applies.
-        slot.set_interaction(false, false, None);
+        slot.accept(accepted("player-b"), serde_json::json!({
+            "player": "player-b", "cue_text": "claimed",
+            "subtitle_rect": {"left": 40.0, "top": 300.0, "width": 800.0, "height": 64.0},
+        }));
+        // The delayed report of the replaced player reached the slot first and
+        // became its current report; placement would use its geometry.
+        slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "cue_text": "delayed", "subtitle_rect": null}));
+        assert_eq!(slot.last.as_ref().unwrap()["player"], "player-a");
+        assert!(reported_rect(slot.last.as_ref().unwrap()).is_none(), "the delayed report would hide the band");
+        // The press claim names the player the gesture started on.
+        assert_eq!(slot.apply_mode(mode(1, false, true, Some(("player-b", 0))), 1, Some(2)), Some(false));
+        let last = slot.last.as_ref().unwrap();
+        assert_eq!(last["player"], "player-b", "the claimed payload was not restored");
+        assert_eq!(last["cue_text"], "claimed");
+        assert_eq!(reported_rect(last).map(|rect| (rect.left, rect.width)), Some((40.0, 800.0)), "placement would not use the claimed band");
+        assert_eq!(slot.saved_player(), Some(("player-b", 0)));
+        assert_eq!(slot.saved_owner().document, Some(1));
+        assert_eq!(slot.saved_owner().account, Some(2));
+        assert_eq!(slot.saved_video(), Some(("video", 0)));
+        // The same claim against another document restores nothing.
+        slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a"}));
+        assert_eq!(slot.apply_mode(mode(2, true, false, Some(("player-b", 0))), 2, Some(2)), None);
+        assert_eq!(slot.saved_player(), Some(("player-a", 0)), "a stale claim restored its player");
+        assert_eq!(slot.last.as_ref().unwrap()["player"], "player-a");
+    }
+
+    /// A mode update is applied only when it is newer than the last one from
+    /// the same companion page, and a press or reader claim must still own its
+    /// report: a held release cannot clear a newer press, a held band update
+    /// cannot shrink the open reader, a claim cannot resurrect a retired
+    /// player, and another page instance's update is ignored. A clear leaves
+    /// nothing a queued claim could restore.
+    #[test]
+    fn an_obsolete_or_foreign_mode_update_changes_nothing() {
+        let mut slot = CompanionSlot::default();
+        for player in ["player-a", "player-b"] {
+            slot.accept(accepted(player), serde_json::json!({"player": player}));
+        }
+        // A missing sequence (0) is never applied.
+        assert_eq!(slot.apply_mode(mode(0, false, true, Some(("player-a", 0))), 1, Some(2)), None);
         assert!(slot.interaction.is_none());
-        assert!(takeover_allowed(slot.saved_player(), Some(("player-b", 0)), None, false), "the released claim still refused a report");
-        // A claim for a retired player restores nothing.
-        slot.set_player(Some(("player-b".into(), 0)));
-        slot.close_player(Some(("player-a", 0)));
-        slot.set_interaction(false, true, Some(("player-a", 0)));
-        assert_eq!(slot.saved_player(), Some(("player-b", 0)), "a retired player was restored");
+        // A press is applied; a duplicate, a held release and an older band
+        // update behind it change nothing.
+        assert_eq!(slot.apply_mode(mode(2, false, true, Some(("player-a", 0))), 1, Some(2)), Some(false));
+        assert_eq!(slot.apply_mode(mode(2, false, false, None), 1, Some(2)), None);
+        assert_eq!(slot.apply_mode(mode(1, false, false, None), 1, Some(2)), None);
         assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-a"));
+        // A newer release clears the claim.
+        assert_eq!(slot.apply_mode(mode(3, false, false, None), 1, Some(2)), Some(false));
+        assert!(slot.interaction.is_none());
+        // A claim for a retired player is refused even with a newer sequence.
+        slot.take_retirement(Some(("player-a", 0)));
+        assert_eq!(slot.apply_mode(mode(4, false, true, Some(("player-a", 0))), 1, Some(2)), None);
+        assert!(slot.interaction.is_none());
+        // The reader opens; an older band update behind it cannot shrink it.
+        assert_eq!(slot.apply_mode(mode(5, true, false, Some(("player-b", 0))), 1, Some(2)), Some(true));
+        assert!(slot.panel);
+        assert_eq!(slot.apply_mode(mode(4, false, false, None), 1, Some(2)), None);
+        assert!(slot.panel, "an obsolete band update shrank the open reader");
+        // Another companion page's update is ignored.
+        let foreign = CompanionMode { panel: false, pressed: false, player: None, seq: 99, page: "other" };
+        assert_eq!(slot.apply_mode(foreign, 1, Some(2)), None);
+        assert!(slot.interaction.as_ref().is_some_and(|(player, _)| player == "player-b"), "a foreign page released the claim");
+        // A clear (account change or navigation) leaves nothing to restore.
+        slot.clear();
+        assert_eq!(slot.apply_mode(mode(6, true, false, Some(("player-b", 0))), 1, Some(2)), None);
+        assert!(!slot.panel);
+        assert!(slot.interaction.is_none());
+    }
+
+    /// A mode update moves focus only when the reader opens or closes; a press
+    /// or band update leaves it on the companion, whose window blur would
+    /// cancel an active drag.
+    #[test]
+    fn a_press_or_band_update_does_not_move_focus() {
+        let cases = [
+            (false, false, ModeFocus::None, "a press or band update"),
+            (false, true, ModeFocus::Companion, "the reader opening"),
+            (true, true, ModeFocus::None, "a panel update"),
+            (true, false, ModeFocus::Page, "the reader closing"),
+        ];
+        for (was_panel, panel, focus, what) in cases {
+            assert_eq!(mode_focus(was_panel, panel), focus, "{what}");
+        }
     }
 
     /// A retirement is recorded even when it arrives after another reporter

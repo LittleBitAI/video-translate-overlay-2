@@ -80,13 +80,22 @@
     request('POST', '/companion/action', body).catch(() => {});
   }
 
+  // This page instance and its mode sequence: the app's P28 workers run
+  // independently, so an older press, release or panel update must be told
+  // apart from a newer one instead of overwriting it.
+  const companionPage = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  let modeSeq = 0;
+
   /** Tell the app what the companion's own press or reader is showing. The
    *  app refuses a different player's report while this claim is active, but
    *  the claim travels on this page's channel and can lose the race to a
    *  report already in flight; show() ignores such a payload here too. */
   function announce(): void {
+    modeSeq += 1;
     action({
       action: 'mode',
+      page: companionPage,
+      seq: modeSeq,
       panel: readerOpen,
       pressed: pressed !== null,
       player: report?.player ?? null,
