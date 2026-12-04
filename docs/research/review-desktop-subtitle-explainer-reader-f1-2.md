@@ -274,8 +274,16 @@ Round 6's ordering has its own focused native run,
 `docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs`: it
 leaves the dialog open across a reload, answers Yes, and requires the
 replacement document's report to be `403 wrong_page`, with the app log
-recording the discarded answer; its receipt is
-`windows/late-confirmation.json`.
+recording the discarded answer. At the fixed head (`cabf92d`, clean tree;
+`late-confirmation.mjs 8230 9380 artifacts/late-final4` → PASS) the receipt
+(`windows/late-confirmation.json`, built head `cabf92d`) records the Yes
+answer, `after_answer` `{"status":403,"error":"wrong_page"}`, the app log
+line `embedded confirmation discarded: the document that asked was
+replaced`, and one re-delivered `create_job` dialog for the replacement
+document declined (`extra_dialogs`). The full acceptance was rerun at the
+same head (`collect.mjs 8231 9381 artifacts/reader-native-final16` → PASS,
+`windows/receipt.json`), repeating the reload experiment including the
+re-confirmation.
 
 Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries this result.

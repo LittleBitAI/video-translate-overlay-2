@@ -11,16 +11,19 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8214 9364 artifacts/reader-native-final14` | `303e0f3` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4981 artifacts/reader-browser-final11` | `303e0f3` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8231 9381 artifacts/reader-native-final16` | `cabf92d` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8230 9380 artifacts/late-final4` | `cabf92d` | `PASS`; `windows/late-confirmation.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4982 artifacts/reader-browser-final12` | `cabf92d` | `PASS`; `browser/browser-receipt.json` |
 
 Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`0a9c669b…5154b764`, 94,824,960 bytes; `vto-web.exe`
-`c7c97d46…60c78551`) and record the head the binary reports it was built
-from; it equals the source head in both, and both started from a clean
-working tree (`dirty: []`). Both
-scripts start their own loopback stand-ins and seed a disposable data folder;
-nothing touches the network, a real key or the user's profile.
+`9a1ab6f5…b1c8bdd`, 94,834,176 bytes; `vto-web.exe`
+`e0c07826…bd98367`, 12,760,064 bytes) and record the head the binary reports
+it was built from; it equals the source head in all three, and all started
+from a clean working tree (`dirty: []`). The focused run has its own receipt
+(`windows/late-confirmation.json`, same head and executable hash, `build`
+`cabf92d`). Both scripts start their own loopback stand-ins and seed a
+disposable data folder; nothing touches the network, a real key or the user's
+profile.
 
 ## Browser captures
 
@@ -125,6 +128,14 @@ The receipt for the run records:
   After a second reload `create_job` asked again
   (`embedded-reconfirm.png`), reused the stored ready job and the confirmed
   report was accepted (`embedded_reload.reasked`);
+- the focused late-confirmation run leaves the dialog open while the site
+  document reloads and then answers Yes (`windows/late-confirmation.json`,
+  `answer` Yes). The app log records
+  `embedded confirmation discarded: the document that asked was replaced`,
+  the replacement document's report is refused (`403 wrong_page`,
+  `after_answer`), and the pending `create_job` ask that the deferred
+  navigation re-delivers for the replacement document is declined (one entry
+  in `extra_dialogs`, No). No grant is recorded for the replacement document;
 - a deleted video's `410` from the job lookup is treated as absence: the
   companion is hidden instead of keeping its last cue
   (`a_deleted_video_hides_the_companion_instead_of_erroring`), and the
@@ -173,4 +184,9 @@ The receipt for the run records:
   dialog for a stored YouTube video and reports it from the lecture page, not
   from a live youtube.com iframe. The frame-forwarding path itself is covered
   by `src/overlay/page.ts` and the browser tests, not by this native run.
+- The focused late-confirmation run records one platform artifact: with the
+  navigation deferred behind the open dialog, WebView2 re-delivers the page's
+  pending `create_job` invocation once for the replacement document. The
+  script declines that dialog and records it in `extra_dialogs`; it grants
+  nothing and is not a second selection by the person.
 - The Android task's reader integration is not covered here.
