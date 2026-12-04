@@ -318,14 +318,16 @@ pub async fn player_report<R: Runtime>(core: Shared<'_>, webview: tauri::Webview
 /// video, or asks the page's player to pause or play. Local screens only.
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn companion_action(core: Shared<'_>, action: Value) -> ApiResult {
-    // The account and companion page document that sent this command, read
-    // before the worker is dispatched: a command that waits through a sign-out
-    // or a companion reload is discarded at the slot instead of changing the
-    // reader or resuming playback.
+    // The account, companion page document and reading-session generation that
+    // sent this command, read before the worker is dispatched: a command that
+    // waits through a sign-out, a companion reload or an advertisement
+    // transition is discarded at the slot instead of changing the reader or
+    // resuming playback.
     let account = core.account.status().ok().map(|status| status.generation);
     let document = core.svc.browser.companion_document();
+    let session = core.svc.browser.companion_session(action["player"].as_str().unwrap_or_default());
     let core = core.inner().clone();
-    blocking(move || crate::companion::companion_action(&core, account, document, &action)).await
+    blocking(move || crate::companion::companion_action(&core, account, document, session, &action)).await
 }
 
 /// A local app surface (the companion) asks for the settings screen. The

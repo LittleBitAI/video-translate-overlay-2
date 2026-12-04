@@ -150,9 +150,10 @@ pub struct CompanionMode<'a> {
 }
 
 /// A pause/play the companion asks the site's player for (P28), bound to the
-/// account and companion page document that were current when the command was
-/// invoked. A Return that waits behind a sign-out, a navigation, a page reload
-/// or a replaced player is discarded instead of starting playback.
+/// account, companion page document and reading-session generation that were
+/// current when the command was invoked. A Return that waits behind a
+/// sign-out, a navigation, a page reload, a replaced player or an
+/// advertisement transition is discarded instead of starting playback.
 #[derive(Clone, Copy, Debug)]
 pub struct CompanionPlayback<'a> {
     pub action: &'a str,
@@ -160,6 +161,11 @@ pub struct CompanionPlayback<'a> {
     pub navigation: u64,
     pub account: Option<u64>,
     pub document: u64,
+    /// The player's reading-session generation at the command's entry: it
+    /// advances whenever an accepted report shows an advertisement starting or
+    /// ending, so a Return held across that transition — even one that ended
+    /// before delivery — is discarded.
+    pub session: u64,
 }
 
 /// The in-app webview that shows video sites.
@@ -236,12 +242,21 @@ pub trait Browser: Send + Sync {
     fn companion_ready(&self) {}
     /// A companion page started loading: the page that loads next owns the
     /// slot's mode identity, and commands captured from the previous document
-    /// are stale. Called from the page-load callback, so it must not touch the
-    /// webview.
+    /// are stale. Called from the page-load callback on the UI thread while a
+    /// reporting worker may hold the slot and wait for a window query on that
+    /// same thread, so this only advances a generation it does not take the
+    /// slot to change; the slot drops the departed page's identity when it next
+    /// observes the generation.
     fn companion_page_started(&self) {}
     /// The companion document generation current when a P28 command was
     /// invoked; the command carries it back to the slot.
     fn companion_document(&self) -> u64 {
+        0
+    }
+    /// The reading-session generation of `player` at the command's entry: an
+    /// accepted report advances it when an advertisement starts or ends, so a
+    /// queued pause/play may be discarded after that transition.
+    fn companion_session(&self, _player: &str) -> u64 {
         0
     }
     /// The companion's own layout and gesture state: the reader covers the

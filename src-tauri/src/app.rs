@@ -7,7 +7,8 @@
 use crate as vto;
 use crate::{commands, whisper::Whisper, youtube, Browser, CompanionMode, CompanionOwner, CompanionPlayback, Config, Core, Notifier, Services};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_notification::NotificationExt;
 
@@ -46,11 +47,15 @@ struct CompanionSlot {
     /// delayed report of the replaced player may have become the slot's
     /// current report before the claim landed.
     reports: HashMap<String, SavedReport>,
-    /// The companion document generation: advanced when a companion page starts
-    /// loading, before its scripts run. P28 commands carry the generation read
-    /// at invocation, so a reloaded page takes over while the departed page's
-    /// delayed commands are discarded.
+    /// The companion document generation this slot's mode identity belongs to.
+    /// The generation itself is an atomic beside the slot, advanced by the
+    /// page-load callback without taking the slot; the next slot entry that
+    /// observes a newer generation drops the departed page's identity.
     mode_document: u64,
+    /// The reading-session generation of each player: it advances when an
+    /// accepted report shows an advertisement starting or ending, so a queued
+    /// pause/play captured before the transition cannot act after it.
+    sessions: HashMap<String, u64>,
     /// The companion page instance and the last sequence number applied. P28
     /// workers run independently; a held press, release or panel update must
     /// not resurrect a released claim, shrink an open reader back to the band
@@ -111,6 +116,7 @@ impl CompanionSlot {
         self.player = None;
         self.interaction = None;
         self.reports.clear();
+        self.sessions.clear();
         self.video = None;
         // The companion page survives a slot clear, so its page identity and
         // sequence stay: a claim queued before the clear must not be accepted
@@ -181,9 +187,17 @@ impl CompanionSlot {
 
     /// Records an accepted report as the slot's current one and keeps the
     /// player's own snapshot for a later claim: the payload and the ownership
-    /// it was accepted under.
+    /// it was accepted under. An advertisement starting or ending on that
+    /// player advances its reading-session generation, so a pause/play queued
+    /// before the transition — even one that ended before delivery — cannot act
+    /// after it.
     fn accept(&mut self, owner: CompanionOwner<'_>, report: serde_json::Value) {
         let Some((player, navigation)) = owner.player else { return };
+        let ad = report["ad"].as_bool().unwrap_or(false);
+        if self.reports.get(player).is_some_and(|saved| saved.payload["ad"].as_bool().unwrap_or(false) != ad) {
+            let next = self.session_generation(player).wrapping_add(1);
+            self.sessions.insert(player.to_string(), next);
+        }
         let video = owner.video.map(|(key, generation)| (key.to_string(), generation));
         self.reports.insert(player.to_string(), SavedReport {
             payload: report.clone(),
@@ -199,11 +213,41 @@ impl CompanionSlot {
         self.video = video;
     }
 
+    /// The reading-session generation of a player: 0 until an advertisement
+    /// transition has been recorded for it.
+    fn session_generation(&self, player: &str) -> u64 {
+        self.sessions.get(player).copied().unwrap_or(0)
+    }
+
+    /// The reading session a queued pause/play belongs to: the player's
+    /// accepted report, with the navigation it was playing and whether an
+    /// advertisement is showing. Another reporter taking the slot does not
+    /// remove it — the press claim restores that player and its pause must be
+    /// delivered — so this is looked up by the player, not the slot's current
+    /// one.
+    fn playback_session(&self, player: &str) -> Option<PlaybackSession<'_>> {
+        let saved = self.reports.get(player)?;
+        Some(PlaybackSession {
+            document: saved.document,
+            account: saved.account,
+            video: saved.video.as_ref().map(|(key, generation)| (key.as_str(), *generation)),
+            navigation: saved.player.1,
+            ad: saved.payload["ad"].as_bool().unwrap_or(false),
+            session: self.session_generation(player),
+        })
+    }
+
     /// A companion page started loading: the page that loads next owns the
     /// slot's mode identity and sequence, and commands captured from the
-    /// previous companion document are stale.
-    fn advance_page(&mut self) {
-        self.mode_document = self.mode_document.wrapping_add(1);
+    /// previous companion document are stale. The generation itself is atomic
+    /// (the page-load callback advances it without the slot); this is called by
+    /// the next slot entry, under the slot lock, to drop the departed page's
+    /// identity once.
+    fn observe_page(&mut self, document: u64) {
+        if self.mode_document == document {
+            return;
+        }
+        self.mode_document = document;
         self.mode_page = None;
         self.mode_seq = 0;
         // The gesture and reader lived in the page that is gone; its successor
@@ -297,9 +341,13 @@ struct Grant {
 /// loads and keeps the overlay off Google's sign-in pages itself (it puts only
 /// a skip button there), so `overlay` needs no switch here.
 ///
-/// The last field is the page/video association a frame player reports under:
+/// The third field is the page/video association a frame player reports under:
 /// the page that made the job through this webview. It is dropped on navigation.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>);
+/// The last field is the companion page document generation: the page-load
+/// callback advances it without the slot, because that callback runs on the UI
+/// thread while a reporting worker may hold the slot and wait for a window query
+/// on the same thread; the slot observes it under its own lock.
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64);
 
 /// Whether a companion mutation accepted for `document` may still happen: the
 /// generation is re-read at the mutation point, after any wait for the
@@ -395,20 +443,51 @@ fn mode_focus(was_panel: bool, panel: bool) -> ModeFocus {
     }
 }
 
-/// Whether a queued pause/play may still reach the page's player: the companion
-/// document that sent it is still the current one, the account the reading
-/// session ran under is still the served one, and the slot still shows that
-/// player. A Return held behind a sign-out, a navigation, a page reload or a
-/// replaced player therefore cannot start playback.
-fn playback_is_allowed(
-    saved: Option<(&str, u64)>,
-    playback: CompanionPlayback<'_>,
+/// The reading session a queued pause/play belongs to: the player's accepted
+/// report while it is still current, the navigation it was playing, whether an
+/// advertisement is showing, and the generation that advertisement transitions
+/// advance.
+struct PlaybackSession<'a> {
+    document: Option<u64>,
+    account: Option<u64>,
+    video: Option<(&'a str, u64)>,
+    navigation: u64,
+    ad: bool,
+    session: u64,
+}
+
+/// The identities that must still match when a queued pause/play runs: the
+/// companion document, the served account, the site document, the library
+/// entry and the player's retirement.
+struct PlaybackNow {
     document: u64,
     account: Option<u64>,
-) -> bool {
-    playback.document == document
-        && account_is_current(playback.account, account)
-        && saved.is_some_and(|(player, _)| player == playback.player)
+    site_document: u64,
+    video_current: bool,
+    closed: bool,
+}
+
+/// Whether a queued pause/play may still reach the page's player. The player's
+/// own accepted reading session must still be current — its document, account
+/// and library entry — and it must be the session the command was captured
+/// from: the same navigation, no advertisement showing, the same
+/// advertisement-transition generation, and the player not retired. The slot's
+/// current reporter is deliberately not checked: a delayed report of another
+/// player can take the slot while a press claim for the captured player is on
+/// its way, and the claim restores that player afterwards; the pause belongs
+/// to that claim. A Return held behind a sign-out, a reload, a navigation, a
+/// replaced player or an advertisement that started or ended cannot act.
+fn playback_is_allowed(session: Option<PlaybackSession<'_>>, playback: CompanionPlayback<'_>, now: PlaybackNow) -> bool {
+    let Some(session) = session else { return false };
+    playback.document == now.document
+        && account_is_current(playback.account, now.account)
+        && mutation_is_current(session.document, now.site_document)
+        && account_is_current(session.account, now.account)
+        && now.video_current
+        && !now.closed
+        && session.navigation == playback.navigation
+        && !session.ad
+        && session.session == playback.session
 }
 
 /// The window and the page inside it. A window that also holds the companion is
@@ -441,6 +520,16 @@ fn eval_all(app: &AppHandle<Wry>, js: &str) -> Result<(), String> {
 }
 
 impl TauriBrowser {
+    /// The companion slot, after dropping the identity of a companion page the
+    /// app replaced. Every worker that uses the slot comes through here, so a
+    /// reload's handoff happens without the page-load callback ever waiting for
+    /// a mutex a worker may hold across a window query on the UI thread.
+    fn slot(&self) -> MutexGuard<'_, CompanionSlot> {
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        slot.observe_page(self.companion_document());
+        slot
+    }
+
     /// The companion's page is bundled app content; it may not navigate anywhere else.
     fn make_companion(app: &AppHandle<Wry>) -> tauri::Result<tauri::Webview<Wry>> {
         let window = app.get_window(SITE).ok_or_else(|| tauri::Error::WindowNotFound)?;
@@ -532,7 +621,7 @@ impl Browser for TauriBrowser {
         // that was retired: drop the cache before any page hears about the
         // change, so a ready replay cannot restore its cue or reader.
         {
-            let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut slot = self.slot();
             if let Some(view) = slot.webview.as_ref() {
                 let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
                 let _ = view.hide();
@@ -559,7 +648,7 @@ impl Browser for TauriBrowser {
         // discarded, and drop the cached report if it was this video's, so a
         // ready replay cannot restore its cue, reader or pending Return.
         {
-            let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut slot = self.slot();
             if slot.invalidate_video(key) {
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
@@ -570,7 +659,7 @@ impl Browser for TauriBrowser {
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
     fn video_generation(&self, key: &str) -> u64 {
-        self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).video_generation(key)
+        self.slot().video_generation(key)
     }
     fn video_granted(&self, caller: &str, video_key: &str) -> bool {
         self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pair.as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
@@ -638,7 +727,7 @@ impl Browser for TauriBrowser {
     #[cfg(windows)]
     fn companion_report(&self, owner: CompanionOwner<'_>, report: &serde_json::Value) -> Result<bool, String> {
         let app = app(&self.0)?;
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
             vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
             return Ok(true);
@@ -712,7 +801,7 @@ impl Browser for TauriBrowser {
 
     #[cfg(windows)]
     fn companion_hide(&self, owner: CompanionOwner<'_>) -> bool {
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
             vto::log("companion hide discarded: the document, account, video or player session that sent it was replaced");
             return false;
@@ -739,7 +828,7 @@ impl Browser for TauriBrowser {
     #[cfg(windows)]
     fn companion_ready(&self) {
         let Ok(app) = app(&self.0) else { return };
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         // The companion may have finished loading after the site document that
         // last reported was replaced, after its account retired, or after its
         // video was deleted: the saved report is none of theirs to replay.
@@ -774,7 +863,7 @@ impl Browser for TauriBrowser {
     #[cfg(windows)]
     fn companion_mode(&self, mode: CompanionMode<'_>) {
         let Ok(app) = app(&self.0) else { return };
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         let was_panel = slot.panel;
         let document = self.document_generation();
         let account = self.current_account();
@@ -805,22 +894,39 @@ impl Browser for TauriBrowser {
 
     #[cfg(windows)]
     fn companion_page_started(&self) {
-        // The page-load callback: only the slot's counters change, never the
-        // webview, so this is safe inside the callback's thread.
-        self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).advance_page();
+        // The page-load callback runs on the UI thread. A reporting worker may
+        // hold the slot and wait for a window query on this same thread, so the
+        // callback must not wait for that mutex: it only advances the atomic
+        // generation, and the next slot entry observes it and drops the
+        // departed page's identity under its own lock.
+        self.3.fetch_add(1, Ordering::SeqCst);
     }
 
     #[cfg(windows)]
     fn companion_document(&self) -> u64 {
-        self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).mode_document
+        self.3.load(Ordering::SeqCst)
+    }
+
+    #[cfg(windows)]
+    fn companion_session(&self, player: &str) -> u64 {
+        self.slot().session_generation(player)
     }
 
     #[cfg(windows)]
     fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
         {
-            let slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if !playback_is_allowed(slot.saved_player(), playback, slot.mode_document, self.current_account()) {
+            let slot = self.slot();
+            let session = slot.playback_session(playback.player);
+            let video_current = session.as_ref().is_some_and(|session| slot.video_is_current(session.video));
+            let now = PlaybackNow {
+                document: self.companion_document(),
+                account: self.current_account(),
+                site_document: self.document_generation(),
+                video_current,
+                closed: slot.player_is_closed(Some((playback.player, playback.navigation))),
+            };
+            if !playback_is_allowed(session, playback, now) {
                 vto::log("companion playback discarded: its companion page, account or reading session was replaced");
                 return;
             }
@@ -837,7 +943,7 @@ impl Browser for TauriBrowser {
 
     #[cfg(windows)]
     fn companion_retire(&self, owner: CompanionOwner<'_>) {
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
             vto::log("companion retire discarded: the document, account, video or player session that sent it was replaced");
             return;
@@ -861,7 +967,7 @@ impl Browser for TauriBrowser {
 
     #[cfg(windows)]
     fn companion_load_finished(&self, document: u64) {
-        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = self.slot();
         let current = self.document_generation();
         let shown = slot.webview.is_some() || slot.last.is_some();
         if !load_finished_retires(current, document, slot.owner) {
@@ -1204,7 +1310,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),
@@ -1665,7 +1771,7 @@ mod window_tests {
         // The companion page reloads: its successor takes over on the next
         // document, and the departed page's claim, panel and delayed updates
         // go with it.
-        slot.advance_page();
+        slot.observe_page(1);
         assert!(!slot.panel && slot.interaction.is_none(), "the departed page kept its claim or panel");
         assert_eq!(slot.apply_mode(mode_on(0, "page", 6, false, false, None), 1, Some(2)), None);
         assert_eq!(slot.apply_mode(mode_on(0, "page", 7, false, true, Some(("player-b", 0))), 1, Some(2)), None);
@@ -1695,28 +1801,103 @@ mod window_tests {
         }
     }
 
-    /// A queued pause/play reaches the page's player only while the companion
-    /// document that sent it is current, the account the reading session ran
-    /// under is still served, and the slot still shows that player. A Return
-    /// held behind a sign-out, a navigation, a companion reload or a replaced
-    /// player therefore cannot start playback.
+    /// A queued pause/play reaches the page's player only while the reading
+    /// session it was captured from is still current: the companion document,
+    /// the account, the site document and the library entry match, the session
+    /// is on the same navigation, no advertisement is showing, no advertisement
+    /// transition happened since capture, and the player has not retired. The
+    /// slot's current reporter is not part of the rule: another player's
+    /// delayed report can take the slot while the press claim is on its way.
+    /// A Return held behind a sign-out, a navigation, a reload, an advertisement
+    /// or a retirement therefore cannot start playback.
     #[test]
-    fn a_played_resume_needs_its_page_account_and_player() {
-        fn play<'a>(player: &'a str, document: u64, account: Option<u64>) -> CompanionPlayback<'a> {
-            CompanionPlayback { action: "play", player, navigation: 0, account, document }
+    fn a_played_resume_needs_its_reading_session() {
+        fn play<'a>(player: &'a str, navigation: u64, document: u64, account: Option<u64>, session: u64) -> CompanionPlayback<'a> {
+            CompanionPlayback { action: "play", player, navigation, account, document, session }
+        }
+        fn session(navigation: u64, ad: bool, document: u64, account: Option<u64>, session: u64) -> PlaybackSession<'static> {
+            PlaybackSession { document: Some(document), account, video: Some(("video", 0)), navigation, ad, session }
+        }
+        fn now(document: u64, account: Option<u64>, video_current: bool, closed: bool) -> PlaybackNow {
+            PlaybackNow { document, account, site_document: 4, video_current, closed }
         }
         let cases = [
-            (Some(("a", 0)), play("a", 4, Some(1)), 4, Some(1), true, "the same page, account and player"),
-            (Some(("a", 0)), play("a", 3, Some(1)), 4, Some(1), false, "a command from the previous companion document"),
-            (Some(("a", 0)), play("a", 4, Some(1)), 4, Some(2), false, "a command held through a sign-out"),
-            (Some(("a", 0)), play("a", 4, Some(1)), 4, None, false, "a command held through a sign-out to nobody"),
-            (Some(("a", 0)), play("a", 4, None), 4, Some(1), true, "an accountless session"),
-            (Some(("b", 0)), play("a", 4, Some(1)), 4, Some(1), false, "a player the slot no longer shows"),
-            (None, play("a", 4, Some(1)), 4, Some(1), false, "a cleared slot"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), true, "the same session"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 3, Some(1), 0), now(4, Some(1), true, false), false, "a command from the previous companion document"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(2), true, false), false, "a command held through a sign-out"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, None, true, false), false, "a command held through a sign-out to nobody"),
+            (Some(session(0, false, 4, None, 0)), play("a", 0, 4, None, 0), now(4, Some(1), true, false), true, "an accountless session"),
+            (Some(session(0, false, 3, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "a session from a replaced site document"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 1, 4, Some(1), 0), now(4, Some(1), true, false), false, "a session the player navigated past"),
+            (Some(session(0, true, 4, Some(1), 1)), play("a", 0, 4, Some(1), 1), now(4, Some(1), true, false), false, "during an advertisement"),
+            (Some(session(0, false, 4, Some(1), 2)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "an advertisement that started and ended before delivery"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), false, false), false, "a deleted library entry"),
+            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, true), false, "a retired player"),
+            (None, play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "a cleared slot"),
         ];
-        for (saved, playback, document, account, allowed, what) in cases {
-            assert_eq!(playback_is_allowed(saved, playback, document, account), allowed, "{what}");
+        for (session, playback, now, allowed, what) in cases {
+            assert_eq!(playback_is_allowed(session, playback, now), allowed, "{what}");
         }
+    }
+
+    /// The companion page-load callback runs on the UI thread while a reporting
+    /// worker may hold the slot and wait for a window query on that same thread.
+    /// It must advance the document generation without waiting for the slot;
+    /// the next slot entry drops the departed page's identity.
+    #[cfg(windows)]
+    #[test]
+    fn a_companion_page_start_never_waits_for_the_slot() {
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default()));
+        let mut guard = browser.1.lock().unwrap();
+        guard.mode_document = 0;
+        guard.mode_page = Some("page-a".into());
+        guard.mode_seq = 4;
+        guard.panel = true;
+        guard.interaction = Some(("player-a".into(), 0));
+        let (done, finished) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn({
+            let browser = browser.clone();
+            move || {
+                browser.companion_page_started();
+                let _ = done.send(());
+            }
+        });
+        let returned = finished.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
+        drop(guard);
+        thread.join().unwrap();
+        assert!(returned, "the page-start callback waited for the slot a reporting worker may hold across a window query");
+        assert_eq!(browser.companion_document(), 1, "the callback did not advance the companion document");
+        // The next locked entry drops the departed page's identity once.
+        let slot = browser.slot();
+        assert_eq!(slot.mode_document, 1);
+        assert!(slot.mode_page.is_none() && slot.mode_seq == 0 && !slot.panel && slot.interaction.is_none(), "the departed page kept its identity");
+    }
+
+    /// An advertisement transition is a reading-session boundary: the
+    /// generation advances when it starts and again when it ends, so a pause or
+    /// Return captured before it is stale even after the advertisement has
+    /// ended. Another reporter taking the slot does not remove the selected
+    /// player's session — the press claim's pause must still be delivered.
+    #[test]
+    fn an_advertisement_transition_advances_the_players_session() {
+        let mut slot = CompanionSlot::default();
+        let owner = accepted("player-a");
+        slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        assert_eq!(slot.playback_session("player-a").map(|s| (s.navigation, s.ad, s.session)), Some((0, false, 0)));
+        // Starting and ending the advertisement each advance the session.
+        slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": true}));
+        assert_eq!(slot.session_generation("player-a"), 1);
+        assert!(slot.playback_session("player-a").is_some_and(|s| s.ad));
+        slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        assert_eq!(slot.session_generation("player-a"), 2);
+        assert!(slot.playback_session("player-a").is_some_and(|s| !s.ad && s.session == 2));
+        // A report that does not change the advertisement state does not move it.
+        slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        assert_eq!(slot.session_generation("player-a"), 2);
+        // Another reporter takes the slot; the selected player's session stays.
+        slot.accept(accepted("player-b"), serde_json::json!({"player": "player-b", "navigation": 0, "ad": false}));
+        assert_eq!(slot.saved_player().map(|(player, _)| player), Some("player-b"));
+        assert!(slot.playback_session("player-a").is_some(), "another reporter removed the selected player's session");
     }
 
     /// A retirement is recorded even when it arrives after another reporter

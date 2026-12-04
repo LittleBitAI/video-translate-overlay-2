@@ -251,10 +251,14 @@ The site overlay receives only the two narrow commands:
   the rule protects the open reader and the gesture without locking the
   companion to a player the page has left. A reloaded companion is a new
   document: its page-load `Started` advances the companion document
-  generation, drops the departed page's claim and panel, and lets the
-  replacement page's first update adopt its own page instance and sequence;
-  a delayed `mode` or `pause`/`play` dispatched by the departed document
-  carries the old generation and is discarded. When
+  generation, and the slot drops the departed page's claim and panel when it
+  next observes that generation, letting the replacement page's first update
+  adopt its own page instance and sequence; a delayed `mode` or `pause`/`play`
+  dispatched by the departed document carries the old generation and is
+  discarded. The page-load callback runs on the UI thread while a reporting
+  worker may hold the slot and wait there for a window query, so it changes
+  only an atomic generation and never waits for the slot; the handoff happens
+  on the worker side. When
   the companion page signals ready, the saved report's document, account and
   library-entry generation are re-read after placement, before the replay is
   sent, so a replacement during the placement gets neither the previous cue
@@ -303,13 +307,20 @@ The site overlay receives only the two narrow commands:
   Return are unchanged). A claim whose report is no longer current for the
   document, account or library entry, or whose player retired, changes
   nothing. The claim is cleared by releasing the gesture or closing the
-  reader. `pause`/`play` carry the player id and
-  navigation, the account generation and the companion document that were
-  current when the command was invoked; the app forwards them to the site
-  overlay as `__vtoPlayback` in every frame only when that player is still
-  the slot's own, the account is still served and the companion document is
-  still current — a Return held behind a sign-out, a navigation or a
-  companion reload is discarded instead of starting playback. The companion's
+  reader. `pause`/`play` carry the player id, navigation, account generation
+  and companion document that were current when the command was invoked, plus
+  the player's reading-session generation, which advances whenever an accepted
+  report shows an advertisement starting or ending. The app forwards them to
+  the site overlay as `__vtoPlayback` in every frame only while that player's
+  own accepted reading session is still current: the same navigation, no
+  advertisement showing, no advertisement transition since the capture, the
+  session's document, account and library entry unchanged, and the player not
+  retired — so a Return held behind a sign-out, a navigation, a companion
+  reload, an advertisement that started or ended, or a retirement is
+  discarded instead of starting playback. The slot's current reporter is not
+  part of that rule: a delayed report of another player may take the slot
+  while the press claim for the captured player is on its way, and the claim
+  restores that player; the press's own pause must still be delivered. The companion's
   capability (`capabilities/companion.json`) holds P28, `get_google_account`,
   `get_subtitles` (P8), the reader's P23-P26 commands, and `open_preferences`,
   which only asks the app's screens window for its settings screen; nothing

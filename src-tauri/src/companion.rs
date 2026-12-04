@@ -392,12 +392,13 @@ pub(crate) fn playback_script(action: &str, player: &str, navigation: u64) -> St
 /// P28: the companion's own report: it is loaded, its reader covers the video,
 /// or it asks the page's player to pause/play. Local content only.
 ///
-/// `account` and `document` are the account generation and companion page
-/// document read when the command was invoked, before its worker was
-/// dispatched: the slot re-checks them when the worker runs, so a command that
-/// waited through a sign-out or a companion reload cannot change the companion
-/// or start playback.
-pub fn companion_action(core: &Core, account: Option<u64>, document: u64, raw: &Value) -> ApiResult {
+/// `account`, `document` and `session` are the account generation, companion
+/// page document and reading-session generation read when the command was
+/// invoked, before its worker was dispatched: the slot re-checks them when the
+/// worker runs, so a command that waited through a sign-out, a companion reload
+/// or an advertisement transition cannot change the companion or start
+/// playback.
+pub fn companion_action(core: &Core, account: Option<u64>, document: u64, session: u64, raw: &Value) -> ApiResult {
     match raw["action"].as_str().unwrap_or_default() {
         "ready" => {
             core.svc.browser.companion_ready();
@@ -440,7 +441,7 @@ pub fn companion_action(core: &Core, account: Option<u64>, document: u64, raw: &
                 return Err(api::err(400, "bad_companion_action", "지원하지 않는 동반 화면 요청입니다."));
             }
             let navigation = raw["navigation"].as_u64().unwrap_or(0);
-            core.svc.browser.companion_playback(CompanionPlayback { action, player, navigation, account, document });
+            core.svc.browser.companion_playback(CompanionPlayback { action, player, navigation, account, document, session });
             Ok(json!({"playback": action}))
         }
         _ => Err(api::err(400, "bad_companion_action", "지원하지 않는 동반 화면 요청입니다.")),
@@ -553,6 +554,11 @@ mod tests {
         mode_document: Arc<Mutex<u64>>,
         mode_page: Arc<Mutex<Option<String>>>,
         mode_seq: Arc<Mutex<u64>>,
+        /// The reading-session generation of each player: it advances when an
+        /// accepted report shows an advertisement starting or ending, as the
+        /// Windows slot does, so a pause/play captured before the transition is
+        /// stale even after the advertisement ends.
+        sessions: Arc<Mutex<HashMap<String, u64>>>,
         /// Simulates the account retiring while a queued pause/play waits: the
         /// playback is then checked against the new account.
         retire_account_on_playback: Arc<Mutex<bool>>,
@@ -667,6 +673,12 @@ mod tests {
             }
             self.set_player(owner.player);
             if let Some((player, _)) = owner.player {
+                let ad = report["ad"].as_bool().unwrap_or(false);
+                let changed = self.saved.lock().unwrap().get(player).is_some_and(|before| before["ad"].as_bool().unwrap_or(false) != ad);
+                if changed {
+                    let mut sessions = self.sessions.lock().unwrap();
+                    *sessions.entry(player.to_string()).or_default() += 1;
+                }
                 self.saved.lock().unwrap().insert(player.to_string(), report.clone());
             }
             *self.last.lock().unwrap() = Some(report.clone());
@@ -701,6 +713,9 @@ mod tests {
         }
         fn companion_document(&self) -> u64 {
             *self.mode_document.lock().unwrap()
+        }
+        fn companion_session(&self, player: &str) -> u64 {
+            self.sessions.lock().unwrap().get(player).copied().unwrap_or(0)
         }
         fn companion_mode(&self, mode: CompanionMode<'_>) {
             if mode.document != *self.mode_document.lock().unwrap() {
@@ -748,10 +763,19 @@ mod tests {
                 *current = current.and_then(|generation| generation.checked_add(1)).or(Some(1));
             }
             let current_account = *self.account.lock().unwrap();
-            let saved = self.player.lock().unwrap().clone();
+            let saved = self.saved.lock().unwrap().get(playback.player).cloned();
+            let session = self.companion_session(playback.player);
+            let closed = self.closed.lock().unwrap().contains(playback.player);
+            // The player's own accepted report is the reading session; another
+            // reporter taking the slot does not invalidate it, so the press
+            // claim's pause is still delivered before the claim restores it.
             let allowed = playback.document == *self.mode_document.lock().unwrap()
                 && playback.account.is_none_or(|account| current_account == Some(account))
-                && saved.is_some_and(|(player, _)| player == playback.player);
+                && saved.is_some_and(|report| {
+                    report["navigation"].as_u64().unwrap_or(0) == playback.navigation && !report["ad"].as_bool().unwrap_or(false)
+                })
+                && !closed
+                && playback.session == session;
             if allowed {
                 self.calls.lock().unwrap().push(format!("{}:{}:{}", playback.action, playback.player, playback.navigation));
             }
@@ -873,18 +897,19 @@ mod tests {
     fn the_companion_actions_are_its_lifecycle_only() {
         let (mut core, _digest) = seeded("actions");
         let capture = Capture::default();
-        // A pause is delivered only for the slot's current player.
+        // A pause is delivered only for the player's own accepted session.
         *capture.player.lock().unwrap() = Some(("p".into(), 2));
+        capture.saved.lock().unwrap().insert("p".into(), json!({"player": "p", "navigation": 2, "ad": false}));
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
-        assert_eq!(companion_action(&core, None, 0, &json!({"action": "ready"})).unwrap(), json!({"ready": true}));
+        assert_eq!(companion_action(&core, None, 0, 0, &json!({"action": "ready"})).unwrap(), json!({"ready": true}));
         assert_eq!(
-            companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": false})).unwrap(),
+            companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": false})).unwrap(),
             json!({"mode": "band"})
         );
-        assert_eq!(companion_action(&core, None, 0, &json!({"action": "pause", "player": "p", "navigation": 2})).unwrap(), json!({"playback": "pause"}));
+        assert_eq!(companion_action(&core, None, 0, 0, &json!({"action": "pause", "player": "p", "navigation": 2})).unwrap(), json!({"playback": "pause"}));
         assert_eq!(*calls.lock().unwrap(), ["ready", "band", "pause:p:2"]);
-        assert_eq!(companion_action(&core, None, 0, &json!({"action": "spend"})).unwrap_err().status, 400);
+        assert_eq!(companion_action(&core, None, 0, 0, &json!({"action": "spend"})).unwrap_err().status, 400);
         // A mode update without its page identity or sequence, or with a bad
         // one, is refused: it could not be ordered or told apart from an older
         // page's update. So is a player string that is not the token P27 hands out.
@@ -895,10 +920,10 @@ mod tests {
             json!({"action": "mode", "page": "page-a", "seq": 0, "panel": true}),
             json!({"action": "mode", "page": "a\"b", "seq": 1, "panel": true}),
         ] {
-            assert_eq!(companion_action(&core, None, 0, &bad).unwrap_err().status, 400, "{bad}");
+            assert_eq!(companion_action(&core, None, 0, 0, &bad).unwrap_err().status, 400, "{bad}");
         }
         for bad in ["", "a\"b", "a;alert(1)", &"x".repeat(65)] {
-            assert_eq!(companion_action(&core, None, 0, &json!({"action": "play", "player": bad, "navigation": 0})).unwrap_err().status, 400);
+            assert_eq!(companion_action(&core, None, 0, 0, &json!({"action": "play", "player": bad, "navigation": 0})).unwrap_err().status, 400);
         }
     }
 
@@ -1442,7 +1467,7 @@ mod tests {
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 1);
         assert_eq!(
-            companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": false, "pressed": true, "player": "player-2", "navigation": 0})).unwrap(),
+            companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": false, "pressed": true, "player": "player-2", "navigation": 0})).unwrap(),
             json!({"mode": "band"})
         );
         // The replaced player's report arrives during the gesture with another
@@ -1455,7 +1480,7 @@ mod tests {
         assert_eq!(reports.lock().unwrap().len(), 1, "a delayed report reopened the claimed reader");
         assert_eq!(reports.lock().unwrap()[0]["player"], "player-2");
         // Closing the reader releases the claim; the slot is not locked.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2, "closing the reader did not release the claim");
         assert_eq!(reports.lock().unwrap()[1]["player"], "player-1");
@@ -1471,17 +1496,24 @@ mod tests {
         let (mut core, digest) = seeded("claim-race");
         let mut capture = Capture::default();
         capture.subtitle = Arc::new(Mutex::new(false));
-        let (reports, player, last) = (capture.reports.clone(), capture.player.clone(), capture.last.clone());
+        let (reports, player, last, calls) = (capture.reports.clone(), capture.player.clone(), capture.last.clone(), capture.calls.clone());
         core.svc.browser = Box::new(capture);
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2);
         assert_eq!(player.lock().unwrap().clone().unwrap().0, "player-1");
         assert_eq!(last.lock().unwrap().as_ref().unwrap()["player"], "player-1");
+        // The press pauses its own player before its claim arrives, and the
+        // delayed report already took the slot: the pause belongs to the
+        // reading session the claim is about to restore, so it must still be
+        // delivered while the slot names another player.
+        companion_action(&core, None, 0, 0, &json!({"action": "pause", "player": "player-2", "navigation": 3})).unwrap();
+        assert!(calls.lock().unwrap().iter().any(|call| call == "pause:player-2:3"), "the claim's own pause was discarded before it landed");
+        assert_eq!(player.lock().unwrap().clone().unwrap().0, "player-1", "the pause moved the slot's owner");
         // The reader opens: its mode names the player the reader belongs to and
         // restores that owner and report even though the delayed report took
         // the slot.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": true, "player": "player-2", "navigation": 0})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": true, "player": "player-2", "navigation": 0})).unwrap();
         assert_eq!(player.lock().unwrap().clone().unwrap().0, "player-2", "the claim did not restore the reader's owner");
         assert_eq!(last.lock().unwrap().as_ref().unwrap()["player"], "player-2", "the claim did not restore the claimed report");
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
@@ -1489,6 +1521,12 @@ mod tests {
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 3);
         assert_eq!(reports.lock().unwrap()[2]["player"], "player-2");
+        // Retirement still ends the session: a held pause for the retired
+        // player is refused even though its report is still cached.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "retire"}))).unwrap();
+        let delivered = calls.lock().unwrap().len();
+        companion_action(&core, None, 0, 0, &json!({"action": "pause", "player": "player-2", "navigation": 3})).unwrap();
+        assert_eq!(calls.lock().unwrap().len(), delivered, "a retired player's held pause was delivered");
     }
 
     /// A mode update is ordered and bound to its page instance: a held release
@@ -1505,31 +1543,31 @@ mod tests {
         core.svc.browser = Box::new(capture);
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
         // Press, release, then retire the player and accept the replacement.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "action": "retire"}))).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-3"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2);
         // The held press claim arrives after the release: it is obsolete.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-4"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 3, "a held claim blocked the replacement player");
         assert_eq!(reports.lock().unwrap()[2]["player"], "player-4");
         // A claim for the retired player, even with a newer sequence, is refused.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "pressed": true, "player": "player-2"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "pressed": true, "player": "player-2"})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-5"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 4, "a retired player's claim blocked the slot");
         // The reader opens for player-5; an older band update behind it cannot
         // shrink the open reader.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 4, "panel": true, "player": "player-5"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 4, "panel": true, "player": "player-5"})).unwrap();
         assert!(*panel.lock().unwrap());
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "panel": false})).unwrap();
         assert!(*panel.lock().unwrap(), "an obsolete band update shrank the open reader");
         // A mode from another companion page instance is ignored.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-b", "seq": 99, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-b", "seq": 99, "panel": false})).unwrap();
         assert!(*panel.lock().unwrap(), "another page closed this reader");
         // Closing the reader releases the slot for the next player.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 5, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 5, "panel": false})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-6"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 5, "closing the reader did not release the claim");
     }
@@ -1548,22 +1586,22 @@ mod tests {
         core.svc.browser = Box::new(capture);
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
         // The first page opens its reader and claims player-2.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": true, "player": "player-2"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": true, "player": "player-2"})).unwrap();
         assert!(*panel.lock().unwrap());
         // The page reloads: its document advances, and the claim and panel it
         // owned go with it.
         core.svc.browser.companion_page_started();
         assert!(!*panel.lock().unwrap(), "the reloaded page kept the departed panel");
         // A press on the replacement page is adopted on its own sequence.
-        companion_action(&core, None, 1, &json!({"action": "mode", "page": "page-b", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
+        companion_action(&core, None, 1, 0, &json!({"action": "mode", "page": "page-b", "seq": 1, "pressed": true, "player": "player-2"})).unwrap();
         // The departed page's delayed release and claim are stale: the
         // replacement page's claim still refuses another player's report.
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
-        companion_action(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "pressed": true, "player": "player-1"})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 2, "panel": false})).unwrap();
+        companion_action(&core, None, 0, 0, &json!({"action": "mode", "page": "page-a", "seq": 3, "pressed": true, "player": "player-1"})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 1, "a departed page's update changed the replacement's state");
         // The replacement page's release works, and another player may report.
-        companion_action(&core, None, 1, &json!({"action": "mode", "page": "page-b", "seq": 2, "panel": false})).unwrap();
+        companion_action(&core, None, 1, 0, &json!({"action": "mode", "page": "page-b", "seq": 2, "panel": false})).unwrap();
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2, "the replacement page could not release its claim");
     }
@@ -1578,13 +1616,14 @@ mod tests {
         let capture = Capture::default();
         *capture.account.lock().unwrap() = Some(3);
         *capture.player.lock().unwrap() = Some(("player-2".into(), 0));
+        capture.saved.lock().unwrap().insert("player-2".into(), json!({"player": "player-2", "navigation": 0, "ad": false}));
         *capture.retire_account_on_playback.lock().unwrap() = true;
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
         // The Return was queued under account 3; the sign-out lands before the
         // worker runs.
         assert_eq!(
-            companion_action(&core, Some(3), 0, &json!({"action": "play", "player": "player-2", "navigation": 0})).unwrap(),
+            companion_action(&core, Some(3), 0, 0, &json!({"action": "play", "player": "player-2", "navigation": 0})).unwrap(),
             json!({"playback": "play"})
         );
         assert!(!calls.lock().unwrap().iter().any(|call| call.starts_with("play:")), "a held Return started playback after the account retired");
@@ -1592,15 +1631,45 @@ mod tests {
         let capture = Capture::default();
         *capture.account.lock().unwrap() = Some(3);
         *capture.player.lock().unwrap() = Some(("player-2".into(), 0));
+        capture.saved.lock().unwrap().insert("player-2".into(), json!({"player": "player-2", "navigation": 0, "ad": false}));
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
-        companion_action(&core, Some(3), 0, &json!({"action": "play", "player": "player-2", "navigation": 0})).unwrap();
+        companion_action(&core, Some(3), 0, 0, &json!({"action": "play", "player": "player-2", "navigation": 0})).unwrap();
         assert!(calls.lock().unwrap().iter().any(|call| call == "play:player-2:0"));
         // A playback dispatched by the departed companion document is refused.
         core.svc.browser.companion_page_started();
         let delivered = calls.lock().unwrap().len();
-        companion_action(&core, Some(3), 0, &json!({"action": "pause", "player": "player-2", "navigation": 0})).unwrap();
+        companion_action(&core, Some(3), 0, 0, &json!({"action": "pause", "player": "player-2", "navigation": 0})).unwrap();
         assert_eq!(calls.lock().unwrap().len(), delivered, "a departed page's playback was delivered");
+    }
+
+    /// An advertisement transition ends the reading session a queued Return was
+    /// captured in: the session generation advances when the advertisement
+    /// starts and again when it ends, so a Return held across the transition is
+    /// refused even after the advertisement has ended. A Return captured
+    /// afterwards is delivered.
+    #[test]
+    fn a_queued_return_cannot_play_after_an_advertisement_starts_or_ends() {
+        let (mut core, digest) = seeded("held-ad");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "navigation": 4, "ad": false}))).unwrap();
+        let captured = core.svc.browser.companion_session("player-2");
+        assert_eq!(captured, 0);
+        // The advertisement starts while the Return's worker waits.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "navigation": 4, "ad": true}))).unwrap();
+        assert_eq!(core.svc.browser.companion_session("player-2"), 1);
+        // It ends before the worker runs; the captured session is still stale.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "navigation": 4, "ad": false}))).unwrap();
+        let current = core.svc.browser.companion_session("player-2");
+        assert_eq!(current, 2);
+        companion_action(&core, None, 0, captured, &json!({"action": "play", "player": "player-2", "navigation": 4})).unwrap();
+        assert!(!calls.lock().unwrap().iter().any(|call| call.starts_with("play:")), "a Return survived an advertisement that started and ended");
+        // A Return captured after the transition is delivered.
+        companion_action(&core, None, 0, current, &json!({"action": "play", "player": "player-2", "navigation": 4})).unwrap();
+        assert!(calls.lock().unwrap().iter().any(|call| call == "play:player-2:4"), "a current session's Return was discarded");
     }
 
     /// A report resolved before its library entry was deleted may not restore
