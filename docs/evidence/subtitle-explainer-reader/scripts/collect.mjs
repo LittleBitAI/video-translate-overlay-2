@@ -28,7 +28,9 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 receipt.source = {
   head: git('rev-parse', 'HEAD'),
   tree: git('rev-parse', 'HEAD^{tree}'),
-  dirty: git('status', '--porcelain').split('\n').filter(Boolean),
+  // Only the repository's source, test and document paths: the task host keeps
+  // its own wiki notes in .wiki/, which are not part of this build.
+  dirty: git('status', '--porcelain', '--', 'src', 'src-tauri', 'tests', 'docs', 'scripts', 'package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock', 'DESIGN.md', 'README.md').split('\n').filter(Boolean),
 };
 receipt.app = { path: exe, sha256: sha(readFileSync(exe)), bytes: readFileSync(exe).length };
 receipt.display_script = 'docs/evidence/subtitle-explainer-reader/scripts/display.ps1';
