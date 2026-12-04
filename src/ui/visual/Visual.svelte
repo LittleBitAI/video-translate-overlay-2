@@ -10,14 +10,20 @@
 
   let {
     block,
+    active = true,
     savedState = undefined,
     onstate = () => {},
+    onactivate = () => {},
   }: {
     block: VisualBlock;
+    /** Only one visual in an answer runs; others show a host activation button. */
+    active?: boolean;
     /** Reader-owned state restored from P26; bounded and treated as untrusted JSON. */
     savedState?: unknown;
     /** Receives the guest's replacement state after every successful init/update. */
     onstate?: (state: unknown) => void;
+    /** The host's request to make this the one running visual. */
+    onactivate?: () => void;
   } = $props();
 
   let look = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -27,6 +33,7 @@
   let runtime: VisualRuntime | null = null;
   let generation = 0;
   let startedKey = '';
+  let running = false;
 
   function begin() {
     stop();
@@ -82,19 +89,27 @@
     stage?.replaceChildren();
   }
 
-  // A different block in the same slot is a different program: dispose its
-  // worker and start fresh with the state the reader holds for that block.
+  // One running visual per answer: becoming inactive disposes the worker; a
+  // different program in the slot restarts with the state the reader holds.
   $effect(() => {
     const key = `${block.id}\u0000${block.program}`;
-    if (key === startedKey) return;
-    startedKey = key;
-    begin();
+    if (active) {
+      if (!running || key !== startedKey) {
+        startedKey = key;
+        running = true;
+        begin();
+      }
+    } else if (running) {
+      running = false;
+      stop();
+      look = 'loading';
+    }
   });
 
   onDestroy(stop);
 
   function onControl(event: Event) {
-    if (look !== 'ready' || !runtime) return;
+    if (!active || look !== 'ready' || !runtime) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     // Only a control this renderer created, with this event bound, emits a
@@ -111,13 +126,19 @@
     if (!control || !binding) return;
     const value = controlValue(control);
     if (value === undefined) return;
-    runtime.update({ name: binding, value });
+    // A live typing or slider value may replace its queued predecessor; a
+    // click or checkbox toggle is discrete and stays in order.
+    const coalesce = event.type === 'input' && control instanceof HTMLInputElement && control.type !== 'checkbox';
+    runtime.update({ name: binding, value }, coalesce);
   }
 </script>
 
 <figure class="vto-visual" aria-labelledby={captionId} data-visual-id={block.id}>
   <figcaption id={captionId}>{block.caption}</figcaption>
-  {#if look === 'loading'}
+  {#if !active}
+    <p class="vto-visual-idle">그림은 한 번에 하나씩 실행합니다.</p>
+    <button type="button" class="vto-visual-activate" onclick={onactivate}>그림 보기</button>
+  {:else if look === 'loading'}
     <p role="status" class="vto-visual-status">시각 자료를 준비하는 중입니다.</p>
   {:else if look === 'failed'}
     <p class="vto-visual-fallback">{block.fallback}</p>
@@ -126,7 +147,7 @@
   <div
     bind:this={stage}
     class="vto-visual-stage"
-    aria-hidden={look === 'ready' ? undefined : 'true'}
+    aria-hidden={active && look === 'ready' ? undefined : 'true'}
     onclick={onControl}
     oninput={onControl}
     onchange={onControl}
@@ -147,7 +168,8 @@
     line-height: 1.5;
     color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
   }
-  .vto-visual-status {
+  .vto-visual-status,
+  .vto-visual-idle {
     margin-top: 8px;
     font-size: 14px;
     color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
@@ -158,7 +180,8 @@
     line-height: 1.5;
     white-space: pre-wrap;
   }
-  .vto-visual-retry {
+  .vto-visual-retry,
+  .vto-visual-activate {
     min-height: 44px;
     margin-top: 8px;
     padding: 8px 16px;

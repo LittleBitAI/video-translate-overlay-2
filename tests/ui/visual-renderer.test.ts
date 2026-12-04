@@ -82,7 +82,7 @@ test('controls work by keyboard and carry accessible names', async () => {
     { onvisualstate: captured.onvisualstate },
   );
   const root = open.target;
-  await wait(() => expect($(root, '[data-visual-id="unlabelled"] input')).toBeTruthy());
+  await wait(() => expect($(root, '[data-visual-id="process"] button[aria-label="다음 단계"]')).toBeTruthy());
 
   // The accessibility tree resolves the program's own label.
   const next = page.getByRole('button', { name: '다음 단계' }).element() as HTMLButtonElement;
@@ -94,6 +94,10 @@ test('controls work by keyboard and carry accessible names', async () => {
 
   const labelled = $(root, '[data-visual-id="process"] button[aria-label="이전 단계"]')!;
   expect(labelled.getAttribute('aria-label')).toBe('이전 단계');
+
+  // Activating the second visual replaces the first worker.
+  await userEvent.click($(root, '[data-visual-id="unlabelled"] button.vto-visual-activate')!);
+  await wait(() => expect($(root, '[data-visual-id="unlabelled"] input')).toBeTruthy());
   const unlabelled = $(root, '[data-visual-id="unlabelled"] input')!;
   expect(unlabelled.getAttribute('aria-label')).toBe('설정 조절');
 });
@@ -197,4 +201,69 @@ test('closing, switching and failure release workers, listeners and object URLs'
   expect(terminated).toBe(3);
   expect(added).toBe(removed);
   expect(createObjectURL).not.toHaveBeenCalled();
+});
+
+test('an answer runs one visual at a time and restores state after switching', async () => {
+  const Base = globalThis.Worker;
+  let created = 0;
+  let terminated = 0;
+  class SpyWorker extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      created++;
+    }
+    terminate() {
+      terminated++;
+      super.terminate();
+    }
+  }
+  vi.stubGlobal('Worker', SpyWorker);
+  const states: Record<string, any> = {};
+  open = mountAnswer(
+    [
+      visual('process', PROCESS, null, { caption: '요청 처리' }),
+      visual('softmax', SOFTMAX, { temperature: 1 }, { caption: '온도' }),
+      visual('gradient', GRADIENT, null, { caption: '경사 하강' }),
+    ],
+    { onvisualstate: (id, state) => (states[id] = state) },
+  );
+  const root = open.target;
+
+  await wait(() => expect(states.process).toEqual({ step: 0 }));
+  expect(created).toBe(1);
+  expect(states.softmax).toBeUndefined();
+  expect($(root, '[data-visual-id="softmax"] button.vto-visual-activate')).toBeTruthy();
+  expect($(root, '[data-visual-id="gradient"] button.vto-visual-activate')).toBeTruthy();
+
+  await userEvent.click($(root, '[data-visual-id="process"] button[aria-label="다음 단계"]')!);
+  await wait(() => expect(states.process.step).toBe(1));
+
+  await userEvent.click($(root, '[data-visual-id="softmax"] button.vto-visual-activate')!);
+  await wait(() => expect(states.softmax).toEqual({ temperature: 1 }));
+  expect(created).toBe(2);
+  expect(terminated).toBe(1);
+  const slider = $(root, '[data-visual-id="softmax"] input[type="range"]')! as HTMLInputElement;
+  slider.focus();
+  await userEvent.keyboard('{Home}');
+  await wait(() => expect(states.softmax.temperature).toBeCloseTo(0.1, 6));
+
+  await userEvent.click($(root, '[data-visual-id="process"] button.vto-visual-activate')!);
+  await wait(() => expect(textOf($(root, '[data-visual-id="process"]')!)).toContain('현재 단계: 2'));
+  expect(created).toBe(3);
+  expect(terminated).toBe(2);
+
+  await userEvent.click($(root, '[data-visual-id="softmax"] button.vto-visual-activate')!);
+  await wait(() => expect((($(root, '[data-visual-id="softmax"] input[type="range"]') as HTMLInputElement)?.value)).toBe('0.1'));
+  expect(created).toBe(4);
+  expect(terminated).toBe(3);
+});
+
+test('a visual id that resembles a generated prose key does not collide with it', async () => {
+  open = mountAnswer([
+    { kind: 'prose', text: '앞 문단입니다.' },
+    visual('block-0', PROCESS, null, { caption: '그림' }),
+  ]);
+  const root = open.target;
+  await wait(() => expect($(root, 'figure button[aria-label="다음 단계"]')).toBeTruthy());
+  expect(textOf($(root, '.vto-prose'))).toBe('앞 문단입니다.');
 });

@@ -1,8 +1,10 @@
 <!-- An envelope-v1 answer: trusted prose rendered as text, never as HTML, with
-     any visual blocks rendered by the sandboxed Visual component. A visual is
-     never required: prose-only answers render with no worker at all. -->
+     any visual blocks rendered by the sandboxed Visual component. One visual
+     runs at a time; activating another disposes the previous worker and the
+     answer keeps each visual's bounded state so switching back restores it. -->
 <script lang="ts">
-  import type { AnswerBlock } from './contract';
+  import { untrack } from 'svelte';
+  import type { AnswerBlock, VisualBlock } from './contract';
   import Visual from './Visual.svelte';
 
   let {
@@ -15,10 +17,31 @@
     visualStates?: Record<string, unknown>;
     onvisualstate?: (id: string, state: unknown) => void;
   } = $props();
+
+  // Bounded interaction state stays with the answer, so moving between visuals
+  // restores the view without a model or network call.
+  let states = $state<Record<string, unknown>>(untrack(() => ({ ...visualStates })));
+  const first = untrack(() => blocks.find((block): block is VisualBlock => block.kind === 'visual')?.id ?? null);
+  let activeId = $state<string | null>(first);
+
+  $effect(() => {
+    const ids = blocks.filter((block): block is VisualBlock => block.kind === 'visual').map((block) => block.id);
+    if (activeId !== null && ids.includes(activeId)) return;
+    activeId = ids[0] ?? null;
+  });
+
+  function activated(id: string) {
+    activeId = id;
+  }
+
+  function reported(id: string, state: unknown) {
+    states[id] = state;
+    onvisualstate(id, state);
+  }
 </script>
 
 <div class="vto-answer" data-feature="explanation-answer">
-  {#each blocks as block, index (block.kind === 'visual' ? block.id : `block-${index}`)}
+  {#each blocks as block, index (block.kind === 'visual' ? `visual:${block.id}` : `block:${index}`)}
     {#if block.kind === 'prose'}
       <p class="vto-prose">{block.text}</p>
     {:else if block.kind === 'code'}
@@ -26,7 +49,13 @@
     {:else if block.kind === 'equation'}
       <p class="vto-equation">{block.text}</p>
     {:else if block.kind === 'visual'}
-      <Visual block={block} savedState={visualStates[block.id]} onstate={(state) => onvisualstate(block.id, state)} />
+      <Visual
+        block={block}
+        active={activeId === block.id}
+        savedState={states[block.id]}
+        onactivate={() => activated(block.id)}
+        onstate={(state) => reported(block.id, state)}
+      />
     {/if}
   {/each}
 </div>

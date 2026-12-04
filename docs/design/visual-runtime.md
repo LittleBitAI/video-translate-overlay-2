@@ -38,10 +38,16 @@ caption; while the guest starts it shows a status line, and if the program canno
 run it shows the model's `fallback` text and a host-owned `다시 시도` button.
 A visual is never required for an answer.
 
-`Visual.svelte` can be used alone with `block`, `savedState` and `onstate`.
-A different `id`/`program` in the same component slot disposes the previous
-worker and starts a new one; unmounting (closing the answer, switching turns, a
-retired account or view) releases everything the visual owns.
+An answer runs one visual at a time. Its first visual block is active; every
+other visual block shows its caption and a host-owned `그림 보기` button.
+Activating one disposes the previous worker before the new one starts, and the
+answer keeps each visual's bounded state so switching back restores the view
+without a model or network call.
+
+`Visual.svelte` can be used alone with `block`, `active`, `savedState` and
+`onstate`. A different `id`/`program` in the same component slot disposes the
+previous worker and starts a new one; unmounting (closing the answer, switching
+turns, a retired account or view) releases everything the visual owns.
 
 ## Program interface
 
@@ -69,9 +75,10 @@ function update(state, event) { return { state, view }; }
   value up to 64 KiB; it is the reader's saved interaction state, never sent to
   the model by the runtime.
 - Restoring a saved state calls `update(savedState, { name: '$restore', value: null })`.
-  A program that does not special-case `$restore` returns its view for the saved
-  state, which is the intended behavior; a plain exception keeps the state init
-  produced.
+  Only an absent entry means "start from `initial_state`"; a visible `null` is a
+  real state and is restored. A program that does not special-case `$restore`
+  returns its view for the saved state, which is the intended behavior; a plain
+  exception keeps the state init produced.
 
 The guest is a fresh QuickJS interpreter with default ECMAScript only. There is
 no DOM, `window`, `fetch`, `XMLHttpRequest`, `WebSocket`, storage, `postMessage`,
@@ -116,12 +123,16 @@ named, `rgb()`/`hsl()`; geometry is numeric. No `id`, `class`, `style` attribute
 Styles. Layout, spacing, borders, type, color and SVG paint properties from a
 fixed list (for example `display`, `flex-direction`, `gap`,
 `grid-template-columns`, `margin`, `padding`, `width`, `height`, `color`,
-`background`, `border`, `font-size`, `text-align`, `white-space`, `fill`,
-`stroke`). `position`, `inset`, `z-index`, `animation`, `transition` and
-`!important` are refused; values may not contain `url()`, `var()`, `env()`,
-`attr()`, `expression`, `@` or backslashes. The host's stage is
-`contain: layout paint` with horizontal overflow, so a generated drawing cannot
-escape its block or widen the page.
+`background-color`, `border`, `font-size`, `text-align`, `white-space`, `fill`,
+`stroke`). Values are checked per property: a color property takes only a color,
+a length property only lengths, `font-family` only family names, and grid tracks
+only lengths and `repeat`/`minmax`/`fit-content`. No property may name a
+resource-bearing function (`url`, `image-set`, `image`, `cross-fade`, `paint`)
+or a quoted image reference. The `background` shorthand is not accepted; use
+`background-color`. `position`, `inset`, `z-index`, `animation`, `transition`
+and `!important` are refused. The host's stage is `contain: layout paint` with
+horizontal overflow, so a generated drawing cannot escape its block or widen the
+page.
 
 ## Limits
 
@@ -147,8 +158,10 @@ host's retry button is outside the sandbox and stays responsive.
 
 ## Isolation and lifecycle
 
-- One dedicated module worker and one QuickJS runtime per active visual. There is
-  no shared interpreter between visuals, conversations or accounts.
+- One dedicated module worker and one QuickJS runtime per active visual, and an
+  answer activates at most one visual at a time. Switching visuals disposes the
+  previous worker before the next starts. There is no shared interpreter between
+  visuals, conversations or accounts, and no hidden visual keeps one running.
 - The only values crossing the boundary are JSON: `init(initial_state)` once,
   bounded `{name, value}` events, and `{state, view}` results. Results are
   measured in the worker (node count, depth, state/view sizes) and validated
@@ -160,7 +173,10 @@ host's retry button is outside the sandbox and stays responsive.
   the entrance animation.
 - Events are accepted only from a control the renderer created that has that
   event bound; the value is read from the control, never from the event object.
-  A forged event on the root or a plain node is ignored.
+  A forged event on the root or a plain node is ignored. Button clicks, checkbox
+  toggles and committed changes all reach the program in order while an update
+  is pending; only a live text or slider input value may replace its own last
+  queued value.
 - Closing, switching, failing, or unmounting terminates the worker, removes its
   listeners and timers, and drops the painted tree. The renderer creates no
   object URLs. There is no background execution after a visual is gone.
@@ -170,13 +186,16 @@ host's retry button is outside the sandbox and stays responsive.
 1. Render each stored turn with `<Answer blocks={turn.blocks} …>`; never render a
    model reply from anywhere but stored turns.
 2. Keep `visualStates` keyed by block `id` and persist what `onvisualstate`
-   reports with P26. P26 accepts at most 16 KiB for the whole conversation
-   state, so store only what fits; a visual's own state may be up to 64 KiB and
-   the reader may omit state that would exceed the P26 bound. Debounce saves: a
-   slider drag reports many states. Never call a model to save state; control
-   changes and restoration are local.
+   reports with P26. The answer also keeps what it has seen, so switching
+   between its visual blocks restores their views on its own. P26 accepts at most
+   16 KiB for the whole conversation state, so store only what fits; a visual's
+   own state may be up to 64 KiB and the reader may omit state that would exceed
+   the P26 bound. Debounce saves: a slider drag reports many states. Never call a
+   model to save state; control changes and restoration are local.
 3. Restore a saved state by passing it in `visualStates` at mount. A missing
-   entry starts from `initial_state`.
+   entry starts from `initial_state`; a stored `null` is restored as null. The
+   first visual block is active; `그림 보기` on another block is the host
+   activation gesture, and activation starts at most one worker.
 4. On account change, video retirement or leaving the screen, unmount the answer.
    The component's disposal is the retirement path; do not keep a visual mounted
    in a hidden view.
@@ -189,8 +208,8 @@ Offline only; no paid call is made by this runtime.
 
 | Check | File |
 | --- | --- |
-| Isolation, three demonstrations, stable Softmax, limits, unsafe markup, forged events | `tests/ui/visual-sandbox.test.ts` |
-| Prose integration, keyboard and labels, reduced motion, layouts, fallback, cleanup | `tests/ui/visual-renderer.test.ts` |
+| Isolation, three demonstrations, stable Softmax, limits, unsafe markup, forged events, resource-bearing style values, edited-control reset, queued clicks, null state | `tests/ui/visual-sandbox.test.ts` |
+| Prose integration, keyboard and labels, reduced motion, layouts, fallback, one-active-visual handover, look-alike keys, cleanup | `tests/ui/visual-renderer.test.ts` |
 | Fixed programs used by both | `tests/ui/visual-fixtures.ts` |
 
 The Softmax fixture computes probabilities with a max-shifted exponentiation; the

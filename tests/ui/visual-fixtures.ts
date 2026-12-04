@@ -48,6 +48,7 @@ function view(state) {
       ]
     });
   }
+  children.push({ tag: 'p', text: '현재 단계: ' + (state.step + 1) });
   children.push({
     tag: 'div',
     style: { display: 'flex', gap: '8px', 'margin-top': '8px' },

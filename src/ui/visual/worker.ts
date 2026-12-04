@@ -109,9 +109,10 @@ async function initialize(request: Extract<WorkerRequest, { kind: 'init' }>) {
 
   // Program evaluation, the entry setup and init share the initialization deadline.
   let result = run(1, { input: request.input === undefined ? null : request.input }, 'init', true);
-  // Restoring a reader-owned state is one ordinary update. A program that
-  // cannot rebuild from the saved state keeps the state init produced.
-  if (request.saved !== undefined && request.saved !== null) {
+  // Restoring a reader-owned state is one ordinary update. Only an absent entry
+  // means "start from initial_state": a saved null is a real state. A program
+  // that cannot rebuild from the saved state keeps the state init produced.
+  if (request.saved !== undefined) {
     try {
       result = run(2, { state: request.saved, event: { name: '$restore', value: null } }, 'update');
     } catch (error) {

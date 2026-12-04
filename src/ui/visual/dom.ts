@@ -7,7 +7,7 @@ import type { SafeNode } from './tree';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MATH_NS = 'http://www.w3.org/1998/Math/MathML';
-const BOOLEAN_ATTRS = new Set(['disabled', 'checked']);
+const BOOLEAN_ATTRS = new Set(['disabled']);
 
 /** The guest event names bound to a rendered control, keyed by the element we made. */
 export const bindings = new WeakMap<Element, Record<string, string>>();
@@ -29,17 +29,53 @@ function create(node: SafeNode): Element {
   return el;
 }
 
+/**
+ * Live input values, not only attributes: a dirty input ignores attribute
+ * changes after an edit. A focused text, number or range control keeps the
+ * person's in-progress value and selection; its own events carry that value to
+ * the program. Everything else (a reset button after focus moved, a checkbox)
+ * is a program-owned value and is applied directly.
+ */
+function syncValue(input: HTMLInputElement, value: string) {
+  const typing = input === document.activeElement && (input.type === 'text' || input.type === 'number' || input.type === 'range');
+  if (!typing && input.value !== value) input.value = value;
+  if (input.getAttribute('value') !== value) input.setAttribute('value', value);
+}
+
+function syncChecked(input: HTMLInputElement, checked: boolean) {
+  if (input.checked !== checked) input.checked = checked;
+  if (input.hasAttribute('checked') !== checked) {
+    if (checked) input.setAttribute('checked', '');
+    else input.removeAttribute('checked');
+  }
+}
+
 function applyAttrs(el: Element, node: SafeNode, fresh: boolean) {
+  const input = el instanceof HTMLInputElement ? el : null;
   const previous = fresh ? undefined : appliedAttrs.get(el);
-  if (previous) for (const name of previous) if (!(name in node.attrs)) el.removeAttribute(name);
+  if (previous) {
+    for (const name of previous) {
+      if (name in node.attrs) continue;
+      el.removeAttribute(name);
+      if (input && name === 'value') input.value = '';
+      if (input && name === 'checked') input.checked = false;
+    }
+  }
   // `type` first: an input's value and checked behavior depend on it.
   if (node.attrs.type !== undefined && el.getAttribute('type') !== node.attrs.type) {
     el.setAttribute('type', node.attrs.type);
   }
   for (const [name, value] of Object.entries(node.attrs)) {
     if (name === 'type') continue;
+    if (input && name === 'value') {
+      syncValue(input, value);
+      continue;
+    }
+    if (input && name === 'checked') {
+      syncChecked(input, value === 'true');
+      continue;
+    }
     if (BOOLEAN_ATTRS.has(name)) {
-      if (name === 'checked' && el === document.activeElement) continue;
       const want = value === 'true';
       if (el.hasAttribute(name) !== want) {
         if (want) el.setAttribute(name, '');
@@ -47,11 +83,9 @@ function applyAttrs(el: Element, node: SafeNode, fresh: boolean) {
       }
       continue;
     }
-    // Never overwrite what the person is typing or dragging.
-    if ((name === 'value' || name === 'checked') && el === document.activeElement) continue;
     if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
-  if (el instanceof HTMLInputElement && el.type === 'text' && el.maxLength !== 1024) el.maxLength = 1024;
+  if (input?.type === 'text' && input.maxLength !== 1024) input.maxLength = 1024;
   appliedAttrs.set(el, new Set(Object.keys(node.attrs)));
 }
 

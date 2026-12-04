@@ -35,11 +35,9 @@ const COLOR = /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,32}|(?:rgb|rgba|hsl|hsla)\([0-9.
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE+.,\-\s]*$/;
 const POINT_DATA = /^[0-9eE+.,\-\s]*$/;
 const TRANSFORM = /^[a-zA-Z0-9(),.\-\s+]*$/;
-const SAFE_STYLE_VALUE = /^[#%(),.\-+ */a-zA-Z0-9"']+$/;
 const EVENT_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
 const text = (v: string, max = 200) => v.length > 0 && v.length <= max;
-const anyText = (v: string, max = 200) => v.length <= max;
 const numeric = (v: string) => v.length <= 32 && NUM.test(v);
 const color = (v: string) => v.length <= 64 && COLOR.test(v);
 const length = (v: string) => v.length <= 32 && /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:px|em|rem|%)?$/.test(v);
@@ -98,37 +96,165 @@ const ATTR_CHECK: Record<string, (v: string) => boolean> = {
   rowspan: integer1to64,
 };
 
-const GENERIC_STYLE_PROPS = [
-  'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'align-content',
-  'justify-items', 'gap', 'row-gap', 'column-gap', 'grid-template-columns',
-  'grid-template-rows', 'grid-auto-flow', 'width', 'height', 'min-width',
-  'min-height', 'max-width', 'max-height', 'box-sizing', 'padding',
-  'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin',
-  'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'color',
-  'background', 'background-color', 'font-size', 'font-style', 'line-height',
-  'letter-spacing', 'text-align', 'white-space', 'text-decoration',
-  'vertical-align', 'list-style-type', 'border', 'border-color', 'border-style',
-  'border-width', 'border-radius', 'border-top', 'border-right', 'border-bottom',
-  'border-left', 'fill', 'fill-opacity', 'stroke', 'stroke-width',
-  'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'stroke-opacity',
-  'text-anchor', 'dominant-baseline', 'font-family',
-];
+// Style values are checked per property, not by one loose character set: a
+// color property takes only a color, a length property only lengths, and no
+// property may name a resource-bearing function (image-set, url, image,
+// cross-fade, paint, ...) or a quoted image reference. The host provides no
+// CSP, so accepting such a value would give generated output network access.
+const STYLE_LENGTH = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?:px|em|rem|%|vh|vw|vmin|vmax|ch|ex|pt|pc|cm|mm|in)?$/;
+const BORDER_STYLES = ['none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset'];
+const BORDER_WIDTHS = ['thin', 'medium', 'thick'];
+const TRACK_FUNCTIONS = ['repeat', 'minmax', 'fit-content'];
 
-const FORBIDDEN_STYLE = /url|var\(|env\(|attr\(|expression|javascript|behavior|@|\\|<|>/i;
+const styleLength = (v: string) => v.length <= 32 && STYLE_LENGTH.test(v);
+const alpha = (v: string) => numeric(v) && Number(v) >= 0 && Number(v) <= 1;
+const oneOf = (values: readonly string[]) => (v: string) => values.includes(v);
 
-function genericStyle(value: string): boolean {
-  return value.length > 0 && value.length <= 200 && SAFE_STYLE_VALUE.test(value) && !FORBIDDEN_STYLE.test(value);
+/** Splits whitespace-separated CSS tokens while keeping rgb()/hsl() groups whole. */
+function styleTokens(value: string): string[] | null {
+  if (value.length === 0 || value.length > 200) return null;
+  const tokens: string[] = [];
+  let index = 0;
+  while (index < value.length) {
+    if (/\s/.test(value[index])) {
+      index++;
+      continue;
+    }
+    const rest = value.slice(index);
+    const fn = /^(?:rgb|rgba|hsl|hsla)\([^()]*\)/i.exec(rest);
+    const token = fn ? fn[0] : /^[^\s()]+/.exec(rest)?.[0];
+    if (!token) return null;
+    tokens.push(token);
+    index += token.length;
+  }
+  return tokens;
 }
 
-const STYLE_CHECK: Record<string, (v: string) => boolean> = Object.fromEntries(
-  GENERIC_STYLE_PROPS.map((name) => [name, genericStyle]),
-);
-STYLE_CHECK.display = (v) => ['block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'none'].includes(v);
-for (const name of ['overflow', 'overflow-x', 'overflow-y']) {
-  STYLE_CHECK[name] = (v) => ['visible', 'hidden', 'auto', 'clip'].includes(v);
+function lengthList(max: number, extra: readonly string[] = []) {
+  return (value: string) => {
+    const parts = value.split(/\s+/).filter(Boolean);
+    return parts.length >= 1 && parts.length <= max && parts.every((part) => styleLength(part) || extra.includes(part));
+  };
 }
-STYLE_CHECK.opacity = (v) => numeric(v) && Number(v) >= 0 && Number(v) <= 1;
-STYLE_CHECK['font-weight'] = (v) => v === 'normal' || v === 'bold' || /^[1-9]00$/.test(v);
+
+function colorList(value: string, max = 4): boolean {
+  const tokens = styleTokens(value);
+  return !!tokens && tokens.length >= 1 && tokens.length <= max && tokens.every((token) => color(token));
+}
+
+function border(value: string): boolean {
+  const tokens = styleTokens(value);
+  return !!tokens && tokens.length >= 1 && tokens.length <= 3 &&
+    tokens.every((token) => styleLength(token) || color(token) || BORDER_STYLES.includes(token) || BORDER_WIDTHS.includes(token));
+}
+
+function borderWidth(value: string): boolean {
+  const tokens = styleTokens(value);
+  return !!tokens && tokens.length >= 1 && tokens.length <= 4 &&
+    tokens.every((token) => styleLength(token) || BORDER_WIDTHS.includes(token));
+}
+
+function borderStyle(value: string): boolean {
+  const tokens = styleTokens(value);
+  return !!tokens && tokens.length >= 1 && tokens.length <= 4 && tokens.every((token) => BORDER_STYLES.includes(token));
+}
+
+function borderRadius(value: string): boolean {
+  const halves = value.split('/');
+  return halves.length <= 2 && halves.length >= 1 && halves.every((half) => lengthList(4)(half.trim()));
+}
+
+function fontFamily(value: string): boolean {
+  const names = value.split(',').map((name) => name.trim());
+  return value.length <= 200 && names.length >= 1 && names.every((name) =>
+    /^"[A-Za-z0-9 ._-]+"$/.test(name) || /^'[A-Za-z0-9 ._-]+'$/.test(name) || /^[A-Za-z][A-Za-z0-9 ._-]*$/.test(name));
+}
+
+function tracks(value: string): boolean {
+  if (value.length === 0 || value.length > 200 || !/^[\[\]A-Za-z0-9_.,%()\-\s]+$/.test(value)) return false;
+  for (const match of value.matchAll(/([A-Za-z-]+)\s*\(/g)) {
+    if (!TRACK_FUNCTIONS.includes(match[1].toLowerCase())) return false;
+  }
+  return true;
+}
+
+function textDecoration(value: string): boolean {
+  const tokens = styleTokens(value);
+  if (!tokens || tokens.length < 1 || tokens.length > 3) return false;
+  return tokens.every((token) =>
+    ['none', 'underline', 'overline', 'line-through', 'solid', 'double', 'dotted', 'dashed', 'wavy'].includes(token) || color(token));
+}
+
+const strokeDasharray = (v: string) => v === 'none' || (v.length <= 64 && /^[0-9eE+.,\-\s%]+$/.test(v));
+
+const STYLE_CHECK: Record<string, (v: string) => boolean> = {
+  display: oneOf(['block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'none']),
+  'flex-direction': oneOf(['row', 'row-reverse', 'column', 'column-reverse']),
+  'flex-wrap': oneOf(['nowrap', 'wrap', 'wrap-reverse']),
+  'align-items': oneOf(['normal', 'stretch', 'center', 'start', 'end', 'flex-start', 'flex-end', 'baseline', 'self-start', 'self-end']),
+  'align-content': oneOf(['normal', 'center', 'start', 'end', 'flex-start', 'flex-end', 'space-between', 'space-around', 'space-evenly', 'stretch', 'baseline']),
+  'justify-content': oneOf(['normal', 'center', 'start', 'end', 'flex-start', 'flex-end', 'space-between', 'space-around', 'space-evenly', 'stretch', 'left', 'right']),
+  'justify-items': oneOf(['normal', 'stretch', 'center', 'start', 'end', 'left', 'right', 'baseline']),
+  'grid-auto-flow': oneOf(['row', 'column', 'dense', 'row dense', 'column dense']),
+  'grid-template-columns': tracks,
+  'grid-template-rows': tracks,
+  gap: lengthList(2),
+  'row-gap': lengthList(2),
+  'column-gap': lengthList(2),
+  width: (v) => styleLength(v) || v === 'auto',
+  height: (v) => styleLength(v) || v === 'auto',
+  'min-width': (v) => styleLength(v) || v === 'auto',
+  'min-height': (v) => styleLength(v) || v === 'auto',
+  'max-width': (v) => styleLength(v) || v === 'auto' || v === 'none',
+  'max-height': (v) => styleLength(v) || v === 'auto' || v === 'none',
+  'box-sizing': oneOf(['content-box', 'border-box']),
+  padding: lengthList(4),
+  'padding-top': lengthList(1),
+  'padding-right': lengthList(1),
+  'padding-bottom': lengthList(1),
+  'padding-left': lengthList(1),
+  margin: lengthList(4, ['auto']),
+  'margin-top': lengthList(1, ['auto']),
+  'margin-right': lengthList(1, ['auto']),
+  'margin-bottom': lengthList(1, ['auto']),
+  'margin-left': lengthList(1, ['auto']),
+  overflow: oneOf(['visible', 'hidden', 'auto', 'clip', 'scroll']),
+  'overflow-x': oneOf(['visible', 'hidden', 'auto', 'clip', 'scroll']),
+  'overflow-y': oneOf(['visible', 'hidden', 'auto', 'clip', 'scroll']),
+  color,
+  'background-color': color,
+  'font-size': (v) => styleLength(v) || oneOf(['xx-small', 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'smaller', 'larger'])(v),
+  'font-family': fontFamily,
+  'font-style': oneOf(['normal', 'italic', 'oblique']),
+  'font-weight': (v) => oneOf(['normal', 'bold', 'bolder', 'lighter'])(v) || /^[1-9]00$/.test(v),
+  'line-height': (v) => v === 'normal' || styleLength(v),
+  'letter-spacing': (v) => v === 'normal' || styleLength(v),
+  'text-align': oneOf(['start', 'end', 'left', 'right', 'center', 'justify']),
+  'white-space': oneOf(['normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line', 'break-spaces']),
+  'text-decoration': textDecoration,
+  'vertical-align': (v) => oneOf(['baseline', 'sub', 'super', 'text-top', 'text-bottom', 'middle', 'top', 'bottom'])(v) || styleLength(v),
+  'list-style-type': oneOf(['disc', 'circle', 'square', 'decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'none']),
+  border,
+  'border-top': border,
+  'border-right': border,
+  'border-bottom': border,
+  'border-left': border,
+  'border-color': colorList,
+  'border-style': borderStyle,
+  'border-width': borderWidth,
+  'border-radius': borderRadius,
+  fill: color,
+  'fill-opacity': alpha,
+  stroke: color,
+  'stroke-width': styleLength,
+  'stroke-dasharray': strokeDasharray,
+  'stroke-linecap': oneOf(['butt', 'round', 'square']),
+  'stroke-linejoin': oneOf(['miter', 'round', 'bevel']),
+  'stroke-opacity': alpha,
+  opacity: alpha,
+  'text-anchor': oneOf(['start', 'middle', 'end']),
+  'dominant-baseline': oneOf(['auto', 'middle', 'hanging', 'central', 'text-top', 'text-bottom', 'alphabetic']),
+};
 
 function namespaceOf(parent: SafeNode['ns'], tag: string): SafeNode['ns'] | null {
   if (parent === 'svg') return SVG_TAGS.has(tag) ? 'svg' : null;

@@ -9,6 +9,8 @@ type RequestBody =
   | { kind: 'init'; program: string; input: unknown; saved: unknown }
   | { kind: 'update'; event: GuestEvent };
 
+type QueuedEvent = { event: GuestEvent; coalesce: boolean };
+
 export type RuntimeHandlers = {
   onResult: (result: { state: unknown; view: unknown }) => void;
   onFailure: (code: VisualFailure) => void;
@@ -20,7 +22,7 @@ export class VisualRuntime {
   #seq = 0;
   #outstanding: number | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #queue: GuestEvent[] = [];
+  #queue: QueuedEvent[] = [];
   #ready = false;
   #closed = false;
 
@@ -40,13 +42,14 @@ export class VisualRuntime {
     this.#send({ kind: 'init', program, input, saved }, LIMITS.initWatchdogMs);
   }
 
-  update(event: GuestEvent) {
+  update(event: GuestEvent, coalesce = false) {
     if (this.#closed || !this.#ready || !checkEvent(event)) return;
     if (this.#outstanding !== null) {
-      // Keep the newest value per control while the guest is busy.
-      const at = this.#queue.findIndex((queued) => queued.name === event.name);
-      if (at >= 0) this.#queue[at] = event;
-      else if (this.#queue.length < 64) this.#queue.push(event);
+      // Only a live input value may replace its predecessor. Discrete actions
+      // (button clicks, checkbox toggles, committed changes) all survive in order.
+      const last = this.#queue.at(-1);
+      if (coalesce && last?.coalesce && last.event.name === event.name) last.event = event;
+      else if (this.#queue.length < 64) this.#queue.push({ event, coalesce });
       return;
     }
     this.#send({ kind: 'update', event }, LIMITS.updateWatchdogMs);
@@ -91,7 +94,7 @@ export class VisualRuntime {
     this.#ready = true;
     this.#handlers.onResult({ state: reply.state, view: reply.view });
     const next = this.#queue.shift();
-    if (next) this.#send({ kind: 'update', event: next }, LIMITS.updateWatchdogMs);
+    if (next) this.#send({ kind: 'update', event: next.event }, LIMITS.updateWatchdogMs);
   };
 
   #onError = () => {
