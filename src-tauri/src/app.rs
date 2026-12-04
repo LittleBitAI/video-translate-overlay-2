@@ -50,7 +50,10 @@ const SITE: &str = if cfg!(mobile) { "main" } else { "site" };
 /// The site window. Its overlay script runs in every frame of every page it
 /// loads and keeps the overlay off Google's sign-in pages itself (it puts only
 /// a skip button there), so `overlay` needs no switch here.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>);
+///
+/// The last field is the page/video association a frame player reports under:
+/// the page that made the job through this webview. It is dropped on navigation.
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Option<(String, String)>>);
 
 /// The window and the page inside it. A window that also holds the companion is
 /// no longer a `WebviewWindow` (Tauri requires one webview per window for that),
@@ -170,8 +173,16 @@ impl Browser for TauriBrowser {
     fn invalidate_video(&self, key: &str) -> Result<(), String> {
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
+    fn grant_video(&self, caller: &str, video_key: &str) {
+        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((caller.to_string(), video_key.to_string()));
+    }
+    fn video_granted(&self, caller: &str, video_key: &str) -> bool {
+        self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
+    }
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
         self.companion_retire();
+        // A grant belongs to the page that made it; a new page must earn its own.
+        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         let app = app(&self.0)?;
         let url: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
         // The site webview keeps its own label even beside the companion.
@@ -600,7 +611,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),

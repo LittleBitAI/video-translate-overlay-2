@@ -155,17 +155,21 @@ pub fn viewport_of(report: &Value) -> Option<Rect> {
 }
 
 /// Whether the invoking page may report this video. A page reports its own
-/// video; a lecture page may also show a YouTube player in a frame, whose
-/// report keeps the player's YouTube URL while the caller is the containing
-/// page. A YouTube page may not report a different YouTube video.
-fn may_report(caller: &str, page: &str) -> bool {
-    let (Ok(caller), Ok(page)) = (url::Url::parse(caller), url::Url::parse(page)) else {
+/// video. A lecture page may also show a YouTube player in a frame: that page
+/// made the video's job through its webview (the user pressed detection there,
+/// which is how the grant is recorded), and the frame reports the player's own
+/// YouTube URL. A stored video the page never made has no grant, and a YouTube
+/// page may not report a different YouTube video.
+fn may_report(browser: &dyn crate::Browser, caller: &str, page: &str) -> bool {
+    let (Ok(caller_url), Ok(page_url)) = (url::Url::parse(caller), url::Url::parse(page)) else {
         return false;
     };
-    if api::video_key(&caller) == api::video_key(&page) {
+    if api::video_key(&caller_url) == api::video_key(&page_url) {
         return true;
     }
-    crate::youtube::is_youtube(&page) && !crate::youtube::is_youtube(&caller)
+    crate::youtube::is_youtube(&page_url)
+        && !crate::youtube::is_youtube(&caller_url)
+        && browser.video_granted(caller, &api::video_key(&page_url))
 }
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
@@ -183,7 +187,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     api::require_ticket(core, generation)?;
     let _ = core.library(generation)?;
     if let Some(caller) = caller {
-        if !may_report(caller, &report.page_url) {
+        if !may_report(core.svc.browser.as_ref(), caller, &report.page_url) {
             return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
         }
     }
@@ -195,9 +199,11 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     // The active video is resolved from the page the report names, exactly as P7
     // does; the page never chooses a video key or supplies subtitle text.
     let jobs = api::library_request(core, generation, "get_job", &json!({"page_url": report.page_url}));
+    // 404: not made yet; 410: its library entry was deleted. Both are absence
+    // and must hide the companion, never leave its last cue on screen.
     let job = match jobs {
         Ok(value) => Some(value),
-        Err(e) if e.status == 404 => None,
+        Err(e) if e.status == 404 || e.status == 410 => None,
         Err(e) => return Err(e),
     };
     let Some(job) = job.filter(|j| matches!(j["stage"].as_str(), Some("ready" | "failed"))) else {
@@ -317,14 +323,26 @@ mod tests {
         reports: Arc<Mutex<Vec<Value>>>,
         calls: Arc<Mutex<Vec<String>>>,
         subtitle: Arc<Mutex<bool>>,
+        hides: Arc<Mutex<u32>>,
+        grant: Arc<Mutex<Option<(String, String)>>>,
     }
 
     impl crate::Browser for Capture {
         fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
         fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+        fn grant_video(&self, caller: &str, video_key: &str) {
+            *self.grant.lock().unwrap() = Some((caller.into(), video_key.into()));
+        }
+        fn video_granted(&self, caller: &str, video_key: &str) -> bool {
+            self.grant.lock().unwrap().as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
+        }
         fn companion_report(&self, report: &Value) -> Result<bool, String> {
             self.reports.lock().unwrap().push(report.clone());
             Ok(*self.subtitle.lock().unwrap())
+        }
+        fn companion_hide(&self) -> bool {
+            *self.hides.lock().unwrap() += 1;
+            true
         }
         fn companion_ready(&self) { self.calls.lock().unwrap().push("ready".into()); }
         fn companion_mode(&self, panel: bool) { self.calls.lock().unwrap().push(if panel { "panel" } else { "band" }.into()); }
@@ -549,26 +567,62 @@ mod tests {
     }
 
     #[test]
-    fn a_lecture_page_may_report_the_youtube_player_in_its_frame() {
+    fn a_lecture_page_reports_the_youtube_player_only_after_making_its_job() {
         let (mut core, digest) = seeded("embed");
         let mut capture = Capture::default();
         capture.subtitle = Arc::new(Mutex::new(false));
         let reports = capture.reports.clone();
         core.svc.browser = Box::new(capture);
         let lecture = "https://lectures.example.org/course/attention";
-        // The containing page forwards the frame player's own YouTube URL; the
-        // served text is the YouTube video's, resolved here from the library.
+        let other_lecture = "https://lectures.example.org/course/another";
+        let other_youtube = "https://www.youtube.com/watch?v=zzzzzzzzzzz";
+        // Without a grant for the video, every form is refused: the stored
+        // video has no frame association with the caller.
+        for (caller, page, form) in [
+            (lecture, PAGE, "another page's stored video"),
+            (other_lecture, PAGE, "a stored video from a page that never made it"),
+            (other_youtube, PAGE, "a YouTube page naming another video"),
+            (lecture, other_youtube, "a video this page never made"),
+        ] {
+            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
+            assert_eq!(denied.status, 403, "{form} was accepted without a grant");
+        }
+        assert!(reports.lock().unwrap().is_empty());
+
+        // The page made the video's job through its own webview (the user
+        // pressed detection there); the frame's own URL is then accepted and
+        // the served text is resolved from that video's library entry.
+        core.svc.browser.grant_video(lecture, KEY);
         let reply = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         assert_eq!(payload["video_key"], KEY);
         assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
-        // A YouTube page may not report a different YouTube video, and a page
-        // may not report another ordinary page's video.
-        for (caller, page) in [("https://www.youtube.com/watch?v=zzzzzzzzzzz", PAGE), (lecture, "https://other.example.org/lecture")] {
+
+        // The grant is one page and one video: neither a different lecture nor
+        // a different YouTube video borrows it.
+        for (caller, page) in [(other_lecture, PAGE), (lecture, other_youtube)] {
             let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page}))).unwrap_err();
-            assert_eq!(denied.status, 403, "a foreign report from {caller} was accepted");
+            assert_eq!(denied.status, 403, "a grant was borrowed by {caller}");
         }
         assert!(reports.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deleted_video_hides_the_companion_instead_of_erroring() {
+        let (mut core, digest) = seeded("deleted");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let hides = capture.hides.clone();
+        core.svc.browser = Box::new(capture);
+        // The served video has a companion band.
+        assert_eq!(report(&core, None, None, &raw(&digest, json!({}))).unwrap()["active"], true);
+        // Its library entry is deleted; the page's next lifecycle report names
+        // the same video, and 410 from the job lookup is absence: the companion
+        // is hidden (the companion dismisses its reader and drops the resume).
+        core.store.begin_delete(KEY, "delete-token").unwrap();
+        let gone = report(&core, None, None, &raw(&digest, json!({"cue_seq": null}))).unwrap();
+        assert_eq!(gone, json!({"companion": true, "overlay_subtitles": true, "active": false}));
+        assert_eq!(*hides.lock().unwrap(), 1);
     }
 }

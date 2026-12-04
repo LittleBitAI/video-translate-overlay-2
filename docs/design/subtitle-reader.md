@@ -169,20 +169,34 @@ The site overlay receives only the two narrow commands:
   ratio and font size, and an optional action (`open_select`, `open_history`,
   `retire`). The command reads the invoking webview's own address and refuses
   a report whose `page_url` resolves to a different video, so a page cannot
-  borrow another video's subtitles; the one accepted pair with different keys
+  borrow another video's subtitles. The one accepted pair with different keys
   is a lecture page forwarding the player in its YouTube frame (the page's own
-  key is not YouTube, the player's is). It requires the account ticket before
-  anything changes, retire included, resolves the served text from the
-  backend (it never accepts transcript text), and cannot create or read an
-  explanation, spend, or read a credential. The reply carries the resolved
-  cue, whether the band or panel is wanted, and whether the app will draw the
-  subtitles itself. A report with no served cue (an ad, a pause between cues,
-  a replaced subtitle version) still carries the player's identity,
-  navigation, playing/ad state and the page's `was_playing` acknowledgement,
-  so the companion can invalidate a pending resume instead of holding the
-  state from before the gap. A video whose job does not exist yet is reported
+  key is not YouTube, the player's is), and only while that page holds a
+  **grant**: the association with an active player is not the stored video but
+  "this page made this video's job through its webview in this run". The app
+  records the pair (invoking webview's address, video key) from the page's
+  latest `create_job`, which takes the address from the webview rather than
+  the page's message, and clears it on navigation. A stored video the page never made —
+  whatever YouTube URL it names — has no grant and is refused with 403, as is
+  a YouTube page naming a different video. Grants do not survive an app
+  restart, so an embedded player in a page reopened after a restart shows the
+  app's ordinary subtitles until the page presses detection again, which
+  re-records the grant (direct YouTube pages need none). The command requires
+  the account ticket before anything changes, retire included, resolves the
+  served text from the backend (it never accepts transcript text), and cannot
+  create or read an explanation, spend, or read a credential. The reply
+  carries the resolved cue, whether the band or panel is wanted, and whether
+  the app will draw the subtitles itself. A report with no served cue (an ad,
+  a pause between cues, a replaced subtitle version) still carries the
+  player's identity, navigation, playing/ad state and the page's
+  `was_playing` acknowledgement, so the companion can invalidate a pending
+  resume instead of holding the state from before the gap. A video whose job
+  does not exist yet, or whose library entry was deleted (410), is reported
   the same way without a cue; the command hides the companion for that report
   instead of the page retiring its reporter, so later subtitles report again.
+  A deletion also evaluates `vto-video-deleted` into every webview; the
+  companion closes its band, reader and reading session (dropping the pending
+  resume) only for the video key it was showing.
 - **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
   companion's own lifecycle. `pause`/`play` carry the player id and
   navigation; the app forwards them to the site overlay as `__vtoPlayback` in

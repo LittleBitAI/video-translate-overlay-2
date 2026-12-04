@@ -174,9 +174,20 @@ pub async fn delete_api_key(core: Shared<'_>) -> ApiResult {
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn create_job(core: Shared<'_>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
+pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
     let core = core.inner().clone();
-    blocking(move || api::library_request(&core, account_generation, "create_job", &json!({"page_url":page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}))).await
+    // The invoking page is the one this job is granted to: a lecture page may
+    // report a YouTube player it made a job for, and no other page may.
+    let caller = webview.url().ok().map(|u| u.to_string());
+    blocking(move || {
+        let result = api::library_request(&core, account_generation, "create_job", &json!({"page_url":page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}));
+        if let (Ok(reply), Some(caller)) = (&result, caller) {
+            if let Some(key) = reply["video_key"].as_str() {
+                core.svc.browser.grant_video(&caller, key);
+            }
+        }
+        result
+    }).await
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

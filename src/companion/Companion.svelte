@@ -167,6 +167,21 @@
     readerKey++;
   }
 
+  /** The library entry behind the shown cue went away (the app evals this into
+   *  every webview): the band, the reading session and its pending resume go
+   *  with it, so a re-made video cannot reopen the old conversation. */
+  function onVideoDeleted(event: Event): void {
+    const key = (event as CustomEvent).detail;
+    if (typeof key !== 'string' || report?.video_key !== key) return;
+    explainer?.dismiss();
+    session?.retire();
+    session = null;
+    report = null;
+    readerOpen = false;
+    pressed = null;
+    readerKey++;
+  }
+
   onMount(() => {
     (window as any).vtoReport = (payload: Report) => {
       if (payload?.active === false) {
@@ -180,12 +195,14 @@
       show(payload);
     };
     window.addEventListener('vto-account-changed', onAccount);
+    window.addEventListener('vto-video-deleted', onVideoDeleted);
     action({ action: 'ready' });
   });
 
   onDestroy(() => {
     delete (window as any).vtoReport;
     window.removeEventListener('vto-account-changed', onAccount);
+    window.removeEventListener('vto-video-deleted', onVideoDeleted);
     session?.retire();
     session = null;
   });

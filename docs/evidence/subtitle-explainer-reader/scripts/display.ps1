@@ -47,9 +47,14 @@ public static class Native {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool fAttach);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -152,7 +157,8 @@ function Get-Info([IntPtr]$h) {
     hwnd = $h.ToInt64()
     title = [Native]::Text($h)
     visible = [Native]::IsWindowVisible($h)
-    foreground = ([Native]::GetForegroundWindow() -eq $h)
+    # Front even when one of its child webviews holds the focus.
+    foreground = ([Native]::GetAncestor([Native]::GetForegroundWindow(), 2) -eq $h)
     dpi = [Native]::GetDpiForWindow($h)
     bounds = [ordered]@{ left = $b.Left; top = $b.Top; width = $b.Right - $b.Left; height = $b.Bottom - $b.Top }
     monitor = [ordered]@{ left = $m.rcMonitor.Left; top = $m.rcMonitor.Top; width = $m.rcMonitor.Right - $m.rcMonitor.Left; height = $m.rcMonitor.Bottom - $m.rcMonitor.Top }
@@ -198,19 +204,38 @@ switch ($Action) {
         [ordered]@{ moved = $ok; window = (Get-Info $h) } | ConvertTo-Json -Compress -Depth 6
       }
       'capture' {
-        # SW_SHOW: bring it forward without restoring a maximized/fullscreen window.
+        # The compositor copies whatever is on top, and SetForegroundWindow is
+        # refused whenever the session focused another app. Attach to the
+        # foreground thread's input queue, activate this window, then raise it
+        # above every other window for the pixels; the checks below refuse a
+        # receipt whose image could be someone else's window.
         [Native]::ShowWindow($h, 5) | Out-Null
+        $fg = [Native]::GetForegroundWindow()
+        $fgThread = [Native]::GetWindowThreadProcessId($fg, [IntPtr]::Zero)
+        $mine = [Native]::GetCurrentThreadId()
+        $attached = [Native]::AttachThreadInput($mine, $fgThread, $true)
         [Native]::SetForegroundWindow($h) | Out-Null
-        Start-Sleep -Milliseconds 500
+        if ($attached) { [Native]::AttachThreadInput($mine, $fgThread, $false) | Out-Null }
+        $topmost = 0x0001 -bor 0x0002 -bor 0x0040   # NOSIZE | NOMOVE | SHOWWINDOW
+        [Native]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, $topmost) | Out-Null   # HWND_TOPMOST
+        Start-Sleep -Milliseconds 700
         $info = Get-Info $h
-        $b = $info.bounds
-        $bmp = New-Object System.Drawing.Bitmap $b.width, $b.height
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen($b.left, $b.top, 0, 0, $bmp.Size)
-        $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
-        $g.Dispose(); $bmp.Dispose()
+        $foregroundRoot = [Native]::GetAncestor([Native]::GetForegroundWindow(), 2)   # GA_ROOT
+        try {
+          if ([Native]::IsIconic($h)) { throw "the window is minimized" }
+          if (-not $info.visible) { throw "the window is not visible" }
+          if ($foregroundRoot -ne $h) { throw "another window is in front (foreground root $foregroundRoot, hwnd $($h.ToInt64()))" }
+          $b = $info.bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.width, $b.height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.left, $b.top, 0, 0, $bmp.Size)
+          $bmp.Save($Out, [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+        } finally {
+          [Native]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, $topmost) | Out-Null   # HWND_NOTOPMOST
+        }
         $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $Out).Hash.ToLowerInvariant()
-        [ordered]@{ window = (Get-Info $h); capture = $Out; sha256 = $sha } | ConvertTo-Json -Compress -Depth 6
+        [ordered]@{ window = (Get-Info $h); foreground = $true; capture = $Out; sha256 = $sha } | ConvertTo-Json -Compress -Depth 6
       }
     }
   }

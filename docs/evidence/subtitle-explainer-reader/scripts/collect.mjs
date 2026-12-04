@@ -119,6 +119,15 @@ async function drag(companion, start, end) {
 }
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 const shot = async (page, name) => { await page.screenshot({ path: join(out, name) }); receipt.steps[name] = sha(readFileSync(join(out, name))); };
+/** A compositor capture is only evidence of this app when its window was in
+ *  front: raise through the transport where it can, and refuse the image if the
+ *  native check did not see the app's window as the foreground root. */
+const foregroundCapture = async (site, name) => {
+  try { await site.bringToFront(); } catch {}
+  const capture = display('-Action', 'capture', '-Title', '영상', '-Out', join(out, name));
+  if (capture.window.foreground !== true) throw new Error(`${name} was not captured from the foreground app: ${JSON.stringify(capture.window)}`);
+  return capture;
+};
 /** The native window from outside the app: OS DPI, bounds, child webviews, or a compositor capture. */
 const display = (...args) => JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', receipt.display_script, ...args], { encoding: 'utf8' }));
 
@@ -393,7 +402,13 @@ try {
   await shot(companion, 'after-fullscreen-band.png');
   // The OS compositor's own image of the site window: the lecture and the
   // app-owned band together, not the companion webview's surface alone.
-  receipt.steps.fullscreen_composite = display('-Action', 'capture', '-Title', '영상', '-Out', join(out, 'after-fullscreen-composite.png'));
+  receipt.steps.fullscreen_composite = await foregroundCapture(site, 'after-fullscreen-composite.png');
+  // The image is the fullscreen player's window, not a cropped one: the OS
+  // window contains the page area the fullscreen element fills.
+  const full = receipt.steps.fullscreen_composite.window.bounds;
+  if (full.width < receipt.steps.fullscreen.width - 1 || full.height < receipt.steps.fullscreen.height - 1) {
+    throw new Error(`the fullscreen capture window ${JSON.stringify(full)} does not contain the fullscreen page ${JSON.stringify(receipt.steps.fullscreen)}`);
+  }
   await site.locator('[data-vto="fullscreen"]').click();
   await until(() => site.evaluate(() => !document.fullscreenElement), (v) => v, 'fullscreen exit');
 
@@ -442,7 +457,7 @@ try {
   const want = { width: Math.round(bandCss.width * 1.25), height: Math.round(bandCss.height * 1.25) };
   const child = dpiWindow.children.find((c) => Math.abs(c.width - want.width) <= 2 && Math.abs(c.height - want.height) <= 2);
   receipt.steps.dpi_band_physical = { want, child: child ?? null };
-  receipt.steps.dpi_capture = display('-Action', 'capture', '-Title', '영상', '-Out', join(out, 'after-dpi-native.png'));
+  receipt.steps.dpi_capture = await foregroundCapture(site, 'after-dpi-native.png');
   // Put the desktop back immediately, before later steps can fail.
   display('-Action', 'move', '-Title', '영상', '-X', '20', '-Y', '20');
   await until(() => site.evaluate(() => devicePixelRatio), (d) => Math.abs(d - 1) < 0.001, 'site DPR back to 1', 20_000);

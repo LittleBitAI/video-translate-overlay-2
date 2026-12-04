@@ -192,3 +192,28 @@ test('an account change closes the reader and the next account opens a new one',
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
   expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('어텐');
 });
+
+test('a deleted video closes its band and reader; another video leaves them alone', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const from = pointAt(band(root)!, 0, 'start');
+  const to = pointAt(band(root)!, 2, 'end');
+  downAt(from, 51);
+  moveTo(to, 51);
+  upAt(to, 51);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+
+  // Another video's library entry was deleted: this companion keeps its reader.
+  window.dispatchEvent(new CustomEvent('vto-video-deleted', { detail: 'other' }));
+  flushSync();
+  expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull();
+
+  // This video's entry was deleted: the reader closes (its pending resume is
+  // dropped with the session) and the band does not come back from a stale report.
+  window.dispatchEvent(new CustomEvent('vto-video-deleted', { detail: 'vk' }));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  expect(band(root)).toBeNull();
+});

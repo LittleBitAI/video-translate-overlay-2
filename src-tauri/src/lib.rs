@@ -120,6 +120,14 @@ pub trait Browser: Send + Sync {
     fn navigate(&self, url: &str, overlay: bool) -> Result<(), String>;
     /// Deletes cookies and site storage.
     fn clear_site_data(&self) -> Result<(), String>;
+    /// The page at `caller` made this video's job through its webview: the
+    /// frame player a lecture page actually granted. Cleared on navigation.
+    fn grant_video(&self, _caller: &str, _video_key: &str) {}
+    /// Whether this page made this video's job in this run; P27 accepts a
+    /// YouTube player for another subject page only with this association.
+    fn video_granted(&self, _caller: &str, _video_key: &str) -> bool {
+        false
+    }
     /// P27: shows the page's resolved subtitle band and reader in the app-owned
     /// companion over the site window. False when the page must keep drawing its
     /// own subtitles (no companion on this platform, or it could not be made).
