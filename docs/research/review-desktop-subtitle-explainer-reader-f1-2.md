@@ -648,6 +648,56 @@ PowerShell console in front) were repeated from the same head; one
 late-confirmation attempt (`late-final17`) hung in the external dialog click
 and was repeated; nothing from the failed attempts is used.
 
+Round 16 closed two new lifetime problems and a regression in the round-15
+playback gate. (1) The companion page-load `Started` callback ran on the UI
+thread and synchronously locked the slot, while reporting workers hold that
+same mutex across `place`, which queries native window geometry on the UI
+thread: a reload during a report could deadlock the application. The callback
+now only advances an atomic companion document generation; every worker entry
+observes it under the slot lock (`TauriBrowser::slot` calls
+`CompanionSlot::observe_page`) and drops the departed page's identity there.
+Test: `a_companion_page_start_never_waits_for_the_slot` holds the slot, runs
+the callback on another thread with a receive timeout, asserts it returned
+while the slot was held and the generation advanced, then asserts the next
+locked entry dropped the page identity — window 17 passed. (2) An
+advertisement transition changed none of the playback identities the round-15
+gate compared (account, companion document, current player), and the page's
+own overlay checks only player and navigation, so a queued Return executed
+after the transition. The slot now keeps a per-player reading-session
+generation, advanced by `accept` when an accepted report's advertisement state
+changes; `commands::companion_action` captures it at the command's entry,
+`CompanionPlayback` carries it, and `playback_is_allowed` requires the same
+generation, no advertisement showing and the same navigation, so a Return held
+across an advertisement that started — even one that ended before delivery — is
+refused. Tests: `an_advertisement_transition_advances_the_players_session`
+(start and end each advance; another reporter does not remove the session),
+the table `a_played_resume_needs_its_reading_session`, and
+`a_queued_return_cannot_play_after_an_advertisement_starts_or_ends` (reports
+land between capture and execution; the captured generation is refused and a
+fresh one is delivered) — companion 30 passed. (3) The gate's current-player
+check discarded the press pause: `Explainer.press` sends the pause before
+`Companion.press` sends its mode claim, so a delayed report of another player
+could take the slot and make the pause stale; the claim then restored the
+player but nothing retried the pause. The gate now looks up the player's own
+cached reading session instead of the slot's current reporter, so the pause is
+delivered while another player reports and the claim restores the player
+afterwards; retirement and the account/document checks remain.
+`a_claim_restores_the_owner_a_delayed_report_took_before_it_landed` now sends
+the pause between the delayed report and the claim and requires the captured
+player to receive it, and still refuses a retired player's held pause.
+
+Native at `78b68f3` (clean tree) all four runs passed first try:
+`collect.mjs 8275 9425 artifacts/reader-native-final31` → PASS with the reload
+handoff unchanged (`reload_band` 478×62, one full-size `WRY_WEBVIEW` child;
+`reload_reader` 1280×800, two full-size children), `press_hold_ms` 1000,
+`first_call` 1, `account_pause_control` delivered, `account_held_play`
+`{reply:{playback:"play"},seen:[],paused:true}` and `restart.calls` 4
+(`windows/receipt.json`, app `aa440c5d…e8a29449`, 94,877,184 bytes);
+`late-confirmation.mjs 8276 9426 artifacts/late-final19` → PASS;
+`load-finished.mjs 8277 9427 artifacts/load-finished12` → PASS; and
+`browser.mjs 4995 artifacts/reader-browser-final25` → PASS (`vto-web.exe`
+`50b8538a…2d908600`, 12,766,208 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
@@ -662,7 +712,8 @@ the round-14 commit "설명 읽기의 모드 갱신을 페이지 순서와 온�
 복원에 묶는다", the round-15 commit "설명 읽기의 동반 화면 문서 교체와 대기
 재생 소유를 지킨다", and its two collector follow-ups "설명 읽기의 재로드
 판정을 실제 웹뷰 자식 크기로 확인한다" and "설명 읽기의 재생 확인이 새
-문서에서도 재생 메시지를 듣게 한다".
+문서에서도 재생 메시지를 듣게 한다", and the round-16 commit "설명 읽기의
+재로드 잠금과 광고 세대, 주장 전 일시정지를 지킨다".
 
 ## Unresolved limits
 
@@ -687,4 +738,11 @@ the mock runtime cannot emit it and only the native reload exercises it. A
 playback's account and document are read at the command's entry and re-checked
 when the worker runs; the interval between those reads is what the
 held-worker test models, and the native run can only show the post-retirement
-refusal.
+refusal. The companion document is now an atomic advanced by the UI-thread
+page-load callback and observed by the workers; the mock runtime cannot
+exercise the UI-thread cycle, so the focused test proves the callback returns
+while the slot is held rather than reproducing WebView2's window-query wait.
+The advertisement-transition and claim-before-pause orderings are Rust-proven
+(the fake's report lands between capture and execution); the native run cannot
+suspend a worker. The external dialog driver can still occasionally miss its
+posted click; such a run is repeated from the same clean head.

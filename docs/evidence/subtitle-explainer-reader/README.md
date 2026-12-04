@@ -11,32 +11,24 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8270 9420 artifacts/reader-native-final30` | `b38857f` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8273 9423 artifacts/late-final18` | `b38857f` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8274 9424 artifacts/load-finished11` | `b38857f` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4994 artifacts/reader-browser-final24` | `b38857f` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8275 9425 artifacts/reader-native-final31` | `78b68f3` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8276 9426 artifacts/late-final19` | `78b68f3` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8277 9427 artifacts/load-finished12` | `78b68f3` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final25` | `78b68f3` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `aa1608f1…17e84f5e`, 94,875,648 bytes;
-`vto-web.exe` `05eb7e63…aeaa9cce`, 12,765,696 bytes) and record the head the
+(`video-translate-overlay.exe` `aa440c5d…e8a29449`, 94,877,184 bytes;
+`vto-web.exe` `50b8538a…2d908600`, 12,766,208 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`b38857f`). All scripts start their own loopback stand-ins and seed a
+`78b68f3`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
-profile. The full acceptance passed on the second attempt at this head
-(`final30`); the first (`final29`) failed only the fullscreen composite
-capture because a PowerShell console held the foreground, the helper refused
-the image as documented below, and the run was repeated from the same clean
-head. Two earlier attempts (`final27`, `final28`) failed in the collector
-itself — its first reader-size assertion compared every OS child instead of
-the two `WRY_WEBVIEW` children, and its playback listener had died with the
-reloaded site document — so nothing from any failed attempt is used. One
-late-confirmation attempt (`late-final17`) was repeated because the first
-external dialog click was never processed (the app log records the ask, no
-answer; the run then waited out its own timeout); `late-final18` passed from
-the same clean head.
+profile. All four runs passed on their first attempt at this head; the failed
+attempts recorded in earlier rounds (`final27`/`final28` collector assertions,
+`final29` foreground capture, `late-final17` unprocessed dialog click) belong
+to the previous head and nothing is reused from them.
 
 ## Browser captures
 
@@ -200,8 +192,21 @@ The receipt for the run records:
   delivered while the account was current (`account_pause_control`), and
   after the sign-out the P28 `play` for that same player returned
   `{"playback":"play"}` but no `__vtoPlayback` message reached the page and
-  the video stayed paused (`account_held_play`) — its captured account and
-  companion document were no longer current;
+  the video stayed paused (`account_held_play`) — its captured account,
+  companion document or reading session was no longer current;
+- the press pause the companion sends before its mode claim is delivered for
+  the player's own accepted session (the early P28 `pause`/`play` steps and
+  each drag's pause act on the page). The delayed-report-before-claim race
+  is not reproducible deterministically in this run; its focused test is
+  `a_claim_restores_the_owner_a_delayed_report_took_before_it_landed`, which
+  sends the pause between the delayed report and the claim and requires the
+  captured player to receive it;
+- the advertisement-transition ordering is Rust-proven by
+  `an_advertisement_transition_advances_the_players_session` and
+  `a_queued_return_cannot_play_after_an_advertisement_starts_or_ends`; the
+  native run has no timed advertisement transition and cannot hold a worker
+  across one, so its `account_held_play` step shows the post-retirement
+  refusal of a command whose session is stale;
 - the saved visual state is `{"0:v1":{"step":2}}` (turn 0, block `v1`), and
   the stored follow-up `가중치의 합이기 때문입니다.` plus that visual state
   survived the restart history reopen.
@@ -255,7 +260,16 @@ The receipt for the run records:
   after the first reader closes (`reload_band`/`reload_reader`) and after the
   sign-out (`account_held_play`). The native run cannot hold a worker across
   the retirement, so the held ordering itself is the Rust test; the native
-  step shows the delayed command is refused at the slot.
+  step shows the delayed command is refused at the slot. The same holds for
+  the advertisement-transition ordering and for the claim-before-pause
+  ordering: both are proven by the Rust tests (the slot tables, the
+  `a_queued_return_cannot_play_after_an_advertisement_starts_or_ends` fake
+  with a report landing between capture and execution, and the claim test's
+  pause), and the native run exercises their production paths without a timed
+  suspension. The companion page-start callback's freedom from the slot lock
+  is proven by `a_companion_page_start_never_waits_for_the_slot` (the slot is
+  held while the callback runs on another thread with a timeout); the native
+  run cannot deterministically provoke the UI-thread cycle.
 - A same-document player replacement is proven by the Rust tests, not by a
   timed native suspension: the old overlay's delayed retirement and the
   replacement's open reader
