@@ -9,14 +9,20 @@ budget and used no personal key or profile.
 
 ## What ran
 
-| Surface | Command | Revision | Result |
+| Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8194 9355 artifacts/reader-native-final3` | build head `d37e1c4` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 8192 artifacts/reader-browser-final` | same build | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8199 9349 artifacts/reader-native-final7` | `a43c17a` | `PASS`; `windows/receipt.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4971 artifacts/reader-browser-final4` | `a43c17a` | `PASS`; `browser/browser-receipt.json` |
 
-Both scripts start their own loopback stand-ins and delete/seed a disposable
-data folder; both write a receipt with every check and the SHA-256 of each
-capture.
+Both receipts hash the executable they ran (`video-translate-overlay.exe`
+`5fd2159d…c36708d7`, 94,782,464 bytes; `vto-web.exe` `16e8d8c5…a9f32d74`)
+and record the head the binary reports it was built from; it equals the source
+head in both. The Windows receipt lists one modified path at start,
+`docs/evidence/subtitle-explainer-reader/scripts/collect.mjs`: that run used
+this directory's script as committed here, whose only change waited for the
+killed instance's WebView2 debugging listener to close before relaunching.
+Both scripts start their own loopback stand-ins and seed a disposable data
+folder; nothing touches the network, a real key or the user's profile.
 
 ## Browser captures
 
@@ -32,7 +38,9 @@ and after the reader opens:
   as an expanded bottom sheet and collapsed to its handle.
 
 The receipt records `sheet: true`, `overflow: false`, `visual: true` and the
-shown cost (`든 비용 3.5원` from the stand-in's usage). The watch screen's
+shown cost (`든 비용 3.5원` from the stand-in's usage), plus one paid
+explanation call (`cost_krw` 3.4571625) and no second charge when the stored
+conversation is read back. The watch screen's
 YouTube iframe was answered locally by a route stub that speaks the same
 `listening` / `infoDelivery` postMessage protocol, so the capture never
 reaches YouTube or any other network host. The direct-media watch path is
@@ -52,40 +60,61 @@ path, both through the one `Explainer` component.
 - `after-reader.png`: the shared reader in the companion after the right-drag;
   `after-visual.png`, `after-follow-up.png` after the generated control and the
   stored follow-up.
-- `after-fullscreen-band.png`, `after-dpr-band.png`: the band after the player
-  entered fullscreen (page 1920×1080; companion band 707×89) and after the
-  emulated DPR change to 1.5 (companion 545×72). The band follows the page's
-  CSS geometry, including the device-pixel ratio.
+- `after-fullscreen-band.png`: the companion band over the page's fullscreen
+  player (page 1920×1080; band 707×89). `after-fullscreen-composite.png` is the
+  OS compositor's own image of the whole screen: the lecture and the
+  app-owned band together.
+- `after-dpr-band.png`: after the page's emulated device ratio changed to 1.5,
+  the band still follows the page's CSS geometry (companion 545×72).
+- `after-dpi-native.png`: the desktop composite at a real per-monitor OS scale
+  of 125% on the second display. The site window reports DPI 120 through
+  `GetDpiForWindow`; the page's `devicePixelRatio` is 1.25 without emulation;
+  the band's CSS box (479.2×62.4) equals the page's subtitle CSS box
+  (478.5×61.8, within the 1 px tolerance already asserted); and the child
+  `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted at 1.25.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
 
 The receipt for the run records:
 
-- one right-drag → exactly one model call; the second (keyboard) explanation
-  is call 3 with the follow-up call 2; history reopen and restart add none;
-- the page's `video_explanations` invocation refused by the ACL;
+- the whole app ran with a disposable signed-out profile; the key was a
+  stand-in value of the right shape, and the site window opened the loopback
+  lecture only after the first open was refused with the account gate;
+- closing the site window while a job was running hid it (the window's
+  visibility from outside, not just the page's DOM) and opening the same video
+  again showed the window and its controls; the temporary active job was
+  cleared afterwards;
+- the site page's `video_explanations` invocation was refused by the ACL;
   `player_report` and `companion_action` are the page's/companion's only
   channels;
-- P28 `pause` and `play` delivered to the site overlay
-  (`__vtoPlayback`, captured in the page), and Return resumed only after the
-  pause;
-- Close and Escape left the player paused; a cancelled drag sent no request
-  and resumed the player it had paused; an account sign-out closed the reader
-  and left it paused;
-- the saved visual state `{"v1":{"step":2}}` and the stored follow-up
-  `가중치의 합이기 때문입니다.` survived the restart with the call count still
-  at three.
+- P28 `pause` and `play` delivered to the site overlay (`__vtoPlayback`,
+  captured in the page), and Return resumed only after the pause;
+- a report or retire naming another video returned `403 wrong_page` before the
+  companion changed;
+- one right-drag → exactly one model call; the follow-up was call 2 and the
+  keyboard explanation call 3; history reopen and restart added none
+  (`restart.calls` is the same three);
+- Close and Escape left the player paused; a cancelled drag sent no request,
+  closed nothing and resumed the player it had paused; an account sign-out
+  closed the reader and left the player paused;
+- the saved visual state is `{"0:v1":{"step":2}}` (turn 0, block `v1`), and
+  the stored follow-up `가중치의 합이기 때문입니다.` plus that visual state
+  survived the restart history reopen.
 
 ## Limits
 
 - The Gemini replies, usage and costs are the loopback stand-in's; they show
   the interface, not model quality or real billing.
-- The Windows screenshots are the companion webview's own surface, not a
-  desktop composite; the site window is captured separately.
-- The DPI change was emulated with CDP `Emulation.setDeviceMetricsOverride`
-  (`deviceScaleFactor: 1.5`), which is what the companion's page sees; the OS
-  window scale was not changed.
+- The Windows screenshots are the companion webview's own surface, except
+  `after-fullscreen-composite.png` and `after-dpi-native.png`, which are the
+  desktop compositor's captures of the site window and its companion together.
+- The 125% test used the second monitor's real per-monitor scale through
+  DisplayConfig; the scale was restored to 100% and the receipt records the
+  restored probe (`dpi_probe_restored` 96).
 - The browser capture uses a local iframe stub in place of YouTube's embed
   page; the app's embed path (iframe, postMessage, pause/resume commands) is
   the production one.
+- The evidence commit differs from the built head only in `docs/evidence` and
+  in test files removed by the task's cleanup pass; the executable hashes and
+  embedded build head above name the code that ran.
 - The Android task's reader integration is not covered here.

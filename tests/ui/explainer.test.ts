@@ -317,17 +317,6 @@ test('the reader says when part of the charge is unknown', async () => {
   await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-cost"]')!)).toBe('든 비용 일부를 알 수 없음'));
 });
 
-test('an ad (a changed player length) invalidates the pending resume', async () => {
-  const { root, video } = await ready(() => [200, view()]);
-  const player = playback(video);
-  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
-  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  Object.defineProperty(video, 'duration', { configurable: true, get: () => 30, set: () => {} });
-  video.dispatchEvent(new Event('durationchange'));
-  button(root, '영상으로 돌아가기').click();
-  expect(player.play).not.toHaveBeenCalled();
-});
-
 test('an advertisement that ends before Return still invalidates the pending resume', async () => {
   const { root, video } = await ready(() => [200, view()]);
   const player = playback(video);

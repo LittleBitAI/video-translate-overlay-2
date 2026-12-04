@@ -79,7 +79,13 @@ async function sitePage(pages) {
   return until(() => pages().find((p) => p.url() === pageUrl), (p) => !!p, 'site page');
 }
 async function companionPage(pages) {
-  return until(() => pages().find((p) => p.url().includes('companion.html')), (p) => !!p, 'companion webview', 60_000);
+  try {
+    return await until(() => pages().find((p) => p.url().includes('companion.html')), (p) => !!p, 'companion webview', 60_000);
+  } catch (e) {
+    // What the page list and the browser's own target list held instead.
+    const targets = await fetch(`http://127.0.0.1:${cdp}/json/list`).then((r) => r.json()).catch(() => null);
+    throw new Error(`${e.message}; pages=${JSON.stringify(pages().map((p) => p.url()))}; targets=${JSON.stringify((targets ?? []).map((t) => t.url))}`);
+  }
 }
 const shadow = (page, selector) => page.evaluate((selector) => {
   const host = document.querySelector('[data-vto="overlay"]');
@@ -460,7 +466,12 @@ try {
   // Restart: the stored answer and visual state reopen with no model call.
   await browser.close();
   app.kill();
-  await new Promise((r) => setTimeout(r, 1200));
+  // The killed instance's WebView2 browser serves the debugging endpoint for a
+  // moment after its window is gone. Wait for it to go away, so the next
+  // instance starts its own browser and this run attaches to that one.
+  for (let i = 0; i < 75; i++) {
+    try { await fetch(`http://127.0.0.1:${cdp}/json/version`); await new Promise((r) => setTimeout(r, 200)); } catch { break; }
+  }
   app = spawn(exe, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   app.stdout.pipe(createWriteStream(join(out, 'app2.log')));
   app.stderr.pipe(createWriteStream(join(out, 'app2.err.log')));
