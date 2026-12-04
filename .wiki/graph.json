@@ -45,6 +45,11 @@
   },
   {
    "a": "docs/design/backend.md",
+   "b": "docs/design/subtitle-explainer.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/backend.md",
    "b": "docs/design/transcription-speed.md",
    "kind": "link"
   },
@@ -91,6 +96,11 @@
   {
    "a": "docs/design/local-network-sync.md",
    "b": "docs/design/google-auth-setup.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/subtitle-explainer.md",
+   "b": "docs/evidence/subtitle-explainer/receipts.md",
    "kind": "link"
   },
   {
@@ -186,6 +196,16 @@
   {
    "a": "docs/evidence/sentence-cues/receipts.md",
    "b": "docs/evidence/sentence-cues/places.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/subtitle-explainer/README.md",
+   "b": "docs/evidence/subtitle-explainer/receipts.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/subtitle-explainer/receipts.md",
+   "b": "docs/evidence/subtitle-explainer/README.md",
    "kind": "link"
   },
   {
@@ -338,8 +358,8 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 42,
-  "linked": 28,
+  "docs": 45,
+  "linked": 31,
   "read": 3,
   "orphans": 11,
   "pages": 7,
