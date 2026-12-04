@@ -1,5 +1,6 @@
 {
   "authorization_usd": 5,
+  "live_check_head": "520ea1c39e64e8f639c0a3ef897cd0a4fe8c75cb",
   "settled_usd": 0.010977,
   "remaining_usd": 4.989023,
   "rates": {

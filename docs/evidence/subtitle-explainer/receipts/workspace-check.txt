@@ -1,0 +1,4 @@
+$ cargo check --locked --workspace --all-targets --jobs 2
+warning: `video-translate-overlay` (lib) generated 70 warnings
+warning: `video-translate-overlay` (lib test) generated 2 warnings (2 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.05s

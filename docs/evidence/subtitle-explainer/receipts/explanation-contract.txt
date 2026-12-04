@@ -1,0 +1,32 @@
+$ VTO_CONTRACT_HOST=target/debug/vto-contract-host.exe cargo test --locked -p vto-contract-tests --test explanation --jobs 2 -- --nocapture --test-threads=1
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests\explanation.rs (target\debug\deps\explanation-879fad704d3b0ae8.exe)
+
+running 10 tests
+test a_duplicate_submission_returns_the_first_answer_without_another_request ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=34972
+ok
+test a_malformed_reply_keeps_the_earlier_answer_and_is_metred ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=13760
+ok
+test a_range_that_is_not_exact_utf16_or_a_stale_version_never_reaches_the_model ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=40204
+contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=33384
+ok
+test a_restart_interrupts_an_unfinished_attempt_and_never_resends_it ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=22400
+contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=21200
+ok
+test an_explanation_resolves_the_exact_selection_and_sends_the_context_and_prompt ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=28008
+contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=38112
+ok
+test concurrent_followups_are_serialized_and_each_sees_the_stored_history ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=5240
+ok
+test deleting_during_the_call_drops_the_answer_and_recreation_starts_empty ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=3304
+ok
+test explanation_cost_is_added_to_the_shown_video_cost_exactly_once ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=15264
+ok
+test explanations_need_a_ready_keyed_video_and_stay_off_the_video_site ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=35980
+ok
+test missing_usage_is_recorded_as_unknown_not_as_zero ... contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=21796
+contract host launched: exe=C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/debug/vto-contract-host.exe head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3 pid=33780
+ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.49s
+

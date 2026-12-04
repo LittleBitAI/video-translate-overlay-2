@@ -1,0 +1,10 @@
+$ VTO_CONTRACT_HOST=target/debug/vto-contract-host.exe cargo test --locked -p vto-contract-tests --test library deletion --jobs 2
+     Running tests\library.rs (target\debug\deps\library-af1b47923c3214b9.exe)
+
+running 3 tests
+test deletion_rejects_active_processing ... ok
+test deletion_confirmation_retry_and_multiple_memberships_preserve_unrelated_data ... ok
+test deletion_clears_only_matching_open_video_urls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 4.31s
+

@@ -487,7 +487,10 @@ credentials or full provider bodies.
 - Keep site pages unable to call these commands; the reader is an app screen.
 
 Offline coverage: `contract-tests/tests/explanation.rs` covers selection and
-Unicode validation, context selection, duplicate submissions, concurrent
-follow-ups, version mismatch, deletion/recreation, malformed output, unknown
-usage and cost aggregation; `explanation::flow_tests` covers signing out
-during a paid call. Live coverage is recorded with the budget ledger.
+Unicode validation, context selection, duplicate submissions (including a
+reused id with another selection), concurrent follow-ups, version mismatch,
+deletion/recreation, malformed output, unknown usage and cost aggregation;
+`explanation::flow_tests` covers signing out during a paid call and a queued
+turn cut off by the account change. Focused execution receipts are in
+`docs/evidence/subtitle-explainer/receipts.md`; live coverage is recorded with
+the budget ledger.

@@ -1,8 +1,14 @@
 # Subtitle explainer: live Gemini check
 
 This is the live evidence for part 1 of the subtitle explainer. It was run on
-2026-12-04 with the device's Gemini key already stored in Windows Credential
-Manager. No key, credential, full request or full provider body is kept here.
+2026-12-04 at head `520ea1c39e64e8f639c0a3ef897cd0a4fe8c75cb` with the device's
+Gemini key already stored in Windows Credential Manager. No key, credential,
+full request or full provider body is kept here. The later repair commit
+changes duplicate validation, undispatched-attempt accounting and a queued
+account-cancellation path; it does not change the provider request, the prompt
+resource or the envelope, so this live result is reused rather than repeated.
+The focused offline execution receipts for the repair head are in
+[receipts.md](receipts.md).
 
 ## Model access and rates
 
