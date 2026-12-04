@@ -100,8 +100,9 @@ public static class Native {
   public static bool ClickButton(IntPtr dialog, int id) {
     var b = GetDlgItem(dialog, id);
     if (b == IntPtr.Zero) return false;
-    SendMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
-    return true;
+    // A message box's modal loop may be waiting on this sender; a synchronous
+    // BM_CLICK across processes can deadlock there, so post it and poll.
+    return PostMessage(b, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
   }
   public static string Text(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
   public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }

@@ -124,12 +124,16 @@ pub trait Browser: Send + Sync {
     /// at `caller` may show this video's companion. Only then is the pair
     /// stored; a page asking for a job is not evidence of an embedded player.
     fn grant_video(&self, _caller: &str, _video_key: &str) {}
-    /// Whether the person confirmed this page/video pair in this run. P27
-    /// accepts a YouTube player for another subject page only with it, and it
-    /// is cleared on navigation.
+    /// Whether the person confirmed this page/video pair for the site webview's
+    /// current document. P27 accepts a YouTube player for another subject page
+    /// only with it.
     fn video_granted(&self, _caller: &str, _video_key: &str) -> bool {
         false
     }
+    /// The site webview started loading a new document: the answer belonged to
+    /// the document that is going away, so the next one must earn its own. A
+    /// same-document navigation (fragment, pushState) keeps the grant.
+    fn forget_video_grant(&self) {}
     /// Asks the person whether this external page may show this YouTube
     /// video's companion; `title` is the stored video's title. False when
     /// declined or when this host has no app-owned UI to ask in. `caller` is

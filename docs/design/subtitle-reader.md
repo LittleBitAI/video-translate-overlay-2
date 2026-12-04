@@ -175,15 +175,23 @@ The site overlay receives only the two narrow commands:
   **confirmation**: the person answered, in an app-owned native dialog that a
   page can neither show nor click, that this page may show this video's
   companion. The dialog names the invoking page's host and the stored video's
-  title, and `create_job` asks it only for the one cross-page pair, only from
-  the site webview's own address, and only while the pair is not already
-  confirmed. Yes records the pair (webview address, video key); No records
-  nothing and leaves the page's own overlay subtitles in place. Asking the app
-  for a job — even the free reuse of a stored ready video — is not the answer
-  and grants nothing. A stored video nobody confirmed — whatever YouTube URL it
-  names — has no grant and is refused with 403, as is a YouTube page naming a
-  different video. The grant is cleared on navigation, so a reloaded or
-  reopened page asks again (direct YouTube pages need none). The command requires
+  title, and the app asks it only for the one cross-page pair, only from the
+  site webview's own address, and only while the pair is not already
+  confirmed. Two actions ask: `create_job`, and the reader's own opener actions
+  (`open_select`, `open_history`) for a video the library already stores — the
+  second is how a saved embedded video reopens its reader and history after a
+  restart with no new translation. Lifecycle reports and `retire` never ask.
+  Yes records the pair (webview address, video key); No records nothing and
+  leaves the page's own overlay subtitles in place. Asking the app for a job —
+  even the free reuse of a stored ready video — is not the answer and grants
+  nothing. A stored video nobody confirmed — whatever YouTube URL it names —
+  has no grant and is refused with 403, as is a YouTube page naming a
+  different video. The grant belongs to the site webview's current document:
+  a new document — reload, link, redirect or history navigation — revokes it
+  before any of the new document's scripts run (the page-load `Started` event,
+  WebView2 ContentLoading), while a same-document navigation (fragment,
+  pushState) keeps it. So a reloaded or reopened page asks again (direct
+  YouTube pages need none). The command requires
   the account ticket before anything changes, retire included, resolves the
   served text from the backend (it never accepts transcript text), and cannot
   create or read an explanation, spend, or read a credential. The reply

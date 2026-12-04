@@ -182,12 +182,37 @@ fn may_report(browser: &dyn crate::Browser, caller: &str, page: &str) -> bool {
     embedded_pair(caller, page) && browser.video_granted(caller, &api::video_key(&page_url))
 }
 
+/// Asks the person whether the page at `caller` may show the stored video that
+/// `page` names, and records the grant on Yes. Only a video the library still
+/// holds can be confirmed: its stored title names it in the dialog, never the
+/// page's label, and an absent video is refused without a question. The app's
+/// own `confirm_embedded` refuses any caller that is not the site webview.
+fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page: &str) -> Result<bool, api::ApiError> {
+    let job = match api::library_request(core, generation, "get_job", &json!({"page_url": page})) {
+        Ok(job) => job,
+        Err(e) if e.status == 404 || e.status == 410 => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if !matches!(job["stage"].as_str(), Some("ready" | "failed")) {
+        return Ok(false);
+    }
+    let title = job["title"].as_str().unwrap_or_default();
+    if !core.svc.browser.confirm_embedded(caller, page, title) {
+        return Ok(false);
+    }
+    let Ok(page_url) = url::Url::parse(page) else { return Ok(false) };
+    core.svc.browser.grant_video(caller, &api::video_key(&page_url));
+    Ok(true)
+}
+
 /// P27. The answer says whether the page should keep drawing its own subtitle
 /// (`overlay_subtitles`) and whether a companion is there at all.
 ///
 /// `caller` is the address of the webview that invoked the command; a report is
 /// only about the page that made it. `None` is the browser host (`web.rs`),
-/// which has no site page and no companion to steer.
+/// which has no site page and no companion to steer. A reader or history action
+/// from an unconfirmed embedded pair may ask the person first; no other form
+/// does.
 pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &Value) -> ApiResult {
     let Some(report) = PlayerReport::read(raw) else {
         return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
@@ -198,7 +223,18 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     let _ = core.library(generation)?;
     if let Some(caller) = caller {
         if !may_report(core.svc.browser.as_ref(), caller, &report.page_url) {
-            return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
+            // A reader or history control is the person's own action, so the app
+            // may ask in its own window whether this page may show the stored
+            // video — the same answer create_job asks for, and the only way a
+            // saved embedded video reopens without a new translation. Lifecycle
+            // reports and retire never ask; without the answer they stay refused.
+            let opener = matches!(report.action.as_deref(), Some("open_select" | "open_history"));
+            if !opener
+                || !embedded_pair(caller, &report.page_url)
+                || !confirm_stored_video(core, generation, caller, &report.page_url)?
+            {
+                return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
+            }
         }
     }
     // A retired page asks for the companion to go.
@@ -335,6 +371,8 @@ mod tests {
         subtitle: Arc<Mutex<bool>>,
         hides: Arc<Mutex<u32>>,
         grant: Arc<Mutex<Option<(String, String)>>>,
+        allow: Arc<Mutex<bool>>,
+        prompts: Arc<Mutex<Vec<(String, String, String)>>>,
     }
 
     impl crate::Browser for Capture {
@@ -345,6 +383,13 @@ mod tests {
         }
         fn video_granted(&self, caller: &str, video_key: &str) -> bool {
             self.grant.lock().unwrap().as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
+        }
+        fn forget_video_grant(&self) {
+            *self.grant.lock().unwrap() = None;
+        }
+        fn confirm_embedded(&self, caller: &str, page: &str, title: &str) -> bool {
+            self.prompts.lock().unwrap().push((caller.into(), page.into(), title.into()));
+            *self.allow.lock().unwrap()
         }
         fn companion_report(&self, report: &Value) -> Result<bool, String> {
             self.reports.lock().unwrap().push(report.clone());
@@ -616,6 +661,72 @@ mod tests {
             assert_eq!(denied.status, 403, "a grant was borrowed by {caller}");
         }
         assert!(reports.lock().unwrap().is_empty());
+
+        // A replacement document at the same address (a reload, the page-load
+        // Started event in app.rs) inherits nothing: the pair is gone and the
+        // report is refused until the person answers for the new document.
+        core.svc.browser.forget_video_grant();
+        let denied = report(&core, None, Some(lecture), &raw(&digest, json!({}))).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
+        assert!(reports.lock().unwrap().is_empty());
+    }
+
+    /// The reader and history controls of a page that already has a stored,
+    /// translated YouTube video: a click is the person's own action, so the app
+    /// asks in its own window instead of demanding a new paid translation.
+    #[test]
+    fn a_reader_action_reopens_a_stored_embedded_video_without_retranslating() {
+        let (mut core, digest) = seeded("reopen");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let (allow, prompts, reports) = (capture.allow.clone(), capture.prompts.clone(), capture.reports.clone());
+        core.svc.browser = Box::new(capture);
+        let lecture = "https://lectures.example.org/course/attention";
+
+        // Lifecycle forms never ask the person, and never reach the companion:
+        // only the reader's own opener actions may ask.
+        for overrides in [json!({}), json!({"action": "retire"})] {
+            let denied = report(&core, None, Some(lecture), &raw(&digest, overrides.clone())).unwrap_err();
+            assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "{overrides}");
+        }
+        assert!(prompts.lock().unwrap().is_empty(), "a lifecycle form asked the person");
+
+        // A declined opener asks once, with the library's title, and leaves no
+        // grant, no companion and no stored conversation behind.
+        let select = json!({"action": "open_select"});
+        let denied = report(&core, None, Some(lecture), &raw(&digest, select.clone())).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
+        assert_eq!(*prompts.lock().unwrap(), [(lecture.to_string(), PAGE.to_string(), "Attention".to_string())]);
+        assert!(!core.svc.browser.video_granted(lecture, KEY));
+        assert!(reports.lock().unwrap().is_empty(), "a declined opener showed the companion");
+
+        // Yes records the pair and the same action opens the saved reader; the
+        // stored cue and the action travel to the companion, with no new job or
+        // translation behind it.
+        *allow.lock().unwrap() = true;
+        let reply = report(&core, None, Some(lecture), &raw(&digest, json!({"action": "open_history"}))).unwrap();
+        assert_eq!(reply["active"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 2);
+        assert!(core.svc.browser.video_granted(lecture, KEY));
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["action"], "open_history");
+        assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
+        // The answer is now the grant: the next opener asks nothing new.
+        assert_eq!(report(&core, None, Some(lecture), &raw(&digest, select)).unwrap()["active"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 2);
+        // Reopening is free: no explanation, turn or charge came with it.
+        assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
+
+        // Only a stored video is worth asking about, and only the embedded
+        // form asks: an unknown video or a YouTube caller is refused silently.
+        for (caller, page) in [
+            (lecture, "https://www.youtube.com/watch?v=zzzzzzzzzzz"),
+            ("https://www.youtube.com/watch?v=zzzzzzzzzzz", PAGE),
+        ] {
+            let denied = report(&core, None, Some(caller), &raw(&digest, json!({"page_url": page, "action": "open_select"}))).unwrap_err();
+            assert_eq!(denied.status, 403, "{caller} -> {page} was asked about");
+        }
+        assert_eq!(prompts.lock().unwrap().len(), 2, "an unstored or non-embedded pair was asked about");
     }
 
     #[test]

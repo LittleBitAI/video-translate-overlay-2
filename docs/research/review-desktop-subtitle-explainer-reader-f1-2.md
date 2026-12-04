@@ -199,7 +199,57 @@ On Windows, extend docs/evidence/subtitle-explainer-reader/scripts/collect.mjs a
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed 2026-12-04 on Windows, branch `desktop-subtitle-explainer-reader`.
+
+Reproduction on the pre-fix binary (built from `2a570af`; the focused probe
+`artifacts/build-env/embed-probe.mjs 8213 9363 artifacts/embed-probe4` against
+the seeded loopback profile) drove the production `create_job` from the site
+page: decline → `403 wrong_page`, confirm → report `{"active":true,...}`,
+then `site.reload()` and the same bare report returned
+`{"active":true,"companion":true,"overlay_subtitles":false}`. The replacement
+document at the same URL inherited the previous document's confirmation — the
+finding through the production command and a real WebView2 reload. The probe's
+first attempts hung because `display.ps1` clicked the dialog with a
+synchronous `SendMessage(BM_CLICK)` that deadlocked against the app's modal
+loop; the helper now posts BM_CLICK and polls (`clicked: true`, both answers
+logged by the app).
+
+Fix, this page's first recommendation: `Browser::forget_video_grant` (default
+no-op; the app clears its pair), called from the `Started` arm of the site
+webview's page-load handler in `app.rs` — WebView2 ContentLoading, before the
+new document's scripts — while the `Finished` arm keeps the companion retire
+and `youtube_page_loaded`. `TauriBrowser::navigate` also calls it, for a
+navigation whose document never starts. Tests:
+`app::window_tests::the_site_page_load_forgets_the_confirmation_and_keeps_the_companion_lifecycle`
+asserts the event table — Started clears the pair and touches no companion,
+Finished retires the companion and keeps the pair
+(`cargo test --locked -p video-translate-overlay --features app --lib
+window_tests --jobs 2` → 3 passed) — and the embedded companion test now
+confirms, calls `forget_video_grant`, and gets `403 wrong_page` with nothing
+reaching the companion (`… --lib companion --jobs 2` → 14 passed).
+
+The same permission check fixes round 5's second finding (F18): an
+`open_select`/`open_history` report from an unconfirmed embedded pair asks the
+person's confirmation for a stored (ready or failed) video, naming the
+library's title, and on Yes records the grant and opens the reader; No, an
+absent video or a non-embedded pair is refused without a question, and
+lifecycle reports and `retire` never ask. Test:
+`companion::tests::a_reader_action_reopens_a_stored_embedded_video_without_retranslating`
+(declined opener → one prompt, 403, no companion; Yes → the stored cue and
+`open_history` reach the companion; the next opener asks nothing;
+`explanation_cost` stays `(0.0, 0, 0)`).
+
+The Windows acceptance carries the experiment: `collect.mjs` now reloads the
+confirmed site document, requires the post-reload bare report to be `403
+wrong_page` with no dialog, reopens the reader through the same
+`open_history` report the history control sends (the real dialog answers Yes;
+the companion receives the action and stored cue), then reloads again and
+requires `create_job` to ask the dialog again before accepting the report.
+The receipt and PNGs are committed under
+`docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`).
+
+Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
+영상을 무료로 다시 연다" that carries this result.
 
 ## Unresolved limits
 

@@ -179,6 +179,9 @@ impl Browser for TauriBrowser {
     fn video_granted(&self, caller: &str, video_key: &str) -> bool {
         self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
     }
+    fn forget_video_grant(&self) {
+        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
     fn confirm_embedded(&self, caller: &str, _page_url: &str, title: &str) -> bool {
         #[cfg(windows)]
         {
@@ -202,8 +205,10 @@ impl Browser for TauriBrowser {
     }
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
         self.companion_retire();
-        // A grant belongs to the page that made it; a new page must earn its own.
-        *self.2.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        // A grant belongs to the document that earned it. The page-load
+        // handler also clears it for navigation the app does not drive; this
+        // covers the navigation before its document starts.
+        self.forget_video_grant();
         let app = app(&self.0)?;
         let url: tauri::Url = url.parse().map_err(|e| format!("{e}"))?;
         // The site webview keeps its own label even beside the companion.
@@ -588,15 +593,11 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_notification::init())
         .on_page_load(|webview, payload| {
-            if webview.label() != SITE || payload.event() != tauri::webview::PageLoadEvent::Finished {
+            if webview.label() != SITE {
                 return;
             }
             if let Some(core) = webview.app_handle().try_state::<Arc<Core>>() {
-                // A new page has no selection; its own overlay reports what it needs.
-                crate::companion::retire(&core);
-                if let Err(e) = crate::api::youtube_page_loaded(&core, payload.url().as_str()) {
-                    vto::log(format!("remember YouTube page: {e}"));
-                }
+                site_page_load(&core, payload.event(), payload.url().as_str());
             }
         })
         .setup(move |app| {
@@ -709,6 +710,23 @@ pub fn run() {
             }
             if matches!(event, tauri::RunEvent::Resumed) { foreground(app, None); }
         });
+}
+
+/// The site webview's document lifecycle for the companion. A new document
+/// revokes the person's confirmation before any of its scripts run: WebView2
+/// raises ContentLoading (Tauri's `Started`) for a committed new document,
+/// reload included, and not for a same-document navigation. A finished load
+/// retires the companion the previous document left and remembers the YouTube
+/// page the new one landed on.
+fn site_page_load(core: &Core, event: tauri::webview::PageLoadEvent, url: &str) {
+    if event == tauri::webview::PageLoadEvent::Started {
+        core.svc.browser.forget_video_grant();
+        return;
+    }
+    crate::companion::retire(core);
+    if let Err(e) = crate::api::youtube_page_loaded(core, url) {
+        vto::log(format!("remember YouTube page: {e}"));
+    }
 }
 
 fn foreground(app: &AppHandle<Wry>, window_label: Option<&str>) {
@@ -826,6 +844,49 @@ mod window_tests {
         assert!(app.get_webview_window(SITE).is_none(), "two webviews are not a WebviewWindow");
         let (found, page) = page_of(&app, SITE).expect("the window and its page are still there");
         assert_eq!((found.label(), page.label()), (SITE, SITE));
+    }
+
+    /// The site document's lifetime, over the two page-load events: Started
+    /// revokes the person's confirmation before the replacement document's
+    /// scripts run (a reload is such a document); Finished retires the previous
+    /// companion and leaves the answer a confirmation may still record.
+    #[test]
+    fn the_site_page_load_forgets_the_confirmation_and_keeps_the_companion_lifecycle() {
+        use crate::pipeline::worker_tests::idle_core;
+
+        #[derive(Default)]
+        struct Document {
+            grant: Arc<Mutex<Option<(String, String)>>>,
+            calls: Arc<Mutex<Vec<String>>>,
+        }
+        impl Browser for Document {
+            fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+            fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+            fn grant_video(&self, caller: &str, key: &str) { *self.grant.lock().unwrap() = Some((caller.into(), key.into())); }
+            fn video_granted(&self, caller: &str, key: &str) -> bool {
+                self.grant.lock().unwrap().as_ref().is_some_and(|(c, k)| c == caller && k == key)
+            }
+            fn forget_video_grant(&self) { *self.grant.lock().unwrap() = None; }
+            fn companion_retire(&self) { self.calls.lock().unwrap().push("retire".into()); }
+        }
+
+        let dir = std::env::temp_dir().join(format!("vto-page-load-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut core = idle_core(&dir, "");
+        let document = Document::default();
+        let (grant, calls) = (document.grant.clone(), document.calls.clone());
+        core.svc.browser = Box::new(document);
+        let caller = "https://lectures.example.org/course/attention";
+        let key = "kCc8FmEb1nY";
+        let observe = |event| {
+            *grant.lock().unwrap() = None;
+            core.svc.browser.grant_video(caller, key);
+            calls.lock().unwrap().clear();
+            site_page_load(&core, event, caller);
+            (core.svc.browser.video_granted(caller, key), calls.lock().unwrap().clone())
+        };
+        assert_eq!(observe(tauri::webview::PageLoadEvent::Started), (false, vec![]), "a new document inherited the answer");
+        assert_eq!(observe(tauri::webview::PageLoadEvent::Finished), (true, vec!["retire".to_string()]), "a finished load touched the answer or skipped the companion");
     }
 
     /// The mock runtime reports every window visible, so the hidden-window

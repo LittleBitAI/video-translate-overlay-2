@@ -548,6 +548,55 @@ try {
     cues: await companion.evaluate((key) => window.__reports.filter((p) => p.video_key === key).map((p) => p.cue_text), YK),
   };
 
+  // A reload is a new site document: the confirmation belonged to the old one.
+  // The first cross-page report after it must be refused with no dialog, and
+  // the reader's own history control is what asks the person again — no
+  // create_job and no new translation behind it.
+  await site.reload();
+  await until(() => site.evaluate(() => document.readyState), (s) => s === 'complete', 'reloaded site document');
+  const afterReload = await embedReport();
+  if (afterReload?.status !== 403 || afterReload?.error !== 'wrong_page') {
+    throw new Error(`a reloaded site document kept the confirmation: ${JSON.stringify(afterReload)}`);
+  }
+  await site.evaluate(({ url, generation, digest }) => {
+    window.__vtoAction = null;
+    window.__TAURI_INTERNALS__.invoke('player_report', { report: {
+      page_url: url, navigation: 10, player: 'embed01', playing: true, ad: false,
+      cue_seq: 0, subtitle_version_digest: digest,
+      video_rect: { left: 0, top: 0, width: innerWidth, height: innerHeight },
+      subtitle_rect: { left: 0, top: innerHeight - 120, width: innerWidth, height: 60 },
+      viewport: { width: innerWidth, height: innerHeight }, dpr: devicePixelRatio, font_px: 32,
+      action: 'open_history',
+    }, account_generation: generation })
+      .then((reply) => { window.__vtoAction = { reply }; })
+      .catch((error) => { window.__vtoAction = { status: error?.status, error: error?.error }; });
+  }, { url: YT, generation: status.generation, digest: embedDigest });
+  const reopenDialog = await answerPrompt(6, 'embedded-reopen.png');
+  const reopened = await until(() => site.evaluate(() => window.__vtoAction), (p) => !!p, 'history control answer', 20_000);
+  if (reopened?.reply?.active !== true) throw new Error(`the history control did not reopen the reader: ${JSON.stringify(reopened)}`);
+  const reopenedPayload = await until(() => companion.evaluate((key) => window.__reports.find((p) => p.video_key === key && p.action === 'open_history' && p.cue_text), YK), (v) => !!v, 'reopened reader in the companion');
+  receipt.steps.embedded_reload = {
+    after_reload: afterReload,
+    reopen: {
+      dialog: reopenDialog.dialog,
+      png: reopenDialog.png,
+      answer: reopened,
+      payload: { action: reopenedPayload.action, cue_text: reopenedPayload.cue_text, cue_start_ms: reopenedPayload.cue_start_ms },
+    },
+  };
+
+  // The create_job path asks again after another replacement, and Yes is
+  // accepted; the stored ready job is reused, so the second answer is free too.
+  await site.reload();
+  await until(() => site.evaluate(() => document.readyState), (s) => s === 'complete', 'second reloaded site document');
+  await askEmbed();
+  const reasked = await answerPrompt(6, 'embedded-reconfirm.png');
+  const reaskedJob = await until(() => site.evaluate(() => window.__vtoPrompt), (p) => !!p, 'create_job answer after reload', 20_000);
+  if (reaskedJob.reply?.reused !== true) throw new Error(`the stored job was not reused after reload: ${JSON.stringify(reaskedJob)}`);
+  const reaskedReport = await embedReport();
+  if (reaskedReport?.reply?.active !== true) throw new Error(`the confirmed report after reload was refused: ${JSON.stringify(reaskedReport)}`);
+  receipt.steps.embedded_reload.reasked = { dialog: reasked.dialog, png: reasked.png, reused: reaskedJob.reply.reused, report: reaskedReport };
+
   // Account retirement closes the reader and leaves the player paused.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();
