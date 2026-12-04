@@ -47,6 +47,9 @@ pub struct PlayerReport {
     pub navigation: u64,
     pub player: String,
     pub playing: bool,
+    /// What the player was doing before the companion paused it: the page says
+    /// so on the report its pause produces, and Return restores exactly that.
+    pub was_playing: Option<bool>,
     pub ad: bool,
     pub cue_seq: Option<i64>,
     pub digest: Option<String>,
@@ -84,12 +87,15 @@ impl PlayerReport {
             Some(_) => return None,
             None => None,
         };
+        // Every report names the player it is about: the companion's pause/play
+        // is addressed to that token, so a report without one is not usable.
+        let player = raw["player"].as_str().filter(|p| valid_player(p))?.to_string();
         Some(Self {
             page_url,
             navigation: raw["navigation"].as_u64().unwrap_or(0),
-            // The page gives each mounted player a random id; it only has to be a short token.
-            player: raw["player"].as_str().filter(|p| (1..=64).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).unwrap_or_default().to_string(),
+            player,
             playing: raw["playing"] == true,
+            was_playing: raw["was_playing"].as_bool(),
             ad: raw["ad"] == true,
             cue_seq,
             digest: raw["subtitle_version_digest"].as_str().filter(|d| d.len() == 64).map(str::to_string),
@@ -103,20 +109,28 @@ impl PlayerReport {
     }
 }
 
+/// The short random token the page gives each mounted player. It is
+/// interpolated into the page's script, so only these bytes are ever used.
+pub(crate) fn valid_player(player: &str) -> bool {
+    (1..=64).contains(&player.len()) && player.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 /// The state one companion shows: everything the page's report and the library
-/// say. `text` is resolved here, never sent by the page.
-pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: i64, cue: &Value, title: &str) -> Value {
-    let text = cue["text_ko"].as_str().unwrap_or_default();
+/// say. `cue` is the served cue the report names; without one (an ad, a pause
+/// between cues, a replaced version) the companion is told the player's state
+/// too, so it can invalidate a pending resume instead of holding a stale one.
+pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: Option<i64>, cue: Option<&Value>, title: &str) -> Value {
     json!({
         "active": true,
         "video_key": video_key,
         "title": title,
         "subtitle_version_digest": digest,
         "cue_seq": cue_seq,
-        "cue_start_ms": cue["start_ms"].as_i64().unwrap_or(0),
-        "cue_end_ms": cue["end_ms"].as_i64().unwrap_or(0),
-        "cue_text": text,
+        "cue_start_ms": cue.and_then(|c| c["start_ms"].as_i64()).unwrap_or(0),
+        "cue_end_ms": cue.and_then(|c| c["end_ms"].as_i64()).unwrap_or(0),
+        "cue_text": cue.and_then(|c| c["text_ko"].as_str()).unwrap_or_default(),
         "playing": report.playing,
+        "was_playing": report.was_playing,
         "ad": report.ad,
         "navigation": report.navigation,
         "player": report.player,
@@ -131,11 +145,26 @@ pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: i6
 
 /// P27. The answer says whether the page should keep drawing its own subtitle
 /// (`overlay_subtitles`) and whether a companion is there at all.
-pub fn report(core: &Core, generation: Option<u64>, raw: &Value) -> ApiResult {
+///
+/// `caller` is the address of the webview that invoked the command; a report is
+/// only about the page that made it. `None` is the browser host (`web.rs`),
+/// which has no site page and no companion to steer.
+pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &Value) -> ApiResult {
     let Some(report) = PlayerReport::read(raw) else {
         return Err(api::err(400, "bad_report", "플레이어 상태를 확인하지 못했습니다."));
     };
-    // A retired page asks for the companion to go: no library read is needed.
+    // The account ticket is checked before anything changes, retire included: a
+    // page from a retired account must not close the current account's reader.
+    let _ = core.library(generation)?;
+    if let Some(caller) = caller {
+        // The report may only name the video of the page that made it: a page
+        // cannot borrow another video's subtitles for its own companion.
+        let key = |url: &str| url::Url::parse(url).ok().map(|u| api::video_key(&u));
+        if key(caller) != key(&report.page_url) {
+            return Err(api::err(403, "wrong_page", "이 페이지의 영상에 대해서만 자막을 표시할 수 있습니다."));
+        }
+    }
+    // A retired page asks for the companion to go.
     if report.action.as_deref() == Some("retire") {
         retire(core);
         return Ok(json!({"companion": false, "overlay_subtitles": true}));
@@ -155,26 +184,20 @@ pub fn report(core: &Core, generation: Option<u64>, raw: &Value) -> ApiResult {
         return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
     };
     let video_key = job["video_key"].as_str().unwrap_or_default().to_string();
-    let (Some(cue_seq), Some(digest)) = (report.cue_seq, report.digest.clone()) else {
-        let active = core.svc.browser.companion_hide();
-        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
-    };
-    let subtitles = api::library_request(core, generation, "get_subtitles", &json!({"video_key": &video_key}))?;
-    if subtitles["subtitle_version_digest"].as_str() != Some(digest.as_str()) {
-        // A selection against a replaced version is not shown in the companion.
-        let active = core.svc.browser.companion_hide();
-        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
-    }
-    let Some(cue) = subtitles["cues"].as_array().and_then(|cues| cues.iter().find(|c| c["seq"].as_i64() == Some(cue_seq))) else {
-        let active = core.svc.browser.companion_hide();
-        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
-    };
-    if cue["text_ko"].as_str().is_none_or(|t| t.is_empty()) {
-        let active = core.svc.browser.companion_hide();
-        return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
-    }
     let title = job["title"].as_str().unwrap_or_default();
-    let body = payload(&report, &video_key, &digest, cue_seq, cue, title);
+    let subtitles = api::library_request(core, generation, "get_subtitles", &json!({"video_key": &video_key}))?;
+    let served_digest = subtitles["subtitle_version_digest"].as_str().map(str::to_string);
+    // The text is only shown for the version the page is actually playing; an ad
+    // or a gap between cues still reports the player's lifecycle below.
+    let cue = match (report.cue_seq, report.digest.as_deref()) {
+        (Some(seq), Some(digest)) if Some(digest) == served_digest.as_deref() => subtitles["cues"]
+            .as_array()
+            .and_then(|cues| cues.iter().find(|c| c["seq"].as_i64() == Some(seq)))
+            .filter(|c| c["text_ko"].as_str().is_some_and(|t| !t.is_empty())),
+        _ => None,
+    };
+    let digest = served_digest.unwrap_or_default();
+    let body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
     let overlay_subtitles = core.svc.browser.companion_report(&body).unwrap_or(true);
     Ok(json!({"companion": !overlay_subtitles, "overlay_subtitles": overlay_subtitles, "active": true}))
 }
@@ -211,7 +234,7 @@ pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
             // The id is interpolated into the page's script: accept only the
             // token P27 hands out, never arbitrary text.
             let player = raw["player"].as_str().unwrap_or_default();
-            if !(1..=64).contains(&player.len()) || !player.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            if !valid_player(player) {
                 return Err(api::err(400, "bad_companion_action", "지원하지 않는 동반 화면 요청입니다."));
             }
             let navigation = raw["navigation"].as_u64().unwrap_or(0);
@@ -291,7 +314,7 @@ mod tests {
     #[test]
     fn the_report_resolves_the_served_text_and_never_creates_or_reads_a_conversation() {
         let (mut core, digest) = seeded("resolve");
-        let reply = report(&core, None, &raw(&digest, json!({}))).unwrap();
+        let reply = report(&core, None, None, &raw(&digest, json!({}))).unwrap();
         // No companion on this platform: the page keeps its own ordinary subtitle.
         assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true, "active": true}));
 
@@ -299,7 +322,7 @@ mod tests {
         capture.subtitle = Arc::new(Mutex::new(false));
         let reports = capture.reports.clone();
         core.svc.browser = Box::new(capture);
-        let reply = report(&core, None, &raw(&digest, json!({}))).unwrap();
+        let reply = report(&core, None, None, &raw(&digest, json!({"was_playing": true}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         // The page sent no text; the served Korean is resolved from the library.
@@ -307,37 +330,72 @@ mod tests {
         assert_eq!(payload["subtitle_version_digest"], digest);
         assert_eq!(payload["video_key"], KEY);
         assert_eq!(payload["active"], true);
+        // The player's state before the companion's pause travels with the report.
+        assert_eq!(payload["was_playing"], true);
         assert_eq!(payload["viewport"]["width"], 1600.0);
         // No explanation conversation, turn, attempt or charge came from a report.
         assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
     }
 
     #[test]
-    fn a_stale_or_missing_cue_hides_the_band_without_reaching_the_companion() {
-        let (mut core, digest) = seeded("stale");
+    fn a_cue_gap_still_carries_the_player_lifecycle_to_the_companion() {
+        let (mut core, digest) = seeded("gap");
         let mut capture = Capture::default();
         capture.subtitle = Arc::new(Mutex::new(false));
         let reports = capture.reports.clone();
         core.svc.browser = Box::new(capture);
-        let reply = report(&core, None, &raw(&"a".repeat(64), json!({}))).unwrap();
-        assert_eq!(reply["active"], false);
-        assert_eq!(reply["overlay_subtitles"], true);
-        let reply = report(&core, None, &raw(&digest, json!({"cue_seq": 7}))).unwrap();
-        assert_eq!(reply["active"], false);
-        assert!(reports.lock().unwrap().is_empty(), "no band for a cue that is not served");
+        // An ad has no cue, but its transition must reach the reader so Return
+        // cannot start the ad later.
+        let reply = report(&core, None, None, &raw(&digest, json!({"cue_seq": null, "ad": true}))).unwrap();
+        assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["active"], true);
+        assert_eq!(payload["ad"], true);
+        assert!(payload["cue_seq"].is_null());
+        assert_eq!(payload["cue_text"], "");
+        // Between cues: the lifecycle still reaches the companion, without a band.
+        let reply = report(&core, None, None, &raw(&digest, json!({"cue_seq": 7}))).unwrap();
+        assert_eq!(reply["active"], true);
+        assert!(reports.lock().unwrap().pop().unwrap()["cue_seq"].is_null());
+        // A selection against a replaced version is no band either, but the
+        // companion still hears about the player.
+        let reply = report(&core, None, None, &raw(&"a".repeat(64), json!({}))).unwrap();
+        assert_eq!(reply["active"], true);
+        assert!(reports.lock().unwrap().pop().unwrap()["cue_seq"].is_null());
+        assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
         // A page URL that is not a web page is refused before any library read.
-        assert_eq!(report(&core, None, &raw(&digest, json!({"page_url": "file:///C:/secret"}))).unwrap_err().status, 400);
+        assert_eq!(report(&core, None, None, &raw(&digest, json!({"page_url": "file:///C:/secret"}))).unwrap_err().status, 400);
     }
 
     #[test]
-    fn a_retire_report_drops_the_companion_and_needs_no_library_read() {
+    fn a_retire_report_drops_the_companion_for_the_calling_account() {
         let (mut core, digest) = seeded("retire");
         let capture = Capture::default();
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
-        let reply = report(&core, None, &raw(&digest, json!({"action": "retire"}))).unwrap();
+        let reply = report(&core, None, None, &raw(&digest, json!({"action": "retire"}))).unwrap();
         assert_eq!(reply, json!({"companion": false, "overlay_subtitles": true}));
         assert_eq!(*calls.lock().unwrap(), ["retire"]);
+    }
+
+    #[test]
+    fn a_report_is_bound_to_the_calling_page_and_its_live_account() {
+        let (mut core, digest) = seeded("caller");
+        let capture = Capture::default();
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        let other = "https://lectures.example.org/another-lecture";
+        // A page reporting another video's URL, in any form, changes nothing.
+        for raw in [raw(&digest, json!({})), raw(&digest, json!({"action": "retire"}))] {
+            assert_eq!(report(&core, None, Some(other), &raw).unwrap_err().status, 403);
+        }
+        assert!(calls.lock().unwrap().is_empty(), "a foreign report reached the companion");
+        // The page that names itself is accepted.
+        assert_eq!(report(&core, None, Some(PAGE), &raw(&digest, json!({}))).unwrap()["active"], true);
+        // A retired account cannot close the current account's companion.
+        let stale = report(&core, Some(u64::MAX), Some(PAGE), &raw(&digest, json!({"action": "retire"}))).unwrap_err();
+        assert_eq!(stale.status, 409);
+        assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"));
     }
 
     #[test]
@@ -380,6 +438,10 @@ mod tests {
         });
         let report = PlayerReport::read(&base).unwrap();
         assert_eq!((report.navigation, report.cue_seq, report.playing, report.ad), (3, Some(2), true, false));
+        assert_eq!(report.was_playing, None);
+        let mut with_prior = base.clone();
+        with_prior["was_playing"] = json!(false);
+        assert_eq!(PlayerReport::read(&with_prior).unwrap().was_playing, Some(false));
         assert_eq!(report.subtitle_rect.unwrap().width, 800.0);
         assert_eq!(report.viewport.unwrap().width, 1600.0);
         assert_eq!(report.dpr, Some(1.25));
@@ -391,6 +453,12 @@ mod tests {
         let mut bad = base.clone();
         bad["cue_seq"] = json!(-1);
         assert!(PlayerReport::read(&bad).is_none());
+        // A player token is required, and only the shape P27 hands out.
+        for bad_player in [json!(null), json!(""), json!("a\"b"), json!("x".repeat(65))] {
+            let mut bad = base.clone();
+            bad["player"] = bad_player.clone();
+            assert!(PlayerReport::read(&bad).is_none(), "accepted {bad_player}");
+        }
         let mut bad = base;
         bad["action"] = json!("spend");
         assert!(PlayerReport::read(&bad).is_none());

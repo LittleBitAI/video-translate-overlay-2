@@ -273,9 +273,12 @@ pub async fn save_explanation_visual_state(core: Shared<'_>, conversation_id: St
 /// state. The active video and its text are resolved here; the page never sends
 /// either. Available to site pages, and unable to spend or read a conversation.
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn player_report(core: Shared<'_>, report: Value, account_generation: Option<u64>) -> ApiResult {
+pub async fn player_report<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, report: Value, account_generation: Option<u64>) -> ApiResult {
+    // The invoking page is the only page its report can be about. A page whose
+    // address cannot be read is refused, never trusted.
+    let caller = webview.url().map_err(|_| api::err(403, "unknown_caller", "이 창의 주소를 확인하지 못했습니다."))?.to_string();
     let core = core.inner().clone();
-    blocking(move || crate::companion::report(&core, account_generation, &report)).await
+    blocking(move || crate::companion::report(&core, account_generation, Some(&caller), &report)).await
 }
 
 /// P28: the app-owned companion's own lifecycle: loaded, reader covers the

@@ -187,7 +187,7 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         | "save_explanation_visual_state" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         // A browser has no companion over its page; the report only resolves the
         // page's active video and says the page keeps drawing its own subtitle.
-        "player_report" => crate::companion::report(core, a["account_generation"].as_u64(), a),
+        "player_report" => crate::companion::report(core, a["account_generation"].as_u64(), None, a),
         "companion_action" => crate::companion::companion_action(core, a),
         other => Err(err(404, "no_route", other.to_string())),
     }

@@ -22,6 +22,16 @@ const exe = 'C:/vt/debug/video-translate-overlay.exe';
 const key = 'AIza' + 'v'.repeat(35);
 const receipt = { fixture: 'loopback Gemini stand-in', page_url: pageUrl, os: (await import('node:os')).release(), at: new Date().toISOString(), steps: {} };
 const sha = (data) => createHash('sha256').update(data).digest('hex');
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+// The source under test and the tree the run starts in. The binary reports the
+// head it was built from; it must equal this one.
+receipt.source = {
+  head: git('rev-parse', 'HEAD'),
+  tree: git('rev-parse', 'HEAD^{tree}'),
+  dirty: git('status', '--porcelain').split('\n').filter(Boolean),
+};
+receipt.app = { path: exe, sha256: sha(readFileSync(exe)), bytes: readFileSync(exe).length };
+receipt.display_script = 'docs/evidence/subtitle-explainer-reader/scripts/display.ps1';
 
 if (!existsSync(join(profile, 'data', 'app.sqlite3'))) {
   execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/prepare.py', profile, String(fixture)], { stdio: 'inherit' });
@@ -38,7 +48,7 @@ const env = {
 let app = spawn(exe, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 app.stdout.pipe(createWriteStream(join(out, 'app.log')));
 app.stderr.pipe(createWriteStream(join(out, 'app.err.log')));
-receipt.app = { exe: sha(readFileSync(exe)), pid: app.pid };
+receipt.app.pid = app.pid;
 
 async function up() {
   for (let i = 0; i < 150; i++) {
@@ -101,10 +111,15 @@ async function drag(companion, start, end) {
 }
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 const shot = async (page, name) => { await page.screenshot({ path: join(out, name) }); receipt.steps[name] = sha(readFileSync(join(out, name))); };
+/** The native window from outside the app: OS DPI, bounds, child webviews, or a compositor capture. */
+const display = (...args) => JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', receipt.display_script, ...args], { encoding: 'utf8' }));
 
 try {
   const { browser, pages, main } = await attach();
   receipt.steps.build = await main.evaluate(() => window.__WIKI_NATIVE_BUILD_HEAD__ ?? null);
+  // The executable names the revision it was compiled from; it must be the
+  // source this receipt hashes, not an earlier build.
+  if (receipt.steps.build !== receipt.source.head) throw new Error(`binary build head ${receipt.steps.build} is not source ${receipt.source.head}`);
   await invoke(main, 'put_api_key', { api_key: key });
   receipt.steps.key_set = true;
   const status = await invoke(main, 'get_google_account');
@@ -113,6 +128,23 @@ try {
   const opened = await as('browser_open', { url: pageUrl });
   receipt.steps.opened = opened;
   const site = await sitePage(pages);
+
+  // F11: with a job running, closing the site window only hides it; opening
+  // the video again must show the window, not just its loaded page.
+  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture)], { stdio: 'inherit' });
+  await until(() => shadow(site, '[data-vto="detect"]'), (v) => v, 'site overlay before close');
+  const beforeClose = display('-Action', 'info', '-Title', '영상');
+  if (beforeClose.found === false) throw new Error('the site window was not found');
+  receipt.steps.window_before_close = { visible: beforeClose.visible, dpi: beforeClose.dpi, bounds: beforeClose.bounds };
+  if (!beforeClose.visible) throw new Error('the site window started hidden');
+  display('-Action', 'close', '-Title', '영상');
+  await until(async () => display('-Action', 'info', '-Title', '영상'), (w) => w.found !== false && !w.visible, 'site window hidden by Close', 15_000);
+  receipt.steps.window_hidden_by_close = true;
+  await invoke(main, 'browser_open', { url: pageUrl, account_generation: status.generation });
+  await until(async () => display('-Action', 'info', '-Title', '영상'), (w) => w.found !== false && w.visible, 'site window shown by reopening the video', 20_000);
+  receipt.steps.window_reopened = await (async () => { const w = display('-Action', 'info', '-Title', '영상'); return { visible: w.visible, dpi: w.dpi, bounds: w.bounds }; })();
+  await until(() => shadow(site, '[data-vto="detect"]'), (v) => v, 'site overlay after reopen', 30_000);
+
   await site.evaluate(() => {
     window.__vtoSeen = [];
     window.addEventListener('message', (e) => { if (e.data?.__vtoPlayback) window.__vtoSeen.push(e.data.__vtoPlayback); });
@@ -187,6 +219,29 @@ try {
   });
   if (receipt.steps.page_explain_capability === 'allowed') throw new Error('site page could reach explanations');
 
+  // P27 is bound to the page that invokes it: a report naming another video —
+  // including a retire — is refused before the companion changes.
+  receipt.steps.foreign_report = await site.evaluate(async (generation) => {
+    const attempt = async (action) => {
+      try {
+        await window.__TAURI_INTERNALS__.invoke('player_report', {
+          report: {
+            page_url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', navigation: 0, player: 'forged01',
+            playing: true, ad: false, cue_seq: 0, subtitle_version_digest: 'a'.repeat(64), ...(action ? { action } : {}),
+          },
+          account_generation: generation,
+        });
+        return 'allowed';
+      } catch (e) {
+        return { status: e?.status, error: e?.error };
+      }
+    };
+    return { report: await attempt(null), retire: await attempt('retire') };
+  }, status.generation);
+  for (const [form, result] of Object.entries(receipt.steps.foreign_report)) {
+    if (result === 'allowed' || result?.status !== 403) throw new Error(`a foreign ${form} was not refused: ${JSON.stringify(result)}`);
+  }
+
   // A right-drag on the companion band: one paid request, paused player, reader.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
   await new Promise((r) => setTimeout(r, 300));
@@ -217,7 +272,9 @@ try {
     throw e;
   }
   receipt.steps.visual_state = saved.visual_state;
-  if (saved.visual_state?.v1?.step !== 2) throw new Error(`visual state not stored: ${JSON.stringify(saved.visual_state)}`);
+  // The reader stores a visual under its turn and block id: a later turn's
+  // `v1` cannot overwrite this one.
+  if (saved.visual_state?.['0:v1']?.step !== 2) throw new Error(`visual state not stored: ${JSON.stringify(saved.visual_state)}`);
   await shot(companion, 'after-visual.png');
 
   // Return resumes only the captured player.
@@ -321,6 +378,9 @@ try {
   receipt.steps.fullscreen = await site.evaluate(() => ({ width: innerWidth, height: innerHeight, video: document.querySelector('video').getBoundingClientRect().toJSON() }));
   receipt.steps.fullscreen_companion = await companion.evaluate(() => ({ width: innerWidth, height: innerHeight, band: document.querySelector('[data-feature="companion-subtitle"]')?.getBoundingClientRect().toJSON() }));
   await shot(companion, 'after-fullscreen-band.png');
+  // The OS compositor's own image of the site window: the lecture and the
+  // app-owned band together, not the companion webview's surface alone.
+  receipt.steps.fullscreen_composite = display('-Action', 'capture', '-Title', '영상', '-Out', join(out, 'after-fullscreen-composite.png'));
   await site.locator('[data-vto="fullscreen"]').click();
   await until(() => site.evaluate(() => !document.fullscreenElement), (v) => v, 'fullscreen exit');
 
@@ -331,6 +391,51 @@ try {
   receipt.steps.dpr = await companion.evaluate(() => ({ width: innerWidth, height: innerHeight, band: document.querySelector('[data-feature="companion-subtitle"]')?.getBoundingClientRect().toJSON() }));
   await shot(companion, 'after-dpr-band.png');
   await session.send('Emulation.clearDeviceMetricsOverride');
+
+  // Actual OS DPI, not a page emulation: raise the second monitor's real
+  // per-monitor scale to 125%, then move the site window there. The window,
+  // WebView2 and the companion all take the OS DPI; the desktop is restored.
+  await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
+  await new Promise((r) => setTimeout(r, 500));
+  receipt.steps.dpi_probe_before = display('-Action', 'probe', '-Device', 'DISPLAY2');
+  if (receipt.steps.dpi_probe_before.window_dpi !== 96) throw new Error(`DISPLAY2 was not at 100%: ${JSON.stringify(receipt.steps.dpi_probe_before)}`);
+  receipt.steps.dpi_scale = display('-Action', 'scale', '-Device', 'DISPLAY2', '-Rel', '1');
+  await new Promise((r) => setTimeout(r, 1500));
+  receipt.steps.dpi_probe_after = display('-Action', 'probe', '-Device', 'DISPLAY2');
+  if (receipt.steps.dpi_probe_after.window_dpi !== 120) throw new Error(`the OS scale did not change: ${JSON.stringify(receipt.steps.dpi_probe_after)}`);
+  receipt.steps.dpi_move = display('-Action', 'move', '-Title', '영상', '-X', '2000', '-Y', '50');
+  await until(() => site.evaluate(() => devicePixelRatio), (d) => Math.abs(d - 1.25) < 0.001, 'site devicePixelRatio 1.25 from the OS', 20_000);
+  await new Promise((r) => setTimeout(r, 900));
+  receipt.steps.dpi_site = await site.evaluate(() => ({
+    dpr: devicePixelRatio, width: innerWidth, height: innerHeight,
+    subtitle: document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]')?.getBoundingClientRect().toJSON(),
+  }));
+  receipt.steps.dpi_companion = await companion.evaluate(() => ({
+    dpr: devicePixelRatio, width: innerWidth, height: innerHeight,
+    band: document.querySelector('[data-feature="companion-subtitle"]')?.getBoundingClientRect().toJSON(),
+  }));
+  const dpiWindow = display('-Action', 'info', '-Title', '영상');
+  receipt.steps.dpi_window = { dpi: dpiWindow.dpi, bounds: dpiWindow.bounds, monitor: dpiWindow.monitor, children: dpiWindow.children };
+  if (dpiWindow.dpi !== 120) throw new Error(`the site window did not take the OS DPI: ${dpiWindow.dpi}`);
+  if (Math.abs(receipt.steps.dpi_companion.dpr - 1.25) > 0.001) throw new Error(`the companion did not take the OS DPI: ${receipt.steps.dpi_companion.dpr}`);
+  const bandCss = receipt.steps.dpi_companion.band;
+  const subtitleCss = receipt.steps.dpi_site.subtitle;
+  if (!bandCss || !subtitleCss) throw new Error('no subtitle band at the OS DPI');
+  // The companion band covers exactly the page's subtitle, in CSS pixels; the
+  // OS renders both at 1.25 device pixels per CSS pixel.
+  if (Math.abs(bandCss.width - subtitleCss.width) > 1 || Math.abs(bandCss.height - subtitleCss.height) > 1) {
+    throw new Error(`band ${JSON.stringify(bandCss)} does not cover subtitle ${JSON.stringify(subtitleCss)}`);
+  }
+  const want = { width: Math.round(bandCss.width * 1.25), height: Math.round(bandCss.height * 1.25) };
+  const child = dpiWindow.children.find((c) => Math.abs(c.width - want.width) <= 2 && Math.abs(c.height - want.height) <= 2);
+  receipt.steps.dpi_band_physical = { want, child: child ?? null };
+  receipt.steps.dpi_capture = display('-Action', 'capture', '-Title', '영상', '-Out', join(out, 'after-dpi-native.png'));
+  // Put the desktop back immediately, before later steps can fail.
+  display('-Action', 'move', '-Title', '영상', '-X', '20', '-Y', '20');
+  await until(() => site.evaluate(() => devicePixelRatio), (d) => Math.abs(d - 1) < 0.001, 'site DPR back to 1', 20_000);
+  receipt.steps.dpi_scale_restore = display('-Action', 'scale', '-Device', 'DISPLAY2', '-Rel', '0');
+  await new Promise((r) => setTimeout(r, 1200));
+  receipt.steps.dpi_probe_restored = display('-Action', 'probe', '-Device', 'DISPLAY2');
 
   // Account retirement closes the reader and leaves the player paused.
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
@@ -384,6 +489,8 @@ try {
   console.error('FAIL', error);
   process.exitCode = 1;
 } finally {
+  // Never leave the user's second display on the acceptance scale.
+  try { display('-Action', 'scale', '-Device', 'DISPLAY2', '-Rel', '0'); } catch { /* the display script may not be there */ }
   app.kill();
   server.kill();
 }

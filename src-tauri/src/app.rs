@@ -7,7 +7,7 @@
 use crate as vto;
 use crate::{commands, whisper::Whisper, youtube, Browser, Config, Core, Notifier, Services};
 use std::sync::{Arc, Mutex, OnceLock};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_notification::NotificationExt;
 
 /// The companion webview's label inside the site window.
@@ -51,6 +51,25 @@ const SITE: &str = if cfg!(mobile) { "main" } else { "site" };
 /// loads and keeps the overlay off Google's sign-in pages itself (it puts only
 /// a skip button there), so `overlay` needs no switch here.
 struct TauriBrowser(Handle, Mutex<CompanionSlot>);
+
+/// The window and the page inside it. A window that also holds the companion is
+/// no longer a `WebviewWindow` (Tauri requires one webview per window for that),
+/// but its page webview keeps the window's label.
+fn page_of<R: Runtime, M: Manager<R>>(app: &M, label: &str) -> Option<(tauri::Window<R>, tauri::Webview<R>)> {
+    Some((app.get_window(label)?, app.get_webview(label)?))
+}
+
+/// Brings a site page back: a close during a job hides the whole window, so the
+/// window is shown and focused before its page, which may already be loaded.
+fn reveal_site<R: Runtime, M: Manager<R>>(app: &M, page: &tauri::Webview<R>) -> Result<(), String> {
+    if let Some(window) = app.get_window(SITE) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    page.show().map_err(|e| e.to_string())?;
+    let _ = page.set_focus();
+    Ok(())
+}
 
 /// Every webview, including the app-owned companion beside a site page. A
 /// window that holds more than one webview is no longer a `WebviewWindow`,
@@ -100,7 +119,12 @@ impl TauriBrowser {
                 let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
                 Some(crate::companion::Rect { left: n("left")?, top: n("top")?, width: n("width")?, height: n("height")? })
             });
-            let Some(rect) = rect else { return Ok(()) };
+            // Without a served cue (an ad, a pause between cues) the band is
+            // gone: a transparent webview left there would swallow page clicks.
+            let Some(rect) = rect else {
+                let _ = view.hide();
+                return Ok(());
+            };
             let viewport = report["viewport"].as_object().and_then(|r| {
                 let n = |k: &str| r.get(k).and_then(|v| v.as_f64());
                 Some(crate::companion::Rect { left: 0.0, top: 0.0, width: n("width")?, height: n("height")? })
@@ -154,8 +178,7 @@ impl Browser for TauriBrowser {
         // The site webview keeps its own label even beside the companion.
         if let Some(w) = app.get_webview(SITE) {
             w.navigate(url).map_err(|e| e.to_string())?;
-            let _ = w.show();
-            let _ = w.set_focus();
+            reveal_site(app, &w)?;
             return Ok(());
         }
         let b = WebviewWindowBuilder::new(app, "site", WebviewUrl::External(url)).initialization_script_for_all_frames(OVERLAY_JS);
@@ -185,9 +208,11 @@ impl Browser for TauriBrowser {
             }
         }
         slot.last = Some(report.clone());
-        if report["action"].as_str().is_some_and(|a| !a.is_empty()) {
-            // A keyboard or history action opens the reader: the companion needs
-            // the whole window before the page draws it.
+        let action = report["action"].as_str().filter(|a| !a.is_empty());
+        let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
+        if action == Some("open_history") || (action == Some("open_select") && has_cue) {
+            // A keyboard or history action that can open the reader needs the
+            // whole window before the page draws it.
             slot.panel = true;
         }
         if let Err(e) = self.place(app, &mut slot) {
@@ -217,15 +242,14 @@ impl Browser for TauriBrowser {
         if slot.webview.is_none() || slot.failed {
             return false;
         }
-        // A person reading an answer keeps the panel even if the current cue
-        // disappears (a pause between cues); only the band waits for a cue.
-        if slot.panel {
-            return true;
+        // Nothing playable is left on this page: an open reader is closed too,
+        // not left over a video that is gone.
+        if let Some(view) = slot.webview.as_ref() {
+            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
+            let _ = view.hide();
         }
-        let Some(view) = slot.webview.as_ref() else { return false };
-        let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-        let _ = view.hide();
         slot.last = None;
+        slot.panel = false;
         slot.ready
     }
 
@@ -668,15 +692,16 @@ fn foreground(app: &AppHandle<Wry>, window_label: Option<&str>) {
         }
         let Ok(result) = result else { return };
         let Ok(update) = serde_json::from_value::<crate::updates::Update>(result["update"].clone()) else { return };
-        let window = app.get_webview_window(&window_label);
-        let Some(window) = window else { return };
+        // The site window may also hold the companion, so the window and the
+        // page in it are resolved separately; the page keeps the window's label.
+        let Some((window, page)) = page_of(&app, &window_label) else { return };
         #[cfg(windows)]
         {
             #[link(name = "user32")]
             extern "system" { fn GetForegroundWindow() -> *mut std::ffi::c_void; }
             if !window.hwnd().is_ok_and(|h| h.0 == unsafe { GetForegroundWindow() }) { return; }
         }
-        let Ok(url) = window.url() else { return };
+        let Ok(url) = page.url() else { return };
         if url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") { return; }
         // Site pages never receive update IPC permissions or release-note HTML.
         static NOTICE_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -698,7 +723,7 @@ fn foreground(app: &AppHandle<Wry>, window_label: Option<&str>) {
     });
 }
 
-fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::WebviewWindow<Wry>, update: &crate::updates::Update) -> Result<bool, String> {
+fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::Window<Wry>, update: &crate::updates::Update) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     return _app.state::<crate::android::Mobile>().update_notice(update);
     #[cfg(windows)]
@@ -720,4 +745,42 @@ fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::WebviewWindow<Wry>
     }
     #[cfg(not(any(windows, target_os = "android")))]
     Err("unsupported platform".into())
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+
+    /// Two webviews in the site window are exactly the state `get_webview_window`
+    /// cannot represent; the page must still be found for foreground notices.
+    #[test]
+    fn the_site_window_and_its_page_are_found_beside_the_companion() {
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        WebviewWindowBuilder::new(&app, SITE, WebviewUrl::External("https://lectures.example.org/a".parse().unwrap()))
+            .build()
+            .unwrap();
+        let window = app.get_window(SITE).expect("the site window");
+        let builder = tauri::webview::WebviewBuilder::new(COMPANION, WebviewUrl::External("https://companion.invalid/".parse().unwrap()));
+        window.add_child(builder, tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(1.0, 1.0)).unwrap();
+        assert!(app.get_webview_window(SITE).is_none(), "two webviews are not a WebviewWindow");
+        let (found, page) = page_of(&app, SITE).expect("the window and its page are still there");
+        assert_eq!((found.label(), page.label()), (SITE, SITE));
+    }
+
+    /// The mock runtime reports every window visible, so the hidden-window
+    /// return is driven on the real desktop in the acceptance run; here the
+    /// page, window and both children must at least resolve together.
+    #[test]
+    fn revealing_the_site_page_needs_the_window_and_the_page_beside_the_companion() {
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        WebviewWindowBuilder::new(&app, SITE, WebviewUrl::External("https://lectures.example.org/a".parse().unwrap()))
+            .build()
+            .unwrap();
+        let window = app.get_window(SITE).expect("the site window");
+        let builder = tauri::webview::WebviewBuilder::new(COMPANION, WebviewUrl::External("https://companion.invalid/".parse().unwrap()));
+        window.add_child(builder, tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(1.0, 1.0)).unwrap();
+        let page = app.get_webview(SITE).expect("the site page");
+        reveal_site(&app, &page).expect("the window and the page are brought forward");
+    }
 }

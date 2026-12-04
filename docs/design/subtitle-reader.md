@@ -38,7 +38,7 @@ A `PlayerSession` is the only playback authority the reader has:
 ```ts
 type PlayerSession = {
   pause(): void;          // pauses and records whether it was playing
-  alive(): boolean;       // the same player, not an ad, not replaced
+  alive(): boolean;       // the same player, no ad transition since, not replaced
   wasPlaying(): boolean;  // refined while the pause lands
   resume(): void;         // only from Return to video
   retire(): void;         // navigation, account change, ad, replacement
@@ -62,7 +62,11 @@ then keeps the answer readable but leaves playback paused.
   submission_id)`.
 - An ordinary right-click, an empty or whitespace-only selection, Escape, or
   a pointer leaving the line sends nothing and resumes a player that was
-  playing.
+  playing. The host also clears the frozen cue on either abort path, so the
+  band follows the clock again instead of holding the cue the gesture began on.
+- While a gesture is in progress the host keeps the cue it pressed, not the
+  cue the latest report names: a report arriving mid-drag must not move the
+  text or the UTF-16 offsets under the pointer.
 - One `submissionId()` is minted per gesture. The backend's duplicate rule
   answers the first request for the same id; the reader also refuses a second
   gesture while a session is open, so a repeated delivery cannot spend twice.
@@ -83,12 +87,15 @@ then keeps the answer readable but leaves playback paused.
   continuous prose, code and equations, and optional visual blocks rendered by
   the existing sandboxed `src/ui/visual/` runtime. Visual state comes from
   P24's `visual_state` and is saved back with P26 at most 16 KiB for the whole
-  conversation.
+  conversation. Its stored keys are `"<turn seq>:<block id>"`: a visual id is
+  unique only inside its answer, so two turns that both name `v1` keep
+  separate states, restored to each turn's own `Answer`.
 - A follow-up textarea and button. A posted follow-up sends only the message
   and a fresh submission id; the backend adds the stored passage and earlier
   turns. Turn numbers are the backend's. A failed follow-up keeps every
-  earlier answer on screen and shows the failure; a context-limit failure
-  offers no retry.
+  earlier answer on screen and shows the failure, then re-reads the stored
+  conversation so an attempt the provider charged before it failed appears
+  with its cost; a context-limit failure offers no retry.
 - The conversation's cost, or `든 비용 일부를 알 수 없음` when any dispatched
   attempt has an unknown cost. Failed attempts that stored no turn are listed
   with their message and known charge.
@@ -98,7 +105,10 @@ then keeps the answer readable but leaves playback paused.
   time, the turn count and the stored cost.
 - Loading, `no_key`, `stale_version`, `context_too_large`, unreachable and
   provider errors with a retry only where a retry is meaningful. A
-  `account_changed` reply retires the session and closes the reader.
+  `account_changed` reply retires the session and closes the reader. The
+  account-change event also replaces the reader instance with a fresh one, so
+  the next account's first report can open a session instead of finding the
+  old account's retired reader.
 - `영상으로 돌아가기` and `닫기` (Escape is Close). Focus moves to the close
   control when the reader opens, and back to the element that opened it when
   it closes without a replacement.
@@ -149,11 +159,18 @@ The site overlay receives only the two narrow commands:
   the active video's geometry, the cue identity (`cue_seq`, digest), the
   player id, navigation generation, playing/ad state, viewport, device pixel
   ratio and font size, and an optional action (`open_select`, `open_history`,
-  `retire`). The command validates the caller, the active video and the
-  account, resolves the served text from the backend (it never accepts
-  transcript text), and cannot create or read an explanation, spend, or read
-  a credential. The reply carries the resolved cue, whether the band or panel
-  is wanted, and whether the app will draw the subtitles itself.
+  `retire`). The command reads the invoking webview's own address and refuses
+  a report whose `page_url` resolves to a different video, so a page cannot
+  borrow another video's subtitles; it validates the account ticket before
+  anything changes, retire included, resolves the served text from the
+  backend (it never accepts transcript text), and cannot create or read an
+  explanation, spend, or read a credential. The reply carries the resolved
+  cue, whether the band or panel is wanted, and whether the app will draw the
+  subtitles itself. A report with no served cue (an ad, a pause between cues,
+  a replaced subtitle version) still carries the player's identity,
+  navigation, playing/ad state and the page's `was_playing` acknowledgement,
+  so the companion can invalidate a pending resume instead of holding the
+  state from before the gap.
 - **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
   companion's own lifecycle. `pause`/`play` carry the player id and
   navigation; the app forwards them to the site overlay as `__vtoPlayback` in
@@ -167,20 +184,27 @@ The site overlay receives only the two narrow commands:
 The child webview is attached to the `site` window and follows its client
 area. That window holds two webviews, so Tauri no longer reports it as a
 `WebviewWindow`; the app addresses the page's webview by its `site` label
-(`get_webview`) for navigation, focus, clearing data and P28 delivery. The
-overlay reports the subtitle band in CSS pixels with the device pixel ratio
-and zoom already applied; the app converts to logical window coordinates,
-clamps the band inside the viewport, and sizes the webview to the band while
-selecting and to the whole window while the reader is expanded.
+(`get_webview`) for navigation, focus, clearing data, foreground notices and
+P28 delivery, and the window itself separately (`get_window`) to show and
+focus it. Reopening a video after the site window was closed during a job
+brings the window back, not only its child page. The overlay reports the
+subtitle band in CSS pixels with the device pixel ratio and zoom already
+applied; a band reported by a frame has its viewport moved into the window's
+coordinates with it, so a visible subtitle is not clamped away against the
+frame's origin. The app converts logical window coordinates, clamps the band
+inside the viewport, and sizes the webview to the band while selecting and to
+the whole window while the reader is expanded; with no served cue the band
+webview is hidden rather than left transparent over the page's controls.
 The companion draws the selected line in the band (so the page's own caption
 stays hidden there) and the same shared reader in panel mode. The captured
 account generation, video key and digest, player identity, navigation
 generation and prior playback state belong to the reading session; a late
 reply from another generation is ignored, and the backend remains the owner
 of durable conversations. Returning to video resumes only the same player
-captured by the selection; Close, Escape, an ad, a navigation, a replaced
-player or an account change leaves it paused. The site page cannot submit a
-selection, read history, spend, or read a key.
+captured by the selection; Close, Escape, a navigation, a replaced player, an
+account change, or an advertisement transition — even one that ends before
+Return — leaves it paused. The site page cannot submit a selection, read
+history, spend, or read a key.
 
 The page-load, navigation, window-resize, DPI and fullscreen handling is in
 `app.rs`; the acceptance evidence under `docs/evidence/subtitle-explainer-reader/`

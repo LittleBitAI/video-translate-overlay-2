@@ -193,13 +193,17 @@ host's retry button is outside the sandbox and stays responsive.
 
 1. Render each stored turn with `<Answer blocks={turn.blocks} …>`; never render a
    model reply from anywhere but stored turns.
-2. Keep `visualStates` keyed by block `id` and persist what `onvisualstate`
-   reports with P26. The answer also keeps what it has seen, so switching
-   between its visual blocks restores their views on its own. P26 accepts at most
-   16 KiB for the whole conversation state, so store only what fits; a visual's
-   own state may be up to 64 KiB and the reader may omit state that would exceed
-   the P26 bound. Debounce saves: a slider drag reports many states. Never call a
-   model to save state; control changes and restoration are local.
+2. Keep the answer's `visualStates` keyed by block `id` and persist what
+   `onvisualstate` reports with P26. An id is unique only inside its answer, so
+   the reader's stored conversation map prefixes each entry with the turn
+   (`<turn seq>:<block id>`) and projects it back to the block ids the turn's
+   own `Answer` uses; two turns that both call a visual `v1` keep separate
+   states. The answer also keeps what it has seen, so switching between its
+   visual blocks restores their views on its own. P26 accepts at most 16 KiB for
+   the whole conversation state, so store only what fits; a visual's own state
+   may be up to 64 KiB and the reader may omit state that would exceed the P26
+   bound. Debounce saves: a slider drag reports many states. Never call a model
+   to save state; control changes and restoration are local.
 3. Restore a saved state by passing it in `visualStates` at mount. A missing
    entry starts from `initial_state`; a stored `null` is restored as null. The
    entries are read as the answer's own map keys, so a valid id that names an

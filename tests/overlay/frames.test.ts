@@ -44,8 +44,10 @@ test('test_a_video_in_an_iframe_gets_the_overlay', async () => {
   expect(deepAll('[data-vto="detect"]', document), 'the teaser has no overlay of its own').toHaveLength(0);
 
   (inFrame()[0] as HTMLButtonElement).click();
-  await expect.poll(() => calls.some((c) => c.method === 'POST'), { timeout: 5_000 }).toBe(true);
-  const post = calls.find((c) => c.method === 'POST')!;
+  // Lifecycle reports (a teaser's retire, then the frame's own P27) may also be
+  // POSTs; the job request is the one this test is about.
+  await expect.poll(() => calls.some((c) => c.method === 'POST' && c.path === '/jobs'), { timeout: 5_000 }).toBe(true);
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/jobs')!;
   expect(post.path).toBe('/jobs');
   // The page's address and title, the frame's media.
   expect(post.body.page_url).toBe(location.href);

@@ -2,7 +2,7 @@
 // the built vto-web host with the existing stand-ins on a fresh data folder,
 // creates the stand-in YouTube lecture, and drives the production screens with
 // Playwright. No network, key or user profile is touched.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -19,6 +19,14 @@ const base = `http://127.0.0.1:${port}`;
 const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
 const receipt = { at: new Date().toISOString(), base, youtube: YT, checks: {} };
 const sha = (data) => createHash('sha256').update(data).digest('hex');
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+// Which source the binary under test was built from, and which tree it ran in.
+receipt.source = {
+  head: git('rev-parse', 'HEAD'),
+  tree: git('rev-parse', 'HEAD^{tree}'),
+  dirty: git('status', '--porcelain').split('\n').filter(Boolean),
+};
+receipt.executable = { path: './target/debug/vto-web.exe', sha256: sha(readFileSync('./target/debug/vto-web.exe')) };
 // The embed the watch screen would load from YouTube, answered locally with the
 // same postMessage protocol, so the capture never reaches the network.
 const EMBED_STUB = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000}</style><script>
@@ -65,6 +73,10 @@ const call = async (method, path, body) => {
 
 try {
   await waitFor(() => fetch(`${base}/`).then((r) => r.status), (s) => s === 200, 'vto-web up');
+  // The running binary names the git revision it was built from: it must be
+  // the source tree this receipt also hashes.
+  receipt.build = (await call('GET', '/build')).body;
+  if (receipt.build?.head !== receipt.source.head) throw new Error(`binary build head ${receipt.build?.head} is not source ${receipt.source.head}`);
   const stand = /stand-ins: .* at (http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1];
   if (!stand) throw new Error('no stand-in base in the host log');
   receipt.stand_in = stand;

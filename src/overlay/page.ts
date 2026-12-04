@@ -86,10 +86,16 @@ function frameOrigin(from: Window): { x: number; y: number } | null {
   return null;
 }
 
-/** A report's boxes are in the frame's viewport; the app's band is in the window's. */
-function intoWindow(body: any, origin: { x: number; y: number }): any {
+/** A report's boxes are in the frame's viewport; the app's band is in the window's.
+ *  The viewport moves with them: clamping the shifted band against the frame's
+ *  origin would hide a subtitle that is visible in the window. */
+export function intoWindow(body: any, origin: { x: number; y: number }): any {
   const shift = (r: any) => (r && typeof r.left === 'number' && typeof r.top === 'number' ? { ...r, left: r.left + origin.x, top: r.top + origin.y } : r);
-  return { ...body, video_rect: shift(body.video_rect), subtitle_rect: shift(body.subtitle_rect) };
+  const v = body.viewport;
+  const viewport = v && typeof v.width === 'number' && typeof v.height === 'number'
+    ? { ...v, left: (typeof v.left === 'number' ? v.left : 0) + origin.x, top: (typeof v.top === 'number' ? v.top : 0) + origin.y }
+    : v;
+  return { ...body, video_rect: shift(body.video_rect), subtitle_rect: shift(body.subtitle_rect), viewport };
 }
 
 /** A rectangle from a message, or nothing seen when it is not one. */

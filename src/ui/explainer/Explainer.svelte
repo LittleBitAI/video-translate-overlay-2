@@ -4,7 +4,7 @@
      bottom sheet, history, follow-ups, costs and visual state live here; the
      watch screen and the Windows companion both mount this one component. -->
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
@@ -274,11 +274,12 @@
   async function send(message = follow): Promise<void> {
     const text = message.trim();
     if (!view || !text || sending) return;
+    const id = view.conversation.id;
     const mine = ++generation;
     sending = true;
     error = null;
     followError = null;
-    const r = await host.request('POST', `/explanations/${view.conversation.id}/turns`, { message: text, submission_id: submissionId() });
+    const r = await host.request('POST', `/explanations/${id}/turns`, { message: text, submission_id: submissionId() });
     if (mine !== generation || retired) return;
     sending = false;
     if (r.status === 200 && r.body?.conversation) {
@@ -292,11 +293,31 @@
     if (r.body?.error === 'context_too_large') {
       followError = { text: '대화가 너무 길어 이어서 물을 수 없습니다. 자막에서 새로 설명을 시작해 주세요.', retry: false };
     }
+    // A provider may charge an attempt that still fails; the stored conversation
+    // is the record of it, so its attempts and cost are read again while the
+    // earlier successful answers and this failure stay on screen.
+    const refresh = await host.request('GET', `/explanations/${id}`);
+    if (mine !== generation || retired) return;
+    if (refresh.status === 200 && refresh.body?.conversation?.id === id) view = refresh.body;
   }
 
-  function onVisual(id: string, state: unknown): void {
+  /** A visual id is unique only inside its answer, so the stored map is keyed by
+   *  the turn as well: two turns may both have `v1` and each keeps its state. */
+  const visualKey = (turn: number, id: string) => `${turn}:${id}`;
+
+  /** The stored entries one answer owns, under the ids its blocks use. */
+  function statesFor(turn: number): Record<string, unknown> {
+    const prefix = `${turn}:`;
+    const states: Record<string, unknown> = {};
+    for (const [key, state] of Object.entries(visualStates)) {
+      if (key.startsWith(prefix)) states[key.slice(prefix.length)] = state;
+    }
+    return states;
+  }
+
+  function onVisual(turn: number, id: string, state: unknown): void {
     if (!view) return;
-    const next = { ...visualStates, [id]: state };
+    const next = { ...visualStates, [visualKey(turn, id)]: state };
     if (jsonBytes(next) > VISUAL_STATE_BYTES) return; // P26 keeps at most 16 KiB.
     visualStates = next;
     pendingVisual = next;
@@ -319,7 +340,12 @@
     retired = true;
     dismiss();
   }
-  window.addEventListener('vto-account-changed', onAccount);
+  // A host may replace this instance for the next account; a listener left on
+  // an unmounted one would keep closing a reader nobody sees.
+  onMount(() => {
+    window.addEventListener('vto-account-changed', onAccount);
+    return () => window.removeEventListener('vto-account-changed', onAccount);
+  });
 
   /** A readonly textarea reports UTF-16 offsets directly, and Shift+arrows select in it. */
   function picked(): { start: number; end: number } | null {
@@ -473,7 +499,11 @@
                   <p class="vto-question" data-feature="explanation-question">{turn.question}</p>
                 {/if}
                 {#if turn.blocks?.version === 1}
-                  <Answer blocks={turn.blocks.blocks} {visualStates} onvisualstate={onVisual} />
+                  <Answer
+                    blocks={turn.blocks.blocks}
+                    visualStates={statesFor(turn.seq)}
+                    onvisualstate={(id, state) => onVisual(turn.seq, id, state)}
+                  />
                 {:else}
                   <p class="vto-muted">저장된 답변의 형식을 읽지 못했습니다.</p>
                 {/if}

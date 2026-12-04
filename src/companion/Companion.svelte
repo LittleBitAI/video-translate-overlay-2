@@ -38,6 +38,9 @@
 
   let report = $state<Report | null>(null);
   let readerOpen = $state(false);
+  // A new reader instance per account generation: a retired one never revives,
+  // and the next account's first report must be able to start a session again.
+  let readerKey = $state(0);
   let explainer = $state<{
     press(cue: Cue): boolean;
     explain(cue: Cue, start: number, end: number): void;
@@ -49,10 +52,23 @@
   let cues = $state<Cue[]>([]);
   let loadedFor = '';
   let session: PlayerSession | null = null;
+  /** The cue the gesture started on: a report arriving mid-drag must not move
+   *  the text under the caret or change the offsets it selects. */
+  let pressed = $state<Cue | null>(null);
 
   const cue = $derived.by<Cue | null>(() => {
     if (!report?.cue_text || report.cue_seq == null) return null;
     return { seq: report.cue_seq, start_ms: report.cue_start_ms ?? 0, end_ms: report.cue_end_ms ?? 0, text_ko: report.cue_text };
+  });
+  const bandCue = $derived(pressed ?? cue);
+  /** Advertisement transitions, not the current flag: one seen during a
+   *  reading session invalidates its pending resume for good. */
+  let adEpoch = $state(0);
+  let adBefore = false;
+  $effect(() => {
+    const now = !!report?.ad;
+    if (now && !adBefore) adEpoch++;
+    adBefore = now;
   });
 
   const bandStyle = $derived.by(() => {
@@ -69,21 +85,19 @@
     if (!report?.player) return null;
     const player = report.player;
     const navigation = report.navigation ?? 0;
+    const epoch = adEpoch;
     let was = !!report.playing;
     let dead = false;
+    const same = () => !!report && report.player === player && (report.navigation ?? 0) === navigation && adEpoch === epoch && !report.ad;
     const next: PlayerSession = {
       pause() {
         was = !!report?.playing;
         action({ action: 'pause', player, navigation });
       },
-      alive() {
-        return !dead && !!report && report.player === player && (report.navigation ?? 0) === navigation && !report.ad;
-      },
+      alive() { return !dead && same(); },
       wasPlaying() { return was; },
       resume() {
-        if (!dead && was && report && report.player === player && (report.navigation ?? 0) === navigation && !report.ad) {
-          action({ action: 'play', player, navigation });
-        }
+        if (!dead && was && same()) action({ action: 'play', player, navigation });
       },
       retire() { dead = true; },
       note(playing: boolean) { was = playing; },
@@ -96,7 +110,7 @@
     request,
     videoKey: () => report?.video_key ?? null,
     digest: () => report?.subtitle_version_digest ?? null,
-    currentCue: () => cue,
+    currentCue: () => bandCue,
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin,
     expanded: (open) => {
@@ -122,9 +136,11 @@
     // A replaced player, a navigation or an ad invalidates the reading session's
     // pending resume; the stored answer stays readable.
     if (previous && next && next.player && previous.player && next.player !== previous.player && readerOpen) explainer?.dismiss();
+    if (previous && next && (previous.player !== next.player || (previous.navigation ?? 0) !== (next.navigation ?? 0))) pressed = null;
     report = next;
     if (!next?.active) {
       explainer?.dismiss();
+      pressed = null;
       readerOpen = false;
       report = null;
       return;
@@ -142,6 +158,10 @@
     session = null;
     report = null;
     readerOpen = false;
+    pressed = null;
+    // The closed reader belongs to the account that just changed; the next
+    // report must be able to open one for the account now in use.
+    readerKey++;
   }
 
   onMount(() => {
@@ -169,25 +189,43 @@
 
   function press(c: Cue): boolean {
     // The controller calls host.begin(), which records the session here too.
-    return explainer?.press(c) ?? false;
+    const ok = explainer?.press(c) ?? false;
+    if (ok) pressed = c;
+    return ok;
+  }
+
+  /** An empty or cancelled drag sends nothing and lets the live cue return. */
+  function abortSelection(): void {
+    explainer?.abort();
+    pressed = null;
+  }
+
+  function closed(): void {
+    pressed = null;
+    readerOpen = false;
   }
 </script>
 
 <div class="vto-companion" class:panel={readerOpen}>
-  {#if !readerOpen && cue}
+  {#if !readerOpen && bandCue}
     <SelectionBand
-      cue={cue}
+      cue={bandCue}
       interactive
       textClass="vto-cue"
       textStyle={bandStyle}
       feature="companion-subtitle"
       onfreeze={press}
-      onselect={(c, start, end) => explainer?.explain(c, start, end)}
-      onempty={() => explainer?.abort()}
-      oncancel={() => explainer?.abort()}
+      onselect={(c, start, end) => {
+        explainer?.explain(c, start, end);
+        pressed = null;
+      }}
+      onempty={abortSelection}
+      oncancel={abortSelection}
     />
   {/if}
-  <Explainer bind:this={explainer} {host} onclosed={() => (readerOpen = false)} />
+  {#key readerKey}
+    <Explainer bind:this={explainer} {host} onclosed={closed} />
+  {/key}
 </div>
 
 <style>

@@ -4,7 +4,8 @@
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../../src/ui/app.css';
-import { $, api, button, calls, open, text, type as typeInto } from './fake';
+import { $, $$, api, button, calls, open, text, type as typeInto } from './fake';
+import { PROCESS } from './visual-fixtures';
 
 const FILE = 'https://media.example.org/lectures/attention.mp4';
 const DIGEST = 'a'.repeat(64);
@@ -108,20 +109,33 @@ test('a right-drag selects the exact UTF-16 range, pauses, and sends one request
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
-test('an ordinary right-click or a cancelled drag sends nothing and resumes the player', async () => {
+test('an ordinary right-click or a cancelled drag sends nothing, unfreezes the cue and resumes the player', async () => {
   const { root, video } = await ready(() => [404, {}]);
+  let now = 12.5;
+  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => now, set: () => {} });
   const { play } = playback(video);
-  const line = $(root, '[data-feature="watch-subtitles"]')!;
-  rightClick(line, 2);
+  const band = () => $(root, '[data-feature="watch-subtitles"]');
+  rightClick(band()!, 2);
   expect(creates()).toHaveLength(0);
   expect(play).toHaveBeenCalledTimes(1);
-  // A cancelled drag (Escape while dragging) is the same: no request, the player continues.
-  const from = pointAt(line, 2, 'start');
+  // The frozen cue is released: outside it, the band follows the clock again.
+  now = 30_000;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()).toBeNull());
+  now = 12.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()?.textContent).toBe(CUE.text_ko));
+  // A cancelled drag (Escape while dragging) is the same: no request, the player
+  // continues, and the cue is not held on the band.
+  const from = pointAt(band()!, 2, 'start');
   window.dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: from.x, clientY: from.y, pointerId: 9, bubbles: true }));
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: from.x, clientY: from.y, pointerId: 9, bubbles: true }));
   expect(creates()).toHaveLength(0);
   expect(play).toHaveBeenCalledTimes(2);
+  now = 30_000;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()).toBeNull());
 });
 
 test('a repeated delivery of one gesture sends one paid request', async () => {
@@ -177,7 +191,7 @@ test('the keyboard action opens the same selection controls without a mouse gest
 test('history reads a stored conversation and its visual state with no model call', async () => {
   const program = "function init(input){return {state:input,view:{tag:'div',text:'값 '+String(input&&input.n)}};} function update(state,event){return {state:state,view:{tag:'div',text:'값 '+String(state&&state.n)}};}";
   const saved = view({
-    visual_state: { v1: { n: 7 } },
+    visual_state: { '0:v1': { n: 7 } },
     turns: [{ seq: 0, question: null, blocks: { version: 1, blocks: [{ kind: 'prose', text: '그래프를 봅니다.' }, { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림을 그리지 못했습니다.', program, initial_state: { n: 1 } }] }, attempt_id: 'reader-1', created_at: '2026-12-04T00:00:00Z' }],
   });
   const { root } = await ready((c) => {
@@ -233,6 +247,69 @@ test('a follow-up uses the stored conversation and keeps earlier answers when it
   expect(text(root)).toContain('가중치 합이기 때문입니다.');
 });
 
+test('a failed follow-up refreshes the stored charges and keeps the earlier answers', async () => {
+  let stored = view();
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, view()];
+    if (c.method === 'POST' && c.path === '/explanations/0123456789abcdef0123456789abcdef/turns') {
+      // The provider charged the attempt before it failed; the store records it.
+      stored = view({
+        attempts: [
+          view().attempts[0],
+          { id: 'failed-turn', kind: 'followup', state: 'failed', error: 'provider', message: '지금은 설명을 받을 수 없습니다.', input_amount: 200, output_amount: 0, cost_krw: 1.2, model: 'gemini-3.8-flash', created_at: 'x', updated_at: 'x' },
+        ],
+        cost_krw: 4.6,
+      });
+      return [503, { error: 'explanation_unavailable', message: '지금은 설명을 받을 수 없습니다.' }];
+    }
+    if (c.method === 'GET' && c.path === '/explanations/0123456789abcdef0123456789abcdef' && stored.cost_krw === 4.6) return [200, stored];
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  const input = $(root, '[data-feature="explanation-follow-up"]') as HTMLTextAreaElement;
+  const send = $(root, '[data-feature="explanation-send"]') as HTMLButtonElement;
+  typeInto(input, '왜 그런가요?');
+  await vi.waitFor(() => expect(send.disabled).toBe(false));
+  send.click();
+  await vi.waitFor(() => expect(text(root)).toContain('지금은 설명을 받을 수 없습니다.'), { timeout: 5_000, interval: 20 });
+  // The stored attempt's charge is shown; the successful answer is still there.
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-cost"]')!)).toBe('든 비용 4.6원'), { timeout: 5_000, interval: 20 });
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+});
+
+test('each turn keeps its own visual state under the same block id', async () => {
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림을 그리지 못했습니다.', program: PROCESS, initial_state: { step: 0 } };
+  const turn = (seq: number, question: string | null, prose: string) => ({
+    seq, question, blocks: { version: 1, blocks: [{ kind: 'prose', text: prose }, block] }, attempt_id: `reader-${seq}`, created_at: '2026-12-04T00:00:00Z',
+  });
+  let saved: any = null;
+  const twoTurns = view({
+    turns: [turn(0, null, '첫 답변'), turn(1, '이어서?', '둘째 답변')],
+    visual_state: { '0:v1': { step: 2 }, '1:v1': { step: 0 } },
+  });
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, twoTurns];
+    if (c.method === 'PUT' && c.path === '/explanations/0123456789abcdef0123456789abcdef/visual-state') {
+      saved = c.body;
+      return [200, { conversation_id: '0123456789abcdef0123456789abcdef', visual_state: c.body.state }];
+    }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect($$(root, '[data-feature="explanation-answer"]')).toHaveLength(2), { timeout: 10_000 });
+  const answers = $$(root, '[data-feature="explanation-answer"]');
+  // One visual runs at a time across the conversation; the newer answer holds
+  // the slot first, restoring its own turn's state.
+  await vi.waitFor(() => expect(text(answers[1])).toContain('현재 단계: 1'), { timeout: 10_000 });
+  // Activating the older answer restores the older turn's state for the same id.
+  [...answers[0].querySelectorAll('button')].find((b) => text(b) === '그림 보기')!.click();
+  await vi.waitFor(() => expect(text(answers[0])).toContain('현재 단계: 3'), { timeout: 10_000 });
+  [...answers[0].querySelectorAll('button')].find((b) => text(b) === '다음')!.click();
+  await vi.waitFor(() => expect(text(answers[0])).toContain('현재 단계: 4'), { timeout: 10_000 });
+  await vi.waitFor(() => expect(saved?.state).toEqual({ '0:v1': { step: 3 }, '1:v1': { step: 0 } }), { timeout: 10_000 });
+});
+
 test('the reader says when part of the charge is unknown', async () => {
   const unknown = view({ attempts: [{ id: 'reader-1', kind: 'initial', state: 'succeeded', error: null, message: null, input_amount: null, output_amount: null, cost_krw: null, model: 'gemini-3.8-flash', created_at: 'x', updated_at: 'x' }], cost_krw: 0 });
   const { root } = await ready(() => [200, unknown]);
@@ -247,6 +324,23 @@ test('an ad (a changed player length) invalidates the pending resume', async () 
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 30, set: () => {} });
   video.dispatchEvent(new Event('durationchange'));
+  button(root, '영상으로 돌아가기').click();
+  expect(player.play).not.toHaveBeenCalled();
+});
+
+test('an advertisement that ends before Return still invalidates the pending resume', async () => {
+  const { root, video } = await ready(() => [200, view()]);
+  const player = playback(video);
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  // The ad's length appears, then the lecture's returns: a transition happened,
+  // so the player that was playing before selection is no longer resumable.
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 30, set: () => {} });
+  video.dispatchEvent(new Event('durationchange'));
+  await new Promise((r) => setTimeout(r, 100));
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 60, set: () => {} });
+  video.dispatchEvent(new Event('durationchange'));
+  await new Promise((r) => setTimeout(r, 100));
   button(root, '영상으로 돌아가기').click();
   expect(player.play).not.toHaveBeenCalled();
 });

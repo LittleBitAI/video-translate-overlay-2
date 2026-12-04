@@ -124,11 +124,21 @@
   $effect(() => onplaying?.(ready));
   const ad = $derived(mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
   const cue = $derived(ready && !ad ? findCue(cues, timeMs) : undefined);
+  /** Counts advertisement transitions: once one happens, a reading session's
+   *  pending resume is dead for good, even after the lecture comes back. */
+  let adEpoch = $state(0);
+  let adBefore = false;
+  $effect(() => {
+    if (ad && !adBefore) adEpoch++;
+    adBefore = ad;
+  });
 
   // ---- the shared explanation reader
   let digest = $state<string | null>(null);
   let frozenCue = $state<Cue | null>(null);
   let readerOpen = $state(false);
+  /** A fresh reader for the account now in use; a retired one never revives. */
+  let readerKey = $state(0);
   let explainer = $state<{
     press(cue: Cue): boolean;
     explain(cue: Cue, start: number, end: number): void;
@@ -140,6 +150,9 @@
 
   /** The reading session's captured player: this <video>, or the YouTube embed. */
   function beginSession(): PlayerSession | null {
+    // An advertisement before this point has already been counted into the epoch.
+    const epoch = adEpoch;
+    const same = () => adEpoch === epoch && !ad;
     const el = video;
     if (el) {
       let was = false;
@@ -149,9 +162,9 @@
           was = !el.paused;
           try { el.pause(); } catch { /* already gone */ }
         },
-        alive() { return !dead && el.isConnected && video === el && !ad; },
+        alive() { return !dead && el.isConnected && video === el && same(); },
         wasPlaying() { return was; },
-        resume() { if (!dead && was && el.isConnected && video === el && !ad) el.play().catch(() => {}); },
+        resume() { if (!dead && was && el.isConnected && video === el && same()) el.play().catch(() => {}); },
         retire() { dead = true; },
       };
     }
@@ -161,9 +174,9 @@
       let dead = false;
       return {
         pause() { was = e.playing(); e.pause(); },
-        alive() { return !dead && e.alive() && !ad; },
+        alive() { return !dead && e.alive() && same(); },
         wasPlaying() { return was; },
-        resume() { if (!dead && was && e.alive() && !ad) e.play(); },
+        resume() { if (!dead && was && e.alive() && same()) e.play(); },
         retire() { dead = true; },
       };
     }
@@ -184,6 +197,12 @@
     explainer?.dismiss();
     frozenCue = null;
     readerOpen = false;
+  }
+
+  /** An empty or cancelled drag: no reader, and the band follows the live cue again. */
+  function abortSelection() {
+    explainer?.abort();
+    frozenCue = null;
   }
 
   async function loadSubtitles(videoKey: string) {
@@ -296,6 +315,7 @@
       deletionToken = null; subs = 'none'; look = 'failed';
       notice = { text:'계정 상태가 바뀌었습니다. 앱에서 영상을 다시 열어 주세요.' };
       dismissReader();
+      readerKey++;
       if (timer) clearTimeout(timer);
     };
     window.addEventListener('vto-account-changed', accountChanged);
@@ -428,8 +448,8 @@
         return ok;
       }}
       onselect={(c, start, end) => explainer?.explain(c, start, end)}
-      onempty={() => explainer?.abort()}
-      oncancel={() => explainer?.abort()}
+      onempty={abortSelection}
+      oncancel={abortSelection}
     />
   {:else if !ready && look === 'done' && subs === 'none'}
     <!-- Where the subtitles will be; they come only once the whole job is done (R11). -->
@@ -438,7 +458,9 @@
     </p>
   {/if}
 
-  <Explainer bind:this={explainer} {host} onclosed={() => (frozenCue = null)} />
+  {#key readerKey}
+    <Explainer bind:this={explainer} {host} onclosed={() => (frozenCue = null)} />
+  {/key}
 </div>
 <!-- A narrow video image cannot hold the status panel and the controls on one row: it goes below the frame, as on a phone. -->
 <div class="mt-2 {areaWidth >= 480 ? 'sm:hidden' : ''}">{@render panel()}</div>
