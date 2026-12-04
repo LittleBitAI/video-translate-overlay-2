@@ -51,6 +51,9 @@ public static class Native {
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
@@ -166,6 +169,21 @@ function Get-Info([IntPtr]$h) {
   }
 }
 
+# Windows refuses SetForegroundWindow to a background process. Attaching to the
+# foreground thread's input queue and activating the window is the supported
+# way in; SwitchToThisWindow and one Alt tap cover the cases the attach misses.
+function Set-Front([IntPtr]$h) {
+  $fg = [Native]::GetForegroundWindow()
+  $fgThread = [Native]::GetWindowThreadProcessId($fg, [IntPtr]::Zero)
+  $mine = [Native]::GetCurrentThreadId()
+  $attached = [Native]::AttachThreadInput($mine, $fgThread, $true)
+  [Native]::SetForegroundWindow($h) | Out-Null
+  [Native]::BringWindowToTop($h) | Out-Null
+  [Native]::SwitchToThisWindow($h, $true)
+  if ($attached) { [Native]::AttachThreadInput($mine, $fgThread, $false) | Out-Null }
+}
+function Front-Root { [Native]::GetAncestor([Native]::GetForegroundWindow(), 2) }
+
 $h = [Native]::Find($Title)
 switch ($Action) {
   'scale' {
@@ -204,27 +222,30 @@ switch ($Action) {
         [ordered]@{ moved = $ok; window = (Get-Info $h) } | ConvertTo-Json -Compress -Depth 6
       }
       'capture' {
-        # The compositor copies whatever is on top, and SetForegroundWindow is
-        # refused whenever the session focused another app. Attach to the
-        # foreground thread's input queue, activate this window, then raise it
-        # above every other window for the pixels; the checks below refuse a
-        # receipt whose image could be someone else's window.
+        # The compositor copies whatever is on top, so the capture is only
+        # evidence when this window is the foreground window: raise it, and
+        # refuse the receipt if another window still covers it.
         [Native]::ShowWindow($h, 5) | Out-Null
-        $fg = [Native]::GetForegroundWindow()
-        $fgThread = [Native]::GetWindowThreadProcessId($fg, [IntPtr]::Zero)
-        $mine = [Native]::GetCurrentThreadId()
-        $attached = [Native]::AttachThreadInput($mine, $fgThread, $true)
-        [Native]::SetForegroundWindow($h) | Out-Null
-        if ($attached) { [Native]::AttachThreadInput($mine, $fgThread, $false) | Out-Null }
         $topmost = 0x0001 -bor 0x0002 -bor 0x0040   # NOSIZE | NOMOVE | SHOWWINDOW
+        Set-Front $h
         [Native]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, $topmost) | Out-Null   # HWND_TOPMOST
-        Start-Sleep -Milliseconds 700
+        Start-Sleep -Milliseconds 600
+        if ((Front-Root) -ne $h) {
+          # A real key event ends the foreground lock, as a user's click would.
+          [Native]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)   # VK_MENU down
+          Set-Front $h
+          [Native]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)   # VK_MENU up
+          Start-Sleep -Milliseconds 400
+        }
         $info = Get-Info $h
-        $foregroundRoot = [Native]::GetAncestor([Native]::GetForegroundWindow(), 2)   # GA_ROOT
+        $foregroundRoot = Front-Root
         try {
           if ([Native]::IsIconic($h)) { throw "the window is minimized" }
           if (-not $info.visible) { throw "the window is not visible" }
-          if ($foregroundRoot -ne $h) { throw "another window is in front (foreground root $foregroundRoot, hwnd $($h.ToInt64()))" }
+          if ($foregroundRoot -ne $h) {
+            $fg = [Native]::GetForegroundWindow()
+            throw "another window is in front: '$([Native]::Text($fg))' [$([Native]::Class($fg))] root $foregroundRoot, hwnd $($h.ToInt64())"
+          }
           $b = $info.bounds
           $bmp = New-Object System.Drawing.Bitmap $b.width, $b.height
           $g = [System.Drawing.Graphics]::FromImage($bmp)
