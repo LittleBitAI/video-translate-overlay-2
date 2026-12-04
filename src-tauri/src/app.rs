@@ -27,6 +27,9 @@ struct CompanionSlot {
     /// finished load may retire the slot only when another document owns it,
     /// and a report may deliver only while its own document is current.
     owner: Option<u64>,
+    /// The account generation the saved report belongs to. An account change
+    /// retires the cache and every pending mutation for the old generation.
+    account: Option<u64>,
 }
 
 impl CompanionSlot {
@@ -82,6 +85,14 @@ fn mutation_is_current(document: Option<u64>, current: u64) -> bool {
 /// been replaced retires nothing (the newer document's own load decides).
 fn load_finished_retires(current: u64, finished: u64, owner: Option<u64>) -> bool {
     current == finished && owner != Some(finished)
+}
+
+/// Whether a companion mutation's captured account generation may still act: a
+/// report that names an account may be delivered only while the app still
+/// serves that generation. A report without one (an accountless host) has only
+/// the document check; account transitions also clear the native cache.
+fn account_is_current(account: Option<u64>, current: Option<u64>) -> bool {
+    account.is_none_or(|account| current == Some(account))
 }
 
 /// The window and the page inside it. A window that also holds the companion is
@@ -173,6 +184,21 @@ impl TauriBrowser {
         Ok(())
     }
 
+    /// The account generation the app currently serves, if it can be read.
+    fn current_account(&self) -> Option<u64> {
+        let app = app(&self.0).ok()?;
+        let core = app.try_state::<Arc<Core>>()?;
+        core.account.status().ok().map(|status| status.generation)
+    }
+
+    /// Whether a companion mutation for `document` under `account` may still
+    /// happen: both are re-read at the slot, after any wait, so a mutation
+    /// whose document or account was replaced is discarded. `None` is the
+    /// browser host (no site document) or a report that carried no ticket.
+    fn mutation_allowed(&self, document: Option<u64>, account: Option<u64>) -> bool {
+        mutation_is_current(document, self.document_generation()) && account_is_current(account, self.current_account())
+    }
+
     fn send(&self, _app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
         let Some(view) = slot.webview.as_ref() else { return Ok(()) };
         let Some(report) = slot.last.clone() else { return Ok(()) };
@@ -185,6 +211,20 @@ impl Browser for TauriBrowser {
         eval_all(app(&self.0)?, "window.dispatchEvent(new Event('vto-library-changed'))")
     }
     fn invalidate_account(&self, generation: u64) -> Result<(), String> {
+        // Cached companion state and pending mutations belong to the account
+        // that was retired: drop the cache before any page hears about the
+        // change, so a ready replay cannot restore its cue or reader.
+        {
+            let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(view) = slot.webview.as_ref() {
+                let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
+                let _ = view.hide();
+            }
+            slot.last = None;
+            slot.panel = false;
+            slot.owner = None;
+            slot.account = None;
+        }
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-account-changed',{{detail:{generation}}}))"))
     }
     fn open_download(&self, url: &str) -> Result<(), String> {
@@ -246,7 +286,7 @@ impl Browser for TauriBrowser {
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
         // An app-driven navigation drops the companion regardless of the
         // generation it is about to replace.
-        self.companion_retire(None);
+        self.companion_retire(None, None);
         // A grant belongs to the document that earned it. The page-load
         // handler also clears it for navigation the app does not drive; this
         // covers the navigation before its document starts.
@@ -266,11 +306,11 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_report(&self, document: Option<u64>, report: &serde_json::Value) -> Result<bool, String> {
+    fn companion_report(&self, document: Option<u64>, account: Option<u64>, report: &serde_json::Value) -> Result<bool, String> {
         let app = app(&self.0)?;
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !mutation_is_current(document, self.document_generation()) {
-            vto::log("companion report discarded: the document that sent it was replaced");
+        if !self.mutation_allowed(document, account) {
+            vto::log("companion report discarded: the document or account that sent it was replaced");
             return Ok(true);
         }
         if slot.failed {
@@ -290,13 +330,14 @@ impl Browser for TauriBrowser {
             }
         }
         // Creating the webview can wait on the UI thread: re-read the document
-        // at the write, not only on entry to the slot.
-        if !mutation_is_current(document, self.document_generation()) {
-            vto::log("companion report discarded: the document that sent it was replaced");
+        // and the account at the write, not only on entry to the slot.
+        if !self.mutation_allowed(document, account) {
+            vto::log("companion report discarded: the document or account that sent it was replaced");
             return Ok(true);
         }
         slot.last = Some(report.clone());
         slot.owner = document;
+        slot.account = account;
         let action = report["action"].as_str().filter(|a| !a.is_empty());
         let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
         if action == Some("open_history") || (action == Some("open_select") && has_cue) {
@@ -311,9 +352,9 @@ impl Browser for TauriBrowser {
         }
         if slot.ready {
             // Placement can wait on the window: the payload may only be sent
-            // while the document that produced it is still current.
-            if !mutation_is_current(document, self.document_generation()) {
-                vto::log("companion report discarded: the document that sent it was replaced");
+            // while the document and account that produced it are current.
+            if !self.mutation_allowed(document, account) {
+                vto::log("companion report discarded: the document or account that sent it was replaced");
                 return Ok(true);
             }
             if let Err(e) = self.send(app, &mut slot) {
@@ -332,10 +373,10 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_hide(&self, document: Option<u64>) -> bool {
+    fn companion_hide(&self, document: Option<u64>, account: Option<u64>) -> bool {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !mutation_is_current(document, self.document_generation()) {
-            vto::log("companion hide discarded: the document that sent it was replaced");
+        if !self.mutation_allowed(document, account) {
+            vto::log("companion hide discarded: the document or account that sent it was replaced");
             return false;
         }
         if slot.webview.is_none() || slot.failed {
@@ -350,6 +391,7 @@ impl Browser for TauriBrowser {
         slot.last = None;
         slot.panel = false;
         slot.owner = None;
+        slot.account = None;
         slot.ready
     }
 
@@ -358,15 +400,17 @@ impl Browser for TauriBrowser {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // The companion may have finished loading after the site document that
-        // last reported was replaced: its saved report is not this document's.
-        if slot.owner.is_some_and(|owner| owner != self.document_generation()) {
-            vto::log("companion ready: the last report belongs to a replaced document");
+        // last reported was replaced, or after its account retired: the saved
+        // report is neither's to replay.
+        if !self.mutation_allowed(slot.owner, slot.account) {
+            vto::log("companion ready: the last report belongs to a replaced document or account");
             if let Some(view) = slot.webview.as_ref() {
                 let _ = view.hide();
             }
             slot.last = None;
             slot.panel = false;
             slot.owner = None;
+            slot.account = None;
         }
         slot.ready = true;
         if let Err(e) = self.place(&app, &mut slot) {
@@ -374,16 +418,17 @@ impl Browser for TauriBrowser {
             return;
         }
         // Placement can wait on the window: re-read the saved report's owner
-        // before the replay, so a document replaced during the wait gets no
-        // cue or opener from the previous one.
-        if !mutation_is_current(slot.owner, self.document_generation()) {
-            vto::log("companion ready discarded: the document that reported was replaced");
+        // and account before the replay, so a replacement during the wait gets
+        // no cue or opener from the previous document or account.
+        if !self.mutation_allowed(slot.owner, slot.account) {
+            vto::log("companion ready discarded: the document or account that reported was replaced");
             if let Some(view) = slot.webview.as_ref() {
                 let _ = view.hide();
             }
             slot.last = None;
             slot.panel = false;
             slot.owner = None;
+            slot.account = None;
             return;
         }
         if let Err(e) = self.send(&app, &mut slot) {
@@ -423,10 +468,10 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_retire(&self, document: Option<u64>) {
+    fn companion_retire(&self, document: Option<u64>, account: Option<u64>) {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !mutation_is_current(document, self.document_generation()) {
-            vto::log("companion retire discarded: the document that sent it was replaced");
+        if !self.mutation_allowed(document, account) {
+            vto::log("companion retire discarded: the document or account that sent it was replaced");
             return;
         }
         if let Some(view) = slot.webview.as_ref() {
@@ -436,6 +481,7 @@ impl Browser for TauriBrowser {
         slot.last = None;
         slot.panel = false;
         slot.owner = None;
+        slot.account = None;
     }
 
     #[cfg(windows)]
@@ -460,6 +506,7 @@ impl Browser for TauriBrowser {
         slot.last = None;
         slot.panel = false;
         slot.owner = None;
+        slot.account = None;
         if shown {
             vto::log("companion retired: the previous document's companion");
         }
@@ -1017,7 +1064,7 @@ mod window_tests {
                 *self.document.lock().unwrap() += 1;
                 *self.grant.lock().unwrap() = None;
             }
-            fn companion_retire(&self, _document: Option<u64>) { self.calls.lock().unwrap().push("retire".into()); }
+            fn companion_retire(&self, _document: Option<u64>, _account: Option<u64>) { self.calls.lock().unwrap().push("retire".into()); }
             fn companion_load_finished(&self, document: u64) {
                 self.calls.lock().unwrap().push(format!("load-finished:{document}"));
             }
@@ -1083,6 +1130,23 @@ mod window_tests {
         let cases = [(Some(4), 4, true), (Some(4), 5, false), (Some(0), 0, true), (None, 9, true)];
         for (document, current, allowed) in cases {
             assert_eq!(mutation_is_current(document, current), allowed, "{document:?} against {current}");
+        }
+    }
+
+    /// A cached or delayed report also carries the account generation it was
+    /// accepted under; a retirement moves it, so the report is discarded. A
+    /// report with no ticket (an accountless host) has only the document rule.
+    #[test]
+    fn a_companion_mutation_needs_its_account_to_still_be_current() {
+        let cases = [
+            (Some(4), Some(4), true, "the same account"),
+            (Some(4), Some(5), false, "a signed-out or signed-in account"),
+            (Some(4), None, false, "an account whose status cannot be read"),
+            (None, Some(5), true, "a report that carried no ticket"),
+            (None, None, true, "an accountless host"),
+        ];
+        for (account, current, allowed, what) in cases {
+            assert_eq!(account_is_current(account, current), allowed, "{what}");
         }
     }
 

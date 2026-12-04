@@ -615,6 +615,32 @@ try {
   await new Promise((r) => setTimeout(r, 400));
   receipt.steps.account_left_paused = await site.evaluate(() => document.querySelector('video').paused);
 
+  // The cached companion report belonged to the retired account: a ready
+  // replay must not restore its cue, band or reader.
+  receipt.steps.account_ready_replay = await companion.evaluate(async () => {
+    const before = {
+      reader: !!document.querySelector('[data-feature="explanation-reader"]'),
+      band: !!document.querySelector('[data-feature="companion-subtitle"]'),
+    };
+    let reply;
+    try {
+      reply = await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'ready' } });
+    } catch (e) {
+      reply = { error: String(e?.message ?? e?.error ?? e) };
+    }
+    await new Promise((r) => setTimeout(r, 800));
+    return {
+      before,
+      reply,
+      reader: !!document.querySelector('[data-feature="explanation-reader"]'),
+      band: !!document.querySelector('[data-feature="companion-subtitle"]'),
+      text: document.body.innerText.slice(0, 120),
+    };
+  });
+  if (receipt.steps.account_ready_replay.reader || receipt.steps.account_ready_replay.band) {
+    throw new Error(`the ready replay restored the retired account's state: ${JSON.stringify(receipt.steps.account_ready_replay)}`);
+  }
+
   // Restart: the stored answer and visual state reopen with no model call.
   await browser.close();
   app.kill();

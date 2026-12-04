@@ -376,11 +376,34 @@ PASS (reader kept, `readyState` interactive then complete), and `browser.mjs
 4984 artifacts/reader-browser-final14` → PASS (`vto-web.exe`
 `9ad2d7b2…36df35db`, 12,760,576 bytes).
 
+Round 9 closed the account dimension of the same ownership. Companion
+ownership carried only the site-document generation, which an account change
+does not move: `invalidate_account` broadcast a JavaScript event but left
+`CompanionSlot.last` intact, so the companion's `ready` replay restored the
+retired account's cached cue or opener; a report that passed its ticket check
+before sign-out but waited for the slot also delivered after it. The cache now
+carries the account generation it was produced under, `invalidate_account`
+drops the cache and hides the companion before the broadcast, and every
+mutation — report, hide, retire, and the ready replay before and after
+placement — re-reads the account (`account_is_current`) as well as the
+document, discarding a report whose account retired. A report that carried no
+ticket keeps only the document rule; account transitions clear the cache for
+it too. Tests:
+`a_companion_mutation_discarded_when_its_account_retires_is_refused_for_every_form`
+(report/hide/retire table) — companion 20 passed;
+`app::window_tests::a_companion_mutation_needs_its_account_to_still_be_current`
+(the account decision table, including an unreadable status) — window 6
+passed; commands 5 passed. The account step of the Windows acceptance now
+signs out and then invokes the companion's `ready` action, requiring the
+retired account's band and reader not to return (`account_ready_replay`);
+`account-left-paused` still checks the immediate closure.
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
-닫지 않게 한다", and the round-8 commit "설명 읽기의 P27 보고서가 파견 전에 읽은
-문서 세대를 끝까지 들고 가게 한다".
+닫지 않게 한다", the round-8 commit "설명 읽기의 P27 보고서가 파견 전에 읽은
+문서 세대를 끝까지 들고 가게 한다", and the round-9 commit "설명 읽기의 동반 화면
+보고가 은퇴한 계정의 상태를 되살리지 못하게 한다".
 
 ## Unresolved limits
 

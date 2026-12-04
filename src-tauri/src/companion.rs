@@ -268,7 +268,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
         if replaced(core, document) {
             return Err(denied());
         }
-        retire(core, document);
+        retire(core, document, generation);
         // The mutation can wait for the companion slot: re-read the document
         // in case it was replaced during the wait.
         if replaced(core, document) {
@@ -292,7 +292,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
         if replaced(core, document) {
             return Err(denied());
         }
-        let active = core.svc.browser.companion_hide(document);
+        let active = core.svc.browser.companion_hide(document, generation);
         if replaced(core, document) {
             return Err(denied());
         }
@@ -319,7 +319,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
     if replaced(core, document) {
         return Err(denied());
     }
-    let overlay_subtitles = core.svc.browser.companion_report(document, &body).unwrap_or(true);
+    let overlay_subtitles = core.svc.browser.companion_report(document, generation, &body).unwrap_or(true);
     // The companion mutation can wait for its slot: a replacement during that
     // wait discarded it, and the stale report gets the same refusal.
     if replaced(core, document) {
@@ -329,10 +329,11 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
 }
 
 /// The site page went away, or the app has nothing left to show over it.
-/// `document` is the invoking document, so a retire that waited for the
-/// companion slot cannot close the next document's reader.
-pub fn retire(core: &Core, document: Option<u64>) {
-    core.svc.browser.companion_retire(document);
+/// `document` and `account` are the invoking report's generations, so a retire
+/// that waited for the companion slot cannot close the next document's or
+/// account's reader.
+pub fn retire(core: &Core, document: Option<u64>, account: Option<u64>) {
+    core.svc.browser.companion_retire(document, account);
 }
 
 /// The message the site page's overlay hears when the companion pauses or
@@ -445,14 +446,23 @@ mod tests {
         /// Simulates the document being replaced while the companion slot
         /// mutation waits: the mutation is entered, then the document moves.
         replace_on_mutation: Arc<Mutex<bool>>,
+        /// The account the fake companion serves, and the sign-out that lands
+        /// while a mutation waits for the slot.
+        account: Arc<Mutex<Option<u64>>>,
+        retire_account_on_mutation: Arc<Mutex<bool>>,
     }
 
     impl Capture {
-        fn mutate(&self, document: Option<u64>) -> bool {
+        fn mutate(&self, document: Option<u64>, account: Option<u64>) -> bool {
             if *self.replace_on_mutation.lock().unwrap() && document.is_some() {
                 self.forget_video_grant();
             }
+            if *self.retire_account_on_mutation.lock().unwrap() && account.is_some() {
+                let mut current = self.account.lock().unwrap();
+                *current = current.and_then(|generation| generation.checked_add(1)).or(Some(1));
+            }
             document.is_none_or(|document| self.document_generation() == document)
+                && account.is_none_or(|account| *self.account.lock().unwrap() == Some(account))
         }
     }
 
@@ -488,15 +498,15 @@ mod tests {
             }
             *self.allow.lock().unwrap()
         }
-        fn companion_report(&self, document: Option<u64>, report: &Value) -> Result<bool, String> {
-            if !self.mutate(document) {
+        fn companion_report(&self, document: Option<u64>, account: Option<u64>, report: &Value) -> Result<bool, String> {
+            if !self.mutate(document, account) {
                 return Ok(true);
             }
             self.reports.lock().unwrap().push(report.clone());
             Ok(*self.subtitle.lock().unwrap())
         }
-        fn companion_hide(&self, document: Option<u64>) -> bool {
-            if !self.mutate(document) {
+        fn companion_hide(&self, document: Option<u64>, account: Option<u64>) -> bool {
+            if !self.mutate(document, account) {
                 return false;
             }
             *self.hides.lock().unwrap() += 1;
@@ -507,8 +517,8 @@ mod tests {
         fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
             self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
         }
-        fn companion_retire(&self, document: Option<u64>) {
-            if !self.mutate(document) {
+        fn companion_retire(&self, document: Option<u64>, account: Option<u64>) {
+            if !self.mutate(document, account) {
                 return;
             }
             self.calls.lock().unwrap().push("retire".into());
@@ -711,7 +721,8 @@ mod tests {
         let mut core = idle_core(&dir, "");
         core.account = crate::account::tests::signed_in_manager(&dir, "reader-ticket");
         let generation = core.account.status().unwrap().generation;
-        let capture = Capture::default();
+        let mut capture = Capture::default();
+        *capture.account.lock().unwrap() = Some(generation);
         let calls = capture.calls.clone();
         core.svc.browser = Box::new(capture);
         let digest = "a".repeat(64);
@@ -945,6 +956,36 @@ mod tests {
         assert!(calls.lock().unwrap().is_empty());
         assert!(reports.lock().unwrap().is_empty());
         assert_eq!(*hides.lock().unwrap(), 0);
+    }
+
+    /// The account rule across the same slot mutations: a report whose account
+    /// generation was retired while it waited may not deliver, hide or retire.
+    #[test]
+    fn a_companion_mutation_discarded_when_its_account_retires_is_refused_for_every_form() {
+        for form in ["report", "hide", "retire"] {
+            let (mut core, digest) = seeded(&format!("account-{form}"));
+            let mut capture = Capture::default();
+            capture.subtitle = Arc::new(Mutex::new(false));
+            let (reports, hides, calls) = (capture.reports.clone(), capture.hides.clone(), capture.calls.clone());
+            // The idle account is generation 0; the report is accepted under
+            // it, and the sign-out lands while the mutation waits for the slot.
+            *capture.account.lock().unwrap() = Some(0);
+            *capture.retire_account_on_mutation.lock().unwrap() = true;
+            core.svc.browser = Box::new(capture);
+            if form == "hide" {
+                core.store.begin_delete(KEY, "delete-token").unwrap();
+            }
+            let report_raw = match form {
+                "hide" => raw(&digest, json!({"cue_seq": null})),
+                "retire" => raw(&digest, json!({"action": "retire"})),
+                _ => raw(&digest, json!({})),
+            };
+            let reply = sent(&core, Some(0), Some(PAGE), &report_raw).unwrap();
+            assert_eq!(reply["companion"], false, "{form}: a retired account was served");
+            assert!(reports.lock().unwrap().is_empty(), "{form}: a retired account's payload was delivered");
+            assert_eq!(*hides.lock().unwrap(), 0, "{form}: a retired account hid the companion");
+            assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: a retired account retired the companion");
+        }
     }
 
     /// A confirmation, a hide and a retire all wait for the companion slot.

@@ -204,12 +204,17 @@ The site overlay receives only the two narrow commands:
   travels with every companion mutation — the band/reader payload, the hide
   and the retire — and the app re-reads it at the companion slot, after any
   wait for that slot, discarding a mutation whose document was replaced in the
-  meantime; the stale report gets the same 403. When the companion page
-  signals ready, the saved report's owner is re-read after placement, before
-  the replay is sent, so a replacement during the placement gets neither the
-  previous cue nor its opener. `create_job` reads its generation at the
-  command's entry, before its backend work, so a reload during the job lookup
-  or the dialog earns no pair. A finished page load
+  meantime; the stale report gets the same 403. Companion ownership includes
+  the account generation the report was accepted under: `invalidate_account`
+  drops the cached report and hides the companion before any page hears of the
+  change, and every pending mutation re-reads the account at the slot, so a
+  report that waited through a sign-out neither delivers nor reopens the
+  retired account's reader. When the companion page signals ready, the saved
+  report's document and account are re-read after placement, before the replay
+  is sent, so a replacement during the placement gets neither the previous cue
+  nor its opener. `create_job` reads its generation at the command's entry,
+  before its backend work, so a reload during the job lookup or the dialog
+  earns no pair. A finished page load
   retires only the companion an earlier document left: the reader the finished
   document opened during its own load is that document's and stays, and a
   cleanup worker whose document has since been replaced does nothing (the
