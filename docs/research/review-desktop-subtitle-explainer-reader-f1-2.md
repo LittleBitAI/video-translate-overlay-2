@@ -514,6 +514,43 @@ interactive with one pending response, then complete with the reader still
 open), and `browser.mjs 4989 artifacts/reader-browser-final18` → PASS
 (`vto-web.exe` `70349437…46189e16`, 12,763,648 bytes).
 
+Round 13 found the right-drag side of the succession boundary. The takeover
+guard was driven by `slot.panel`, which the companion's P28 `mode` updates
+asynchronously, while the companion opens its reader locally first
+(`Explainer.svelte:100`, `Companion.svelte:116` without awaiting). A delayed
+report from the replaced player delivered in that interval took the slot,
+reached `window.vtoReport`, and the companion dismissed the just-opened reader
+with its draft and pending Return; during the press-to-release interval the
+same report cleared the frozen `pressed` cue. P28 `mode` now carries
+`{pressed, player, navigation}` and the slot records that claim as
+`interaction`: another player's ordinary report is refused while the claim is
+active, independently of the panel flag and before it lands. A report already
+in flight can still reach the slot first, so the claim restores the claiming
+player as the owner, and the companion's `show` ignores another player's
+payload while a press is in progress or its reader is open — the frozen cue,
+the reader and the pending Return stay with the player the person pressed on.
+Releasing the gesture or closing the reader clears the claim; deletion,
+account retirement, navigation and retirement clear it with the slot. The
+takeover decision is still one function at one delivery point, covering every
+ordinary P27 form (band update, no-cue lifecycle, `open_select`,
+`open_history`); `hide` and `retire` keep their separate session rules. Tests:
+`a_right_drag_claim_refuses_the_replaced_players_report_until_released` and
+`a_claim_restores_the_owner_a_delayed_report_took_before_it_landed` —
+companion 26; the extended takeover table and
+`a_companion_claim_restores_and_releases_the_slot_owner` — window 12; the UI
+test `a replaced player’s report during the gesture and the reader opening
+keeps the pressed cue and reader` — UI 41; commands 5. At `a075675` (clean
+tree) all four runs passed: `collect.mjs 8256 9406
+artifacts/reader-native-final24` → PASS with `account_ready_replay`
+`{before:{reader:false,band:false},reply:{ready:true},reader:false,band:false,text:""}`
+and `restart.calls` 3 (`windows/receipt.json`, app `8d55e676…d739320f`,
+94,855,168 bytes), `late-confirmation.mjs 8257 9407 artifacts/late-final13` →
+PASS (Yes answered, one extra ask declined, `after_answer` 403),
+`load-finished.mjs 8258 9408 artifacts/load-finished7` → PASS (`readyState`
+interactive with one pending response, then complete with the reader still
+open), and `browser.mjs 4990 artifacts/reader-browser-final19` → PASS
+(`vto-web.exe` `28d9a96b…bd79bcdc`, 12,764,160 bytes).
+
 Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
 영상을 무료로 다시 연다" that carries the round-6 result, the round-7 commit
 "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새 읽기를
@@ -521,8 +558,9 @@ Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶�
 문서 세대를 끝까지 들고 가게 한다", the round-9 commit "설명 읽기의 동반 화면
 보고가 은퇴한 계정의 상태를 되살리지 못하게 한다", the round-10 commit
 "설명 읽기의 파괴적 변경을 플레이어 세션에, 보고를 영상 삭제 세대에 묶는다",
-the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다", and
-the round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다".
+the round-11 commit "설명 읽기의 열린 읽기를 플레이어 계승 경계로 지킨다", the
+round-12 commit "설명 읽기의 은퇴 기록과 슬롯 비우기를 분리한다", and the
+round-13 commit "설명 읽기의 드래그와 열린 읽기를 플레이어 소유 주장으로 지킨다".
 
 ## Unresolved limits
 
