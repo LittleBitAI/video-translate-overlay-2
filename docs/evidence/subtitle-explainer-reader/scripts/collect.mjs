@@ -230,14 +230,16 @@ try {
   });
   if (receipt.steps.page_explain_capability === 'allowed') throw new Error('site page could reach explanations');
 
-  // P27 is bound to the page that invokes it: a report naming another video —
-  // including a retire — is refused before the companion changes.
+  // P27 is bound to the page that invokes it: a report naming another page's
+  // video — including a retire — is refused before the companion changes. (A
+  // lecture page naming a YouTube player is the embedded form, which has its
+  // own test in `src-tauri/src/companion.rs` because it needs no window here.)
   receipt.steps.foreign_report = await site.evaluate(async (generation) => {
     const attempt = async (action) => {
       try {
         await window.__TAURI_INTERNALS__.invoke('player_report', {
           report: {
-            page_url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', navigation: 0, player: 'forged01',
+            page_url: 'https://lectures.example.org/another-lecture', navigation: 0, player: 'forged01',
             playing: true, ad: false, cue_seq: 0, subtitle_version_digest: 'a'.repeat(64), ...(action ? { action } : {}),
           },
           account_generation: generation,
@@ -468,7 +470,7 @@ try {
   if (receipt.steps.settings_recovery.companion.reader !== true || receipt.steps.settings_recovery.companion.report !== 'function') {
     throw new Error(`the settings recovery unloaded the companion: ${JSON.stringify(receipt.steps.settings_recovery)}`);
   }
-  await companion.keyboard.press('Escape');
+  await companion.getByRole('button', { name: '설명 닫기' }).click();
   await until(() => companion.evaluate(() => !document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader closed after the settings check');
 
   // Account retirement closes the reader and leaves the player paused.
