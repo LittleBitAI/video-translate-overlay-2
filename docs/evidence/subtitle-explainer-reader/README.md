@@ -11,13 +11,14 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8207 9357 artifacts/reader-native-final13` | `2a570af` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4980 artifacts/reader-browser-final10` | `2a570af` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8214 9364 artifacts/reader-native-final14` | `303e0f3` | `PASS`; `windows/receipt.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4981 artifacts/reader-browser-final11` | `303e0f3` | `PASS`; `browser/browser-receipt.json` |
 
 Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`47911cc6…3180696f3`, 94,821,376 bytes; `vto-web.exe` `51a64312…0638b403`)
-and record the head the binary reports it was built from; it equals the source
-head in both, and both started from a clean working tree (`dirty: []`). Both
+`0a9c669b…5154b764`, 94,824,960 bytes; `vto-web.exe`
+`c7c97d46…60c78551`) and record the head the binary reports it was built
+from; it equals the source head in both, and both started from a clean
+working tree (`dirty: []`). Both
 scripts start their own loopback stand-ins and seed a disposable data folder;
 nothing touches the network, a real key or the user's profile.
 
@@ -82,6 +83,11 @@ path, both through the one `Explainer` component.
 - `embedded-confirmation.png`: the app-owned Yes/No dialog the lecture page's
   request to show a stored YouTube video produced. The page cannot draw or
   click it; the acceptance answers it from outside the app.
+- `embedded-reopen.png`: the same dialog after the site document was reloaded
+  and the reader's history control asked to reopen the stored video — the
+  cost-free reopening path, with no `create_job` behind it.
+- `embedded-reconfirm.png`: the dialog after a second reload, asked again by
+  `create_job` for the same stored video (the research page's experiment).
 
 The receipt for the run records:
 
@@ -110,6 +116,15 @@ The receipt for the run records:
   dialog (`embedded-confirmation.png`, title `자막 표시 확인`), whose No
   answer left the report refused (403) and whose Yes answer let the same
   report through, with the companion following the stored YouTube cue;
+- reloading the confirmed site document is a new document: the first
+  cross-page report returned `403 wrong_page` with no dialog
+  (`embedded_reload.after_reload`). The same `open_history` report the
+  history control sends then asked the dialog again (`embedded-reopen.png`)
+  and, answered Yes, reopened the reader with the stored action and cue
+  (`embedded_reload.reopen.payload`) — no `create_job` and no translation.
+  After a second reload `create_job` asked again
+  (`embedded-reconfirm.png`), reused the stored ready job and the confirmed
+  report was accepted (`embedded_reload.reasked`);
 - a deleted video's `410` from the job lookup is treated as absence: the
   companion is hidden instead of keeping its last cue
   (`a_deleted_video_hides_the_companion_instead_of_erroring`), and the
@@ -147,10 +162,13 @@ The receipt for the run records:
 - The evidence commit differs from the built head only in documentation
   (`docs/evidence` and the research page's observed result); the executable
   hashes and embedded build head above name the code that ran.
-- A confirmation does not survive an app restart or a navigation: an embedded
-  player in a page reopened afterwards shows the app's ordinary subtitles until
-  the person answers the dialog again (a direct YouTube page needs none). The
-  native run's restart step reopened the direct page.
+- A confirmation does not survive an app restart or a new site document: a
+  reload, link, redirect or history navigation revokes it before the new
+  document's scripts run, and a reloaded embedded player asks the dialog again
+  (`embedded_reload`); a same-document navigation (fragment, pushState) keeps
+  it, because WebView2 raises no ContentLoading there. The native reload step
+  reloads the loopback site document; the restart step still reopens the
+  direct page, and a direct YouTube page needs no confirmation.
 - The Windows fixture is loopback: the embedded-confirmation step asks the real
   dialog for a stored YouTube video and reports it from the lecture page, not
   from a live youtube.com iframe. The frame-forwarding path itself is covered

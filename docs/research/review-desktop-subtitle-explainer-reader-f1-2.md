@@ -239,13 +239,16 @@ lifecycle reports and `retire` never ask. Test:
 `open_history` reach the companion; the next opener asks nothing;
 `explanation_cost` stays `(0.0, 0, 0)`).
 
-The Windows acceptance carries the experiment: `collect.mjs` now reloads the
-confirmed site document, requires the post-reload bare report to be `403
-wrong_page` with no dialog, reopens the reader through the same
-`open_history` report the history control sends (the real dialog answers Yes;
-the companion receives the action and stored cue), then reloads again and
-requires `create_job` to ask the dialog again before accepting the report.
-The receipt and PNGs are committed under
+The Windows acceptance carries the experiment (head `303e0f3`, built from a
+clean tree; `collect.mjs 8214 9364 artifacts/reader-native-final14` → PASS):
+`collect.mjs` reloads the confirmed site document, requires the post-reload
+bare report to be `403 wrong_page` with no dialog, reopens the reader through
+the same `open_history` report the history control sends (the real dialog is
+found in the foreground and answered Yes; the companion receives
+`action: "open_history"` with the stored cue `어텐션만 있으면 됩니다.`), then
+reloads again and requires `create_job` to ask the dialog again before the
+report is accepted with the stored job reused. The receipt (`source.head
+303e0f3e…`, `dirty: []`) and the three dialog PNGs are committed under
 `docs/evidence/subtitle-explainer-reader/windows/` (`embedded_reload`).
 
 Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
