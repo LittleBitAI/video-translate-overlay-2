@@ -1,0 +1,230 @@
+<!-- One envelope-v1 visual block: caption, the sandboxed view, and the model's
+     fallback text if the program cannot run. The retry button belongs to the
+     host, so a wedged guest never takes the surrounding screen with it. -->
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { LIMITS, jsonBytes, type VisualBlock } from './contract';
+  import { bindings, controlValue, VisualPainter } from './dom';
+  import { VisualRuntime } from './runtime';
+  import { labelControls, sanitizeView } from './tree';
+
+  let {
+    block,
+    savedState = undefined,
+    onstate = () => {},
+  }: {
+    block: VisualBlock;
+    /** Reader-owned state restored from P26; bounded and treated as untrusted JSON. */
+    savedState?: unknown;
+    /** Receives the guest's replacement state after every successful init/update. */
+    onstate?: (state: unknown) => void;
+  } = $props();
+
+  let look = $state<'loading' | 'ready' | 'failed'>('loading');
+  let stage = $state<HTMLDivElement | undefined>();
+  const captionId = `vto-visual-caption-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+  const painter = new VisualPainter();
+  let runtime: VisualRuntime | null = null;
+  let generation = 0;
+  let startedKey = '';
+
+  function begin() {
+    stop();
+    const mine = ++generation;
+    look = 'loading';
+    // Props may be Svelte state proxies; the worker needs structured-cloneable data.
+    const initial = $state.snapshot(block.initial_state);
+    const held = savedState === undefined ? undefined : $state.snapshot(savedState);
+    if (jsonBytes(initial) > LIMITS.maxInitialStateBytes) {
+      fail();
+      return;
+    }
+    const saved: unknown = held !== undefined && jsonBytes(held) <= LIMITS.maxStateBytes ? held : undefined;
+    runtime = new VisualRuntime({
+      onResult: (result) => {
+        if (mine !== generation) return;
+        try {
+          const view = labelControls(sanitizeView(result.view), block.caption);
+          if (!stage) throw new Error('no stage');
+          painter.mount(stage, view);
+          look = 'ready';
+        } catch {
+          fail();
+          return;
+        }
+        try {
+          onstate(result.state);
+        } catch {
+          // The reader's storage is outside the sandbox; its failure must not
+          // hide a visual that rendered correctly.
+        }
+      },
+      onFailure: () => {
+        if (mine === generation) fail();
+      },
+    });
+    runtime.init(block.program, initial, saved);
+  }
+
+  function fail() {
+    painter.clear();
+    stage?.replaceChildren();
+    look = 'failed';
+    runtime?.dispose();
+    runtime = null;
+  }
+
+  function stop() {
+    generation++;
+    runtime?.dispose();
+    runtime = null;
+    painter.clear();
+    stage?.replaceChildren();
+  }
+
+  // A different block in the same slot is a different program: dispose its
+  // worker and start fresh with the state the reader holds for that block.
+  $effect(() => {
+    const key = `${block.id}\u0000${block.program}`;
+    if (key === startedKey) return;
+    startedKey = key;
+    begin();
+  });
+
+  onDestroy(stop);
+
+  function onControl(event: Event) {
+    if (look !== 'ready' || !runtime) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    // Only a control this renderer created, with this event bound, emits a
+    // guest event. A click on a button's own child counts as the button's
+    // click; anything else (the root, a plain node) is ignored, so a forged
+    // event cannot choose a name or a value.
+    let control: Element | null = target;
+    let binding: string | undefined;
+    while (control && control !== stage) {
+      binding = bindings.get(control)?.[event.type];
+      if (binding) break;
+      control = control.parentElement;
+    }
+    if (!control || !binding) return;
+    const value = controlValue(control);
+    if (value === undefined) return;
+    runtime.update({ name: binding, value });
+  }
+</script>
+
+<figure class="vto-visual" aria-labelledby={captionId} data-visual-id={block.id}>
+  <figcaption id={captionId}>{block.caption}</figcaption>
+  {#if look === 'loading'}
+    <p role="status" class="vto-visual-status">시각 자료를 준비하는 중입니다.</p>
+  {:else if look === 'failed'}
+    <p class="vto-visual-fallback">{block.fallback}</p>
+    <button type="button" class="vto-visual-retry" onclick={begin}>다시 시도</button>
+  {/if}
+  <div
+    bind:this={stage}
+    class="vto-visual-stage"
+    aria-hidden={look === 'ready' ? undefined : 'true'}
+    onclick={onControl}
+    oninput={onControl}
+    onchange={onControl}
+  ></div>
+</figure>
+
+<style>
+  .vto-visual {
+    margin: 16px 0 0;
+    padding: 16px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
+    border-radius: 8px;
+    background: var(--color-surface, #111418);
+    color: var(--color-ink, #f2f4f7);
+  }
+  figcaption {
+    font-size: 14px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+  }
+  .vto-visual-status {
+    margin-top: 8px;
+    font-size: 14px;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+  }
+  .vto-visual-fallback {
+    margin-top: 8px;
+    font-size: 16px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .vto-visual-retry {
+    min-height: 44px;
+    margin-top: 8px;
+    padding: 8px 16px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+  }
+  .vto-visual-stage {
+    margin-top: 8px;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    contain: layout paint;
+    animation: vto-visual-in 160ms ease-out;
+  }
+  @keyframes vto-visual-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vto-visual-stage {
+      animation: none;
+    }
+  }
+  .vto-visual :global(button) {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--color-primary, #4f8cff);
+    border-radius: 8px;
+    background: var(--color-primary, #4f8cff);
+    color: var(--color-surface, #111418);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vto-visual :global(button:disabled) {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .vto-visual :global(input) {
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    accent-color: var(--color-primary, #4f8cff);
+  }
+  .vto-visual :global(input[type='range']) {
+    min-height: 44px;
+    width: 100%;
+  }
+  .vto-visual :global(input[type='checkbox']) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .vto-visual :global(input[type='text']),
+  .vto-visual :global(input[type='number']) {
+    box-sizing: border-box;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
+    border-radius: 8px;
+    background: var(--color-surface, #111418);
+  }
+</style>

@@ -1,0 +1,200 @@
+// The answer renderer in real Chromium: trusted prose with and without
+// visuals, keyboard and accessible names, reduced motion, narrow/wide layouts,
+// the failure fallback, and worker/listener/object-URL release.
+import { commands, page, userEvent } from 'vitest/browser';
+import { afterEach, expect, test, vi } from 'vitest';
+import '../../src/ui/app.css';
+import { mountAnswer, type AnswerHarness } from './visual-harness.svelte';
+import { BAD_TAG, GRADIENT, PROCESS, SOFTMAX, visual } from './visual-fixtures';
+
+let open: AnswerHarness | null = null;
+
+afterEach(() => {
+  open?.close();
+  open = null;
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const $ = <T extends Element = HTMLElement>(root: ParentNode, selector: string) => root.querySelector<T>(selector);
+const $$ = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)];
+const textOf = (root: ParentNode) => (root.textContent ?? '').replace(/\s+/g, ' ').trim();
+const wait = (check: () => void, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 20 });
+const media = commands as unknown as { emulateMedia: (value: { reducedMotion: 'reduce' | 'no-preference' }) => Promise<void> };
+
+const UNLABELLED_SLIDER = `
+function view(t) { return { tag: 'input', attrs: { type: 'range', min: '0', max: '10', step: '1', value: String(t) }, on: { input: 't' } }; }
+function init() { return { state: 5, view: view(5) }; }
+function update(state, event) { var t = Number(event.value); return { state: t, view: view(t) }; }
+`;
+
+test('a prose-only answer renders trusted text and starts no visual worker', () => {
+  const Base = globalThis.Worker;
+  let created = 0;
+  class CountingWorker extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      created++;
+    }
+  }
+  vi.stubGlobal('Worker', CountingWorker);
+
+  open = mountAnswer([
+    { kind: 'prose', text: '첫 문단입니다.' },
+    { kind: 'code', language: 'python', text: 'print(1)' },
+    { kind: 'equation', text: 'x_{n+1} = x_n - η·2x_n' },
+    { kind: 'prose', text: '둘째 문단입니다.' },
+  ]);
+  const root = open.target;
+  expect($$(root, '.vto-prose').map((p) => textOf(p))).toEqual(['첫 문단입니다.', '둘째 문단입니다.']);
+  expect(textOf($(root, 'pre'))).toBe('print(1)');
+  expect(textOf($(root, '.vto-equation'))).toBe('x_{n+1} = x_n - η·2x_n');
+  expect($(root, 'figure')).toBeNull();
+  expect(created).toBe(0);
+});
+
+test('trusted prose stays text while a visual block renders beside it', async () => {
+  const captured = { states: {} as Record<string, any>, onvisualstate: (id: string, state: unknown) => (captured.states[id] = state) };
+  open = mountAnswer(
+    [
+      { kind: 'prose', text: '아래 그림은 <b>요청</b>이 흐르는 순서를 보여 줍니다.' },
+      visual('process', PROCESS, null, { caption: '요청 처리 과정' }),
+      { kind: 'prose', text: '마지막 문단입니다.' },
+    ],
+    { onvisualstate: captured.onvisualstate },
+  );
+  const root = open.target;
+  await wait(() => expect($(root, 'figure button')).toBeTruthy());
+  expect($$(root, '.vto-prose').map((p) => textOf(p))[0]).toBe('아래 그림은 <b>요청</b>이 흐르는 순서를 보여 줍니다.');
+  expect($(root, '.vto-prose b')).toBeNull();
+  expect(textOf($(root, 'figure figcaption'))).toBe('요청 처리 과정');
+  expect(captured.states.process).toEqual({ step: 0 });
+});
+
+test('controls work by keyboard and carry accessible names', async () => {
+  const captured = { states: {} as Record<string, any>, onvisualstate: (id: string, state: unknown) => (captured.states[id] = state) };
+  open = mountAnswer(
+    [
+      visual('process', PROCESS, null, { caption: '요청 처리' }),
+      visual('unlabelled', UNLABELLED_SLIDER, null, { caption: '설정' }),
+    ],
+    { onvisualstate: captured.onvisualstate },
+  );
+  const root = open.target;
+  await wait(() => expect($(root, '[data-visual-id="unlabelled"] input')).toBeTruthy());
+
+  // The accessibility tree resolves the program's own label.
+  const next = page.getByRole('button', { name: '다음 단계' }).element() as HTMLButtonElement;
+  next.focus();
+  await userEvent.keyboard('{Enter}');
+  await wait(() => expect(captured.states.process.step).toBe(1));
+  await userEvent.keyboard(' ');
+  await wait(() => expect(captured.states.process.step).toBe(2));
+
+  const labelled = $(root, '[data-visual-id="process"] button[aria-label="이전 단계"]')!;
+  expect(labelled.getAttribute('aria-label')).toBe('이전 단계');
+  const unlabelled = $(root, '[data-visual-id="unlabelled"] input')!;
+  expect(unlabelled.getAttribute('aria-label')).toBe('설정 조절');
+});
+
+test('reduced motion removes the visual entrance animation', async () => {
+  open = mountAnswer([visual('process', PROCESS, null, { caption: '요청 처리' })]);
+  await wait(() => expect($(open!.target, 'figure button')).toBeTruthy());
+  const stage = $(open!.target, '.vto-visual-stage')!;
+  expect(getComputedStyle(stage).animationName).toContain('vto-visual-in');
+  await media.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    expect(getComputedStyle(stage).animationName).toBe('none');
+  } finally {
+    await media.emulateMedia({ reducedMotion: 'no-preference' });
+  }
+});
+
+test('narrow and wide layouts keep the visual inside the page', async () => {
+  const initial = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await page.viewport(360, 800);
+    open = mountAnswer([visual('gradient', GRADIENT, null, { caption: '경사 하강' })]);
+    await wait(() => expect($(open!.target, 'svg')).toBeTruthy());
+    const narrow = $(open!.target, 'figure')!;
+    expect(narrow.getBoundingClientRect().right).toBeLessThanOrEqual(360.5);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+    // The 400 px drawing scrolls inside its own stage, not the page.
+    expect($(open!.target, '.vto-visual-stage')!.scrollWidth).toBeGreaterThan(0);
+
+    open.close();
+    open = null;
+    await page.viewport(1280, 800);
+    open = mountAnswer([visual('gradient', GRADIENT, null, { caption: '경사 하강' })]);
+    await wait(() => expect($(open!.target, 'svg')).toBeTruthy());
+    const wide = $(open!.target, 'figure')!;
+    expect(wide.getBoundingClientRect().right).toBeLessThanOrEqual(1280.5);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
+  } finally {
+    await page.viewport(initial.width, initial.height);
+  }
+});
+
+test('a rejected visual shows its caption, fallback text and a trusted retry that still responds', async () => {
+  open = mountAnswer([visual('rejected', BAD_TAG, null, { caption: '잘못된 그림', fallback: '이 그림은 표시할 수 없습니다.' })]);
+  const root = open.target;
+  await wait(() => expect(textOf($(root, '[data-visual-id="rejected"]')!)).toContain('이 그림은 표시할 수 없습니다.'));
+  expect(textOf($(root, 'figcaption'))).toBe('잘못된 그림');
+  expect($(root, '[data-visual-id="rejected"] script')).toBeNull();
+  const retry = $(root, '[data-visual-id="rejected"] button')! as HTMLButtonElement;
+  expect(textOf(retry)).toBe('다시 시도');
+  await userEvent.click(retry);
+  await wait(() => expect($(root, '[role="status"]')).toBeTruthy());
+});
+
+test('closing, switching and failure release workers, listeners and object URLs', async () => {
+  const Base = globalThis.Worker;
+  let created = 0;
+  let terminated = 0;
+  let added = 0;
+  let removed = 0;
+  class SpyWorker extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      created++;
+    }
+    terminate() {
+      terminated++;
+      super.terminate();
+    }
+    addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) {
+      added++;
+      super.addEventListener(type, listener, options);
+    }
+    removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) {
+      removed++;
+      super.removeEventListener(type, listener, options);
+    }
+  }
+  vi.stubGlobal('Worker', SpyWorker);
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+
+  open = mountAnswer([visual('process', PROCESS, null, { caption: '요청 처리' })]);
+  await wait(() => expect($(open!.target, 'figure button')).toBeTruthy());
+  expect(created).toBe(1);
+
+  // Switching to a different block disposes the first worker, not both.
+  open.setBlocks([visual('gradient', GRADIENT, null, { caption: '경사 하강' })]);
+  await wait(() => expect($(open!.target, '[data-visual-id="gradient"]')).toBeTruthy());
+  await wait(() => expect($(open!.target, '[data-visual-id="gradient"] svg')).toBeTruthy());
+  expect(created).toBe(2);
+  expect(terminated).toBe(1);
+
+  // A rejected program's worker is terminated as part of failing.
+  open.setBlocks([visual('bad', BAD_TAG, null, { caption: '잘못된 그림', fallback: '표시할 수 없습니다.' })]);
+  await wait(() => expect(textOf(open!.target)).toContain('표시할 수 없습니다.'));
+  expect(terminated).toBe(3);
+
+  open.close();
+  open = null;
+  expect(created).toBe(3);
+  expect(terminated).toBe(3);
+  expect(added).toBe(removed);
+  expect(createObjectURL).not.toHaveBeenCalled();
+});
