@@ -11,11 +11,11 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8203 9353 artifacts/reader-native-final9` | `fd15c72` | `PASS`; `windows/receipt.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4975 artifacts/reader-browser-final6` | `fd15c72` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8204 9354 artifacts/reader-native-final11` | `c4fd2a0` | `PASS`; `windows/receipt.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4977 artifacts/reader-browser-final8` | `c4fd2a0` | `PASS`; `browser/browser-receipt.json` |
 
 Both receipts hash the executable they ran (`video-translate-overlay.exe`
-`908966ca…35b69163`, 94,801,408 bytes; `vto-web.exe` `ff4096f3…f247dc0845`)
+`3680f392…154c074c`, 94,810,624 bytes; `vto-web.exe` `f9a0eb80…6a71177d`)
 and record the head the binary reports it was built from; it equals the source
 head in both, and both started from a clean working tree (`dirty: []`). Both
 scripts start their own loopback stand-ins and seed a disposable data folder;
@@ -60,15 +60,23 @@ path, both through the one `Explainer` component.
 - `after-fullscreen-band.png`: the companion band over the page's fullscreen
   player (page 1920×1080; band 707×89). `after-fullscreen-composite.png` is the
   OS compositor's own image of the whole screen: the lecture and the
-  app-owned band together.
+  app-owned band together, with no other application in it. The capture
+  helper first makes the site window the foreground window (attaching to the
+  foreground thread's input queue and switching to it), raises it topmost for
+  the pixels, and refuses to return an image unless the OS reports this
+  window's root as the foreground root; the receipt records
+  `foreground: true`.
 - `after-dpr-band.png`: after the page's emulated device ratio changed to 1.5,
   the band still follows the page's CSS geometry (companion 545×72).
 - `after-dpi-native.png`: the desktop composite at a real per-monitor OS scale
-  of 125% on the second display. The site window reports DPI 120 through
-  `GetDpiForWindow`; the page's `devicePixelRatio` is 1.25 without emulation;
-  the band's CSS box (479.2×62.4) equals the page's subtitle CSS box
-  (478.5×61.8, within the 1 px tolerance already asserted); and the child
-  `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted at 1.25.
+  of 125% on the second display, with the same foreground check
+  (`foreground: true`, window DPI 120). The page's `devicePixelRatio` is 1.25
+  without emulation; the band's CSS box (479.2×62.4) equals the page's
+  subtitle CSS box (478.5×61.8, within the 1 px tolerance already asserted);
+  and the child `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted
+  at 1.25. An earlier attempt of this run failed exactly here when another
+  application held the foreground: the helper threw instead of writing a
+  receipt, and the collector exited non-zero.
 - `after-restart.png`: after the app was killed and relaunched, the history
   conversation reopened with its saved visual state and no new model call.
 
@@ -87,8 +95,18 @@ The receipt for the run records:
 - P28 `pause` and `play` delivered to the site overlay (`__vtoPlayback`,
   captured in the page), and Return resumed only after the pause;
 - a report or retire naming another page's video returned `403 wrong_page`
-  before the companion changed (the embedded YouTube form is covered by
-  `src-tauri/src/companion.rs`, which needs no window);
+  before the companion changed. The embedded YouTube form is covered by
+  `src-tauri/src/companion.rs`, which needs no window: a lecture page's frame
+  report is accepted only for the video that page made or reused through its
+  own `create_job` (the grant), and refused with 403 for a stored video the
+  page never made, for another lecture, and for a YouTube page naming another
+  video; a grant is not borrowed by another page or video;
+- a deleted video's `410` from the job lookup is treated as absence: the
+  companion is hidden instead of keeping its last cue
+  (`a_deleted_video_hides_the_companion_instead_of_erroring`), and the
+  companion page drops its band, reader and pending resume when the app
+  evaluates `vto-video-deleted` for the video it shows
+  (`tests/ui/companion.test.ts`);
 - with the stand-in key deleted, a selection made with saved subtitles was
   refused (428 no key); `설정으로 가기` moved the app's screens window to
   `/preferences` (its `Gemini 개인키` heading was read there) while the
@@ -119,4 +137,8 @@ The receipt for the run records:
   the production one.
 - The evidence commit differs from the built head only in `docs/evidence`;
   the executable hashes and embedded build head above name the code that ran.
+- A grant does not survive an app restart: an embedded player in a page
+  reopened after restart shows the app's ordinary subtitles until detection is
+  pressed again there, which records the grant (a direct YouTube page needs
+  none). The native run's restart step reopened the direct page.
 - The Android task's reader integration is not covered here.
