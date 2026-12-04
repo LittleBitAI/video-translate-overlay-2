@@ -34,15 +34,29 @@ function update(state, event) {
 const followup = { version: 1, blocks: [{ kind: 'prose', text: '가중치의 합이기 때문입니다.' }] };
 let calls = 0;
 const kinds = [];
+// The load-finished acceptance holds one image response open, so the page's
+// load event (and the app's Finished) waits while the overlay already runs and
+// the reader opens. Off unless the focused script asks for it.
+let slow = false;
+const slowWaiters = [];
+const pixel = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 createServer(async (request, response) => {
   const send = (status, body, type = 'application/json') => response.writeHead(status, { 'content-type': type }).end(typeof body === 'string' ? body : JSON.stringify(body));
   const { pathname } = new URL(request.url, 'http://127.0.0.1');
   if (pathname === '/counts') return send(200, { calls, kinds });
+  if (pathname === '/slow-mode') { slow = true; return send(200, { slow }); }
+  if (pathname === '/pending-slow') return send(200, { pending: slowWaiters.length });
+  if (pathname === '/release-slow') {
+    const released = slowWaiters.splice(0);
+    for (const waiting of released) waiting.writeHead(200, { 'content-type': 'image/gif', 'content-length': pixel.length }).end(pixel);
+    return send(200, { released: released.length });
+  }
+  if (pathname === '/slow.png') { slowWaiters.push(response); return; }
   if (pathname === '/saved.mp4') {
     return send(200, `<!doctype html><meta charset="utf-8"><title>Saved attention</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain}</style>
-<video src="/clip.mp4" controls preload="auto" playsinline></video>`, 'text/html; charset=utf-8');
+<video src="/clip.mp4" controls preload="auto" playsinline></video>${slow ? '<img src="/slow.png" alt="">' : ''}`, 'text/html; charset=utf-8');
   }
   if (pathname === '/clip.mp4') {
     const bytes = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');

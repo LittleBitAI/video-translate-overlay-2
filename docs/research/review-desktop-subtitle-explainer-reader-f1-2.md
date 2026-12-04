@@ -285,9 +285,64 @@ same head (`collect.mjs 8231 9381 artifacts/reader-native-final16` → PASS,
 `windows/receipt.json`), repeating the reload experiment including the
 re-confirmation.
 
-Fix commit: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
-영상을 무료로 다시 연다" that carries this result.
+Round 7 closed two remaining orderings of the same lifetime. First, the
+opener still re-read the generation inside `confirm_stored_video` after the
+job lookup, so a reload during that lookup gave the dialog an answer bound to
+the replacement document; the outer report was refused but the new grant
+stayed. The report's entry generation now travels into the confirmation, and
+`create_job` reads its generation at the command's entry before any backend
+work. The slot mutation has the same rule: every companion mutation
+(`companion_report`, `companion_hide`, `companion_retire`) receives the
+report's document and re-reads the generation at the slot after any wait
+(`mutation_is_current`), discarding a stale payload instead of writing
+`slot.last` or sending it; `companion_ready` drops a saved report whose
+document was replaced. Tests:
+`companion::tests::an_opener_whose_document_is_replaced_during_the_lookup_grants_nothing`
+(the second generation read lands after the replacement: the person is asked
+once, nothing is granted, no payload is delivered, 403; a current answer still
+reopens) and
+`companion::tests::a_companion_mutation_discarded_at_the_slot_is_refused_for_every_form`
+(the rule across report, hide and retire).
+
+Second, `Finished` retired whichever companion was displayed. The overlay
+starts at DOMContentLoaded, so a ready video can open its reader while a slow
+image still holds the load; the finish then closed that reader and dropped its
+pending Return. The page-load handler now reads the event's generation
+synchronously and the worker carries it; the slot records the document that
+last reported into it (`owner`), and a finished load retires only an earlier
+document's companion (`load_finished_retires`), not the reader the finished
+document opened during its own load, and a delayed worker whose document has
+been replaced retires nothing. Tests:
+`app::window_tests::a_finished_load_retires_only_the_previous_documents_companion`
+(the decision table, including a delayed worker) and the updated
+`the_site_page_load_forgets_the_confirmation_and_keeps_the_companion_lifecycle`
+(Finished carries its document and does not advance the generation).
+`cargo test --locked -p video-translate-overlay --lib companion --jobs 2` → 17
+passed; `… --lib commands::tests --jobs 2` → 5 passed; `… --features app --lib
+window_tests --jobs 2` → 5 passed.
+
+The focused native run for the finished-load ordering is
+`docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs`: the
+fixture serves one held image, the reader opens over the band while the page
+is still loading, the image is released, and the reader must stay with the
+app log naming the kept document.
+
+Fix commits: the commit titled "설명 읽기의 확인을 문서 수명에 묶고 저장된 임베드
+영상을 무료로 다시 연다" that carries the round-6 result, and the round-7
+commit "설명 읽기의 동반 화면 변경을 요청한 문서에 묶고 화면 적재 완료가 새
+읽기를 닫지 않게 한다".
 
 ## Unresolved limits
 
-No shell here: nothing was built or run. The ContentLoading-on-reload conclusion is from Microsoft's documentation and the pinned wry 0.55.1 source, not observed on this machine. The mock runtime cannot emit page-load events, so the Rust unit test proves the reset transition but not the wiring. Tauri exposes no NavigationId, so the fix uses Started as the document-change proxy. The dialog-open-across-reload race remains with clearing alone. Whether the reviewer accepts page-load Started as 'actual site-document navigation', or wants a navigation generation, is unknown.
+The ContentLoading-on-reload conclusion is from Microsoft's documentation and
+the pinned wry 0.55.1 source; the native runs exercise the real page-load
+events (`embedded_reload`, `late-confirmation`, `load-finished`). The mock
+runtime cannot emit page-load events, so the Rust tests prove the event table
+and the ownership decision tables, not the WebView2 wiring. Tauri exposes no
+NavigationId, so Started remains the document-change proxy and Finished reads
+the generation synchronously. In the native companion slot, a generation check
+cannot be atomic with the webview call itself (holding the grant lock across
+window operations would recreate the UI-thread deadlock): the slot re-reads
+the document on entry after its wait, at the write, and before the send; the
+interval after that last check is the residual window, and the acceptance
+covers the orderings the review named.

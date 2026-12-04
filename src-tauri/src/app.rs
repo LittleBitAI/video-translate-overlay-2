@@ -23,6 +23,10 @@ struct CompanionSlot {
     failed: bool,
     panel: bool,
     last: Option<serde_json::Value>,
+    /// The site-document generation that last put something in the slot. A
+    /// finished load may retire the slot only when another document owns it,
+    /// and a report may deliver only while its own document is current.
+    owner: Option<u64>,
 }
 
 impl CompanionSlot {
@@ -63,6 +67,22 @@ struct Grant {
 /// The last field is the page/video association a frame player reports under:
 /// the page that made the job through this webview. It is dropped on navigation.
 struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>);
+
+/// Whether a companion mutation accepted for `document` may still happen: the
+/// generation is re-read at the mutation point, after any wait for the
+/// companion slot, so a mutation whose document has been replaced is
+/// discarded. `None` is the browser host, which has no site document.
+fn mutation_is_current(document: Option<u64>, current: u64) -> bool {
+    document.is_none_or(|document| document == current)
+}
+
+/// Whether a finished site load retires the companion. Only the previous
+/// document's companion goes: a reader the finished document opened during its
+/// own load belongs to that document, and a worker whose document has since
+/// been replaced retires nothing (the newer document's own load decides).
+fn load_finished_retires(current: u64, finished: u64, owner: Option<u64>) -> bool {
+    current == finished && owner != Some(finished)
+}
 
 /// The window and the page inside it. A window that also holds the companion is
 /// no longer a `WebviewWindow` (Tauri requires one webview per window for that),
@@ -224,7 +244,9 @@ impl Browser for TauriBrowser {
         }
     }
     fn navigate(&self, url: &str, _overlay: bool) -> Result<(), String> {
-        self.companion_retire();
+        // An app-driven navigation drops the companion regardless of the
+        // generation it is about to replace.
+        self.companion_retire(None);
         // A grant belongs to the document that earned it. The page-load
         // handler also clears it for navigation the app does not drive; this
         // covers the navigation before its document starts.
@@ -244,9 +266,13 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_report(&self, report: &serde_json::Value) -> Result<bool, String> {
+    fn companion_report(&self, document: Option<u64>, report: &serde_json::Value) -> Result<bool, String> {
         let app = app(&self.0)?;
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !mutation_is_current(document, self.document_generation()) {
+            vto::log("companion report discarded: the document that sent it was replaced");
+            return Ok(true);
+        }
         if slot.failed {
             return Ok(true);
         }
@@ -263,7 +289,14 @@ impl Browser for TauriBrowser {
                 }
             }
         }
+        // Creating the webview can wait on the UI thread: re-read the document
+        // at the write, not only on entry to the slot.
+        if !mutation_is_current(document, self.document_generation()) {
+            vto::log("companion report discarded: the document that sent it was replaced");
+            return Ok(true);
+        }
         slot.last = Some(report.clone());
+        slot.owner = document;
         let action = report["action"].as_str().filter(|a| !a.is_empty());
         let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
         if action == Some("open_history") || (action == Some("open_select") && has_cue) {
@@ -277,6 +310,12 @@ impl Browser for TauriBrowser {
             return Ok(true);
         }
         if slot.ready {
+            // Placement can wait on the window: the payload may only be sent
+            // while the document that produced it is still current.
+            if !mutation_is_current(document, self.document_generation()) {
+                vto::log("companion report discarded: the document that sent it was replaced");
+                return Ok(true);
+            }
             if let Err(e) = self.send(app, &mut slot) {
                 vto::log(format!("companion report: {e}"));
                 slot.drop_webview();
@@ -293,8 +332,12 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_hide(&self) -> bool {
+    fn companion_hide(&self, document: Option<u64>) -> bool {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !mutation_is_current(document, self.document_generation()) {
+            vto::log("companion hide discarded: the document that sent it was replaced");
+            return false;
+        }
         if slot.webview.is_none() || slot.failed {
             return false;
         }
@@ -306,6 +349,7 @@ impl Browser for TauriBrowser {
         }
         slot.last = None;
         slot.panel = false;
+        slot.owner = None;
         slot.ready
     }
 
@@ -313,6 +357,17 @@ impl Browser for TauriBrowser {
     fn companion_ready(&self) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // The companion may have finished loading after the site document that
+        // last reported was replaced: its saved report is not this document's.
+        if slot.owner.is_some_and(|owner| owner != self.document_generation()) {
+            vto::log("companion ready: the last report belongs to a replaced document");
+            if let Some(view) = slot.webview.as_ref() {
+                let _ = view.hide();
+            }
+            slot.last = None;
+            slot.panel = false;
+            slot.owner = None;
+        }
         slot.ready = true;
         if let Err(e) = self.place(&app, &mut slot).and_then(|_| self.send(&app, &mut slot)) {
             vto::log(format!("companion ready: {e}"));
@@ -351,14 +406,46 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_retire(&self) {
+    fn companion_retire(&self, document: Option<u64>) {
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !mutation_is_current(document, self.document_generation()) {
+            vto::log("companion retire discarded: the document that sent it was replaced");
+            return;
+        }
         if let Some(view) = slot.webview.as_ref() {
             let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
             let _ = view.hide();
         }
         slot.last = None;
         slot.panel = false;
+        slot.owner = None;
+    }
+
+    #[cfg(windows)]
+    fn companion_load_finished(&self, document: u64) {
+        let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let current = self.document_generation();
+        let shown = slot.webview.is_some() || slot.last.is_some();
+        if !load_finished_retires(current, document, slot.owner) {
+            if shown {
+                if current == document {
+                    vto::log("companion kept: the finished load belongs to the document that owns the reader");
+                } else {
+                    vto::log("companion kept: a newer document has started");
+                }
+            }
+            return;
+        }
+        if let Some(view) = slot.webview.as_ref() {
+            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
+            let _ = view.hide();
+        }
+        slot.last = None;
+        slot.panel = false;
+        slot.owner = None;
+        if shown {
+            vto::log("companion retired: the previous document's companion");
+        }
     }
 
     fn clear_site_data(&self) -> Result<(), String> {
@@ -617,18 +704,22 @@ pub fn run() {
                 return;
             }
             let Some(core) = webview.app_handle().try_state::<Arc<Core>>() else { return; };
+            let url = payload.url().to_string();
             match payload.event() {
                 // The pre-script seam: only the grant is touched, never the
                 // webview, so it is safe to run inside the page-load callback.
-                tauri::webview::PageLoadEvent::Started => core.svc.browser.forget_video_grant(),
+                tauri::webview::PageLoadEvent::Started => site_page_load(&core, tauri::webview::PageLoadEvent::Started, &url, 0),
                 tauri::webview::PageLoadEvent::Finished => {
                     let core = core.inner().clone();
-                    let url = payload.url().to_string();
+                    // The event's own document, read before the worker can run:
+                    // a delayed worker must not clean up for a document that
+                    // has since been replaced.
+                    let document = core.svc.browser.document_generation();
                     // Retiring the companion takes its slot and calls into the
                     // webview, which can wait on this UI thread (another worker
                     // may hold the slot while waiting for it): hand the work to
                     // a worker instead of blocking the callback's thread.
-                    std::thread::spawn(move || site_page_load(&core, tauri::webview::PageLoadEvent::Finished, &url));
+                    std::thread::spawn(move || site_page_load(&core, tauri::webview::PageLoadEvent::Finished, &url, document));
                 }
             }
         })
@@ -748,14 +839,15 @@ pub fn run() {
 /// revokes the person's confirmation before any of its scripts run: WebView2
 /// raises ContentLoading (Tauri's `Started`) for a committed new document,
 /// reload included, and not for a same-document navigation. A finished load
-/// retires the companion the previous document left and remembers the YouTube
-/// page the new one landed on.
-fn site_page_load(core: &Core, event: tauri::webview::PageLoadEvent, url: &str) {
+/// (`document` is the generation the event was raised for) retires the
+/// companion an earlier document left — never a reader the finished document
+/// opened during its own load — and remembers the YouTube page it landed on.
+fn site_page_load(core: &Core, event: tauri::webview::PageLoadEvent, url: &str, document: u64) {
     if event == tauri::webview::PageLoadEvent::Started {
         core.svc.browser.forget_video_grant();
         return;
     }
-    crate::companion::retire(core);
+    core.svc.browser.companion_load_finished(document);
     if let Err(e) = crate::api::youtube_page_loaded(core, url) {
         vto::log(format!("remember YouTube page: {e}"));
     }
@@ -880,8 +972,8 @@ mod window_tests {
 
     /// The site document's lifetime, over the two page-load events: Started
     /// revokes the person's confirmation before the replacement document's
-    /// scripts run (a reload is such a document); Finished retires the previous
-    /// companion and leaves the answer a confirmation may still record.
+    /// scripts run (a reload is such a document); Finished hands the load's own
+    /// document to the companion cleanup and leaves the answer in place.
     #[test]
     fn the_site_page_load_forgets_the_confirmation_and_keeps_the_companion_lifecycle() {
         use crate::pipeline::worker_tests::idle_core;
@@ -908,7 +1000,10 @@ mod window_tests {
                 *self.document.lock().unwrap() += 1;
                 *self.grant.lock().unwrap() = None;
             }
-            fn companion_retire(&self) { self.calls.lock().unwrap().push("retire".into()); }
+            fn companion_retire(&self, _document: Option<u64>) { self.calls.lock().unwrap().push("retire".into()); }
+            fn companion_load_finished(&self, document: u64) {
+                self.calls.lock().unwrap().push(format!("load-finished:{document}"));
+            }
         }
 
         let dir = std::env::temp_dir().join(format!("vto-page-load-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -921,18 +1016,57 @@ mod window_tests {
         let key = "kCc8FmEb1nY";
         // Over the two events: Started advances the generation (so a dialog
         // still open cannot answer for the old document) and touches no
-        // companion; Finished retires the companion and does not advance.
+        // companion; Finished hands its own document to the companion cleanup
+        // and does not advance or touch the answer.
         let observe = |event| {
             *grant.lock().unwrap() = None;
             let before = *generation.lock().unwrap();
             assert!(core.svc.browser.grant_video_if_current(caller, key, before));
             calls.lock().unwrap().clear();
-            site_page_load(&core, event, caller);
+            // The page-load handler reads the event's document; the event is
+            // synchronous here, so it is the generation Started left.
+            let document = *generation.lock().unwrap();
+            site_page_load(&core, event, caller, document);
             let advanced = *generation.lock().unwrap() - before;
             (core.svc.browser.video_granted(caller, key), calls.lock().unwrap().clone(), advanced)
         };
         assert_eq!(observe(tauri::webview::PageLoadEvent::Started), (false, vec![], 1), "a new document inherited the answer or kept its generation");
-        assert_eq!(observe(tauri::webview::PageLoadEvent::Finished), (true, vec!["retire".to_string()], 0), "a finished load touched the answer, the generation or the companion");
+        assert_eq!(
+            observe(tauri::webview::PageLoadEvent::Finished),
+            (true, vec![format!("load-finished:{}", *generation.lock().unwrap())], 0),
+            "a finished load touched the answer, the generation, or did not carry its document"
+        );
+    }
+
+    /// A finished load retires only a companion an earlier document left. A
+    /// reader the finished document opened during its own load is that
+    /// document's, and a worker whose document has since been replaced retires
+    /// nothing: the newer document's own load decides.
+    #[test]
+    fn a_finished_load_retires_only_the_previous_documents_companion() {
+        // (current generation, the finished load's document, the slot's owner)
+        let cases = [
+            (7, 7, Some(7), false, "the reader opened during the finished load"),
+            (7, 7, Some(6), true, "the previous document's band"),
+            (7, 7, None, true, "a companion nobody has reported for"),
+            (8, 7, Some(7), false, "a delayed worker for a replaced document"),
+            (8, 7, Some(6), false, "a delayed worker after a newer document started"),
+            (8, 7, Some(8), false, "a delayed worker beside the current document's reader"),
+        ];
+        for (current, finished, owner, retires, what) in cases {
+            assert_eq!(load_finished_retires(current, finished, owner), retires, "{what}");
+        }
+    }
+
+    /// A companion mutation carries the generation of the report that asked;
+    /// the slot re-reads it after any wait, so only a still-current document may
+    /// act. The browser host (no site document) is unbound as before.
+    #[test]
+    fn a_companion_mutation_needs_its_document_to_still_be_current() {
+        let cases = [(Some(4), 4, true), (Some(4), 5, false), (Some(0), 0, true), (None, 9, true)];
+        for (document, current, allowed) in cases {
+            assert_eq!(mutation_is_current(document, current), allowed, "{document:?} against {current}");
+        }
     }
 
     /// The mock runtime reports every window visible, so the hidden-window

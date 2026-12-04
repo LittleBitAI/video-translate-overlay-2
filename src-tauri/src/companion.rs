@@ -187,7 +187,11 @@ fn may_report(browser: &dyn crate::Browser, caller: &str, page: &str) -> bool {
 /// holds can be confirmed: its stored title names it in the dialog, never the
 /// page's label, and an absent video is refused without a question. The app's
 /// own `confirm_embedded` refuses any caller that is not the site webview.
-fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page: &str) -> Result<bool, api::ApiError> {
+///
+/// `document` is the generation the invoking report was accepted for, read at
+/// its entry. It is not re-read after the lookup or the dialog: a document
+/// replaced while either was running must not receive the answer.
+fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page: &str, document: u64) -> Result<bool, api::ApiError> {
     let job = match api::library_request(core, generation, "get_job", &json!({"page_url": page})) {
         Ok(job) => job,
         Err(e) if e.status == 404 || e.status == 410 => return Ok(false),
@@ -197,10 +201,6 @@ fn confirm_stored_video(core: &Core, generation: Option<u64>, caller: &str, page
         return Ok(false);
     }
     let title = job["title"].as_str().unwrap_or_default();
-    // The answer belongs to the document that asked: read its generation
-    // before the dialog and record only while it is still current. A reload
-    // can replace the document while the person is answering.
-    let document = core.svc.browser.document_generation();
     crate::log(format!("embedded confirmation asked by a reader action for {page}"));
     if !core.svc.browser.confirm_embedded(caller, page, title) {
         return Ok(false);
@@ -241,8 +241,12 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     // A report belongs to the document that sent it. Read that document now,
     // before a confirmation can hold this worker through a reload, so the
     // report cannot act on the companion of the document that replaced it.
-    let document = caller.map(|_| core.svc.browser.document_generation());
+    // The same generation travels to the grant, the slot mutation and the
+    // delivered payload: none of them may happen for a replaced document.
+    let mut document = None;
     if let Some(caller) = caller {
+        let current = core.svc.browser.document_generation();
+        document = Some(current);
         if !may_report(core.svc.browser.as_ref(), caller, &report.page_url) {
             // A reader or history control is the person's own action, so the app
             // may ask in its own window whether this page may show the stored
@@ -252,7 +256,7 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
             let opener = matches!(report.action.as_deref(), Some("open_select" | "open_history"));
             if !opener
                 || !embedded_pair(caller, &report.page_url)
-                || !confirm_stored_video(core, generation, caller, &report.page_url)?
+                || !confirm_stored_video(core, generation, caller, &report.page_url, current)?
             {
                 return Err(denied());
             }
@@ -263,7 +267,12 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
         if replaced(core, document) {
             return Err(denied());
         }
-        retire(core);
+        retire(core, document);
+        // The mutation can wait for the companion slot: re-read the document
+        // in case it was replaced during the wait.
+        if replaced(core, document) {
+            return Err(denied());
+        }
         return Ok(json!({"companion": false, "overlay_subtitles": true}));
     }
     // The active video is resolved from the page the report names, exactly as P7
@@ -282,7 +291,10 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
         if replaced(core, document) {
             return Err(denied());
         }
-        let active = core.svc.browser.companion_hide();
+        let active = core.svc.browser.companion_hide(document);
+        if replaced(core, document) {
+            return Err(denied());
+        }
         return Ok(json!({"companion": active, "overlay_subtitles": true, "active": false}));
     };
     let video_key = job["video_key"].as_str().unwrap_or_default().to_string();
@@ -306,13 +318,20 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, raw: &
     if replaced(core, document) {
         return Err(denied());
     }
-    let overlay_subtitles = core.svc.browser.companion_report(&body).unwrap_or(true);
+    let overlay_subtitles = core.svc.browser.companion_report(document, &body).unwrap_or(true);
+    // The companion mutation can wait for its slot: a replacement during that
+    // wait discarded it, and the stale report gets the same refusal.
+    if replaced(core, document) {
+        return Err(denied());
+    }
     Ok(json!({"companion": !overlay_subtitles, "overlay_subtitles": overlay_subtitles, "active": true}))
 }
 
 /// The site page went away, or the app has nothing left to show over it.
-pub fn retire(core: &Core) {
-    core.svc.browser.companion_retire();
+/// `document` is the invoking document, so a retire that waited for the
+/// companion slot cannot close the next document's reader.
+pub fn retire(core: &Core, document: Option<u64>) {
+    core.svc.browser.companion_retire(document);
 }
 
 /// The message the site page's overlay hears when the companion pauses or
@@ -356,6 +375,7 @@ pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Browser;
     use std::sync::{Arc, Mutex};
     use crate::pipeline::worker_tests::idle_core;
 
@@ -410,6 +430,22 @@ mod tests {
         /// Simulates the document being replaced while the dialog is open: the
         /// confirmer invalidates it, then still answers Yes.
         replace_on_confirm: Arc<Mutex<bool>>,
+        /// Simulates the document being replaced while the lookup before the
+        /// dialog runs: the second generation read sees the replacement.
+        replace_on_second_read: Arc<Mutex<bool>>,
+        reads: Arc<Mutex<u32>>,
+        /// Simulates the document being replaced while the companion slot
+        /// mutation waits: the mutation is entered, then the document moves.
+        replace_on_mutation: Arc<Mutex<bool>>,
+    }
+
+    impl Capture {
+        fn mutate(&self, document: Option<u64>) -> bool {
+            if *self.replace_on_mutation.lock().unwrap() && document.is_some() {
+                self.forget_video_grant();
+            }
+            document.is_none_or(|document| self.document_generation() == document)
+        }
     }
 
     impl crate::Browser for Capture {
@@ -419,6 +455,11 @@ mod tests {
             self.grant.lock().unwrap().as_ref().is_some_and(|(page, key)| page == caller && key == video_key)
         }
         fn document_generation(&self) -> u64 {
+            let mut reads = self.reads.lock().unwrap();
+            *reads += 1;
+            if *reads == 2 && *self.replace_on_second_read.lock().unwrap() {
+                *self.document.lock().unwrap() += 1;
+            }
             *self.document.lock().unwrap()
         }
         fn grant_video_if_current(&self, caller: &str, video_key: &str, document: u64) -> bool {
@@ -439,11 +480,17 @@ mod tests {
             }
             *self.allow.lock().unwrap()
         }
-        fn companion_report(&self, report: &Value) -> Result<bool, String> {
+        fn companion_report(&self, document: Option<u64>, report: &Value) -> Result<bool, String> {
+            if !self.mutate(document) {
+                return Ok(true);
+            }
             self.reports.lock().unwrap().push(report.clone());
             Ok(*self.subtitle.lock().unwrap())
         }
-        fn companion_hide(&self) -> bool {
+        fn companion_hide(&self, document: Option<u64>) -> bool {
+            if !self.mutate(document) {
+                return false;
+            }
             *self.hides.lock().unwrap() += 1;
             true
         }
@@ -452,7 +499,12 @@ mod tests {
         fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
             self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
         }
-        fn companion_retire(&self) { self.calls.lock().unwrap().push("retire".into()); }
+        fn companion_retire(&self, document: Option<u64>) {
+            if !self.mutate(document) {
+                return;
+            }
+            self.calls.lock().unwrap().push("retire".into());
+        }
     }
 
     #[test]
@@ -809,6 +861,67 @@ mod tests {
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
         assert_eq!(reports.lock().unwrap().pop().unwrap()["action"], "open_history");
+    }
+
+    /// The document that asked is the one the answer belongs to even after the
+    /// lookup before the dialog: it is read once at the report's entry, and a
+    /// replacement that lands before the grant is seen by that grant.
+    #[test]
+    fn an_opener_whose_document_is_replaced_during_the_lookup_grants_nothing() {
+        let (mut core, digest) = seeded("lookup-replaced");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let (allow, prompts, reports, replace, reads) = (capture.allow.clone(), capture.prompts.clone(), capture.reports.clone(), capture.replace_on_second_read.clone(), capture.reads.clone());
+        core.svc.browser = Box::new(capture);
+        let lecture = "https://lectures.example.org/course/attention";
+        let opener = json!({"action": "open_history"});
+
+        // The dialog is answered Yes, but the document moved during the
+        // lookup: the answer is for the document the report came from.
+        *allow.lock().unwrap() = true;
+        *replace.lock().unwrap() = true;
+        let denied = report(&core, None, Some(lecture), &raw(&digest, opener.clone())).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a lookup-time replacement kept the answer");
+        assert_eq!(prompts.lock().unwrap().len(), 1, "the person was not asked");
+        assert!(*reads.lock().unwrap() >= 2, "the replacement was never reached");
+        assert!(!core.svc.browser.video_granted(lecture, KEY), "the replacement document inherited the answer");
+        assert!(reports.lock().unwrap().is_empty(), "a stale opener reached the companion");
+
+        // The same opener answered for a current document records and opens.
+        *replace.lock().unwrap() = false;
+        let reply = report(&core, None, Some(lecture), &raw(&digest, opener)).unwrap();
+        assert_eq!(reply["active"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 2);
+        assert!(core.svc.browser.video_granted(lecture, KEY));
+        assert_eq!(reports.lock().unwrap().pop().unwrap()["action"], "open_history");
+    }
+
+    /// A confirmation, a hide and a retire all wait for the companion slot.
+    /// When the document is replaced during that wait, none of them may act on
+    /// the replacement document's companion, and the stale report is refused.
+    #[test]
+    fn a_companion_mutation_discarded_at_the_slot_is_refused_for_every_form() {
+        for form in ["report", "hide", "retire"] {
+            let (mut core, digest) = seeded(&format!("slot-{form}"));
+            let mut capture = Capture::default();
+            capture.subtitle = Arc::new(Mutex::new(false));
+            let (reports, hides, calls) = (capture.reports.clone(), capture.hides.clone(), capture.calls.clone());
+            *capture.replace_on_mutation.lock().unwrap() = true;
+            core.svc.browser = Box::new(capture);
+            if form == "hide" {
+                core.store.begin_delete(KEY, "delete-token").unwrap();
+            }
+            let report_raw = match form {
+                "hide" => raw(&digest, json!({"cue_seq": null})),
+                "retire" => raw(&digest, json!({"action": "retire"})),
+                _ => raw(&digest, json!({})),
+            };
+            let denied = report(&core, None, Some(PAGE), &report_raw).unwrap_err();
+            assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "{form}: a replaced document was served");
+            assert!(reports.lock().unwrap().is_empty(), "{form}: a stale payload was delivered");
+            assert_eq!(*hides.lock().unwrap(), 0, "{form}: a stale hide closed the companion");
+            assert!(!calls.lock().unwrap().iter().any(|c| c == "retire"), "{form}: a stale retire closed the companion");
+        }
     }
 
     #[test]

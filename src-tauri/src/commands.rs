@@ -176,11 +176,15 @@ pub async fn delete_api_key(core: Shared<'_>) -> ApiResult {
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
     let core = core.inner().clone();
-    // The invoking webview's own address, never a page-supplied one.
+    // The invoking webview's own address, never a page-supplied one. The
+    // document that invoked the command is read here, before the backend work
+    // can wait: a reload during the job lookup or the dialog must not receive
+    // the answer. The generation travels with the command.
     let caller = webview.url().ok().map(|u| u.to_string());
+    let document = caller.as_ref().map(|_| core.svc.browser.document_generation());
     blocking(move || {
         let result = api::library_request(&core, account_generation, "create_job", &json!({"page_url":&page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}));
-        if let (Ok(reply), Some(caller)) = (&result, caller) {
+        if let (Ok(reply), Some(caller), Some(document)) = (&result, caller, document) {
             if let Some(key) = reply["video_key"].as_str() {
                 // A YouTube player inside another page is the one cross-page
                 // pair the companion can show, and asking for its job proves
@@ -193,10 +197,6 @@ pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>
                         .ok()
                         .and_then(|job| job["title"].as_str().map(str::to_string))
                         .unwrap_or_default();
-                    // The answer belongs to the document that asked: record it
-                    // only if that document is still current once the dialog
-                    // closes. A reload may have replaced it while it was open.
-                    let document = core.svc.browser.document_generation();
                     crate::log(format!("embedded confirmation asked by create_job for {page_url}"));
                     if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) {
                         core.svc.browser.grant_video_if_current(&caller, key, document);
@@ -553,8 +553,8 @@ mod tests {
                 *self.document.lock().unwrap() += 1;
                 *self.grant.lock().unwrap() = None;
             }
-            fn companion_report(&self, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
-            fn companion_hide(&self) -> bool { true }
+            fn companion_report(&self, _document: Option<u64>, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
+            fn companion_hide(&self, _document: Option<u64>) -> bool { true }
         }
 
         // A stored ready YouTube job: the reuse path answers without a player

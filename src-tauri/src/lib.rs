@@ -152,16 +152,24 @@ pub trait Browser: Send + Sync {
         false
     }
     /// P27: shows the page's resolved subtitle band and reader in the app-owned
-    /// companion over the site window. False when the page must keep drawing its
-    /// own subtitles (no companion on this platform, or it could not be made).
-    fn companion_report(&self, _report: &serde_json::Value) -> Result<bool, String> {
+    /// companion over the site window. `document` is the site-document
+    /// generation the report was accepted for; a mutation whose document has
+    /// been replaced by the time it reaches the companion is discarded, so a
+    /// late report never lands on the next document's reader. False when the
+    /// page must keep drawing its own subtitles (no companion on this platform,
+    /// or it could not be made).
+    fn companion_report(&self, _document: Option<u64>, _report: &serde_json::Value) -> Result<bool, String> {
         Ok(true)
     }
     /// Nothing on this page should stay in the companion (no subtitle, a replaced version).
-    /// True when a companion is up.
-    fn companion_hide(&self) -> bool {
+    /// `document` as for [`Browser::companion_report`]. True when a companion is up.
+    fn companion_hide(&self, _document: Option<u64>) -> bool {
         false
     }
+    /// A site load finished. Its document may retire the companion an earlier
+    /// document left, but not a reader this document opened during its own
+    /// load; a worker whose document has since been replaced retires nothing.
+    fn companion_load_finished(&self, _document: u64) {}
     /// The companion's page finished loading and can be given reports.
     fn companion_ready(&self) {}
     /// The reader covers the video (`panel`) or only the subtitle band.
@@ -169,8 +177,10 @@ pub trait Browser: Send + Sync {
     /// The companion asks the page's own player to pause or play, for the player
     /// identity it captured; the page never gets a general playback command.
     fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}
-    /// Drops the companion when its page or window goes away.
-    fn companion_retire(&self) {}
+    /// Drops the companion when its page or window goes away. `document` as for
+    /// [`Browser::companion_report`]; `None` is an app-driven navigation, which
+    /// retires regardless of the generation it is replaced with.
+    fn companion_retire(&self, _document: Option<u64>) {}
 }
 
 /// The notification shade.

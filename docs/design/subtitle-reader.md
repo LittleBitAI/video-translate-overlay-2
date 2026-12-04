@@ -197,7 +197,17 @@ The site overlay receives only the two narrow commands:
   answer that arrives after its document was reloaded or navigated away grants
   nothing. A report whose document was replaced while it was being resolved is
   refused with 403 instead of opening the reader or showing its cue on the
-  replacement document's companion. The command requires
+  replacement document's companion. The generation read at the report's entry
+  travels with every companion mutation — the band/reader payload, the hide
+  and the retire — and the app re-reads it at the companion slot, after any
+  wait for that slot, discarding a mutation whose document was replaced in the
+  meantime; the stale report gets the same 403. `create_job` reads its
+  generation at the command's entry, before its backend work, so a reload
+  during the job lookup or the dialog earns no pair. A finished page load
+  retires only the companion an earlier document left: the reader the finished
+  document opened during its own load is that document's and stays, and a
+  cleanup worker whose document has since been replaced does nothing (the
+  slot records the document that last reported into it). The command requires
   the account ticket before anything changes, retire included, resolves the
   served text from the backend (it never accepts transcript text), and cannot
   create or read an explanation, spend, or read a credential. The reply
