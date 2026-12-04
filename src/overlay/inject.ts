@@ -44,10 +44,13 @@ export const request: Request = async (method, path, body) => {
     return retired ? changed : { status: 200, body: result };
   } catch (e: any) {
     if (retired) return changed;
-    if (cmd === 'get_job' && e?.error === 'account_required' && Number.isSafeInteger(e.account_generation)) {
-      if (owner === undefined) owner = e.account_generation;
-      if (owner === e.account_generation) return request(method, path, body);
-      retired = true; window.dispatchEvent(new Event('vto-account-changed')); return changed;
+    // Any narrow command can be the first to meet the account transition (a
+    // page loaded while the account was still restoring). Learn the ticket from
+    // whichever answer carries it and retry once with it; the same generation
+    // coming back again means the retry failed, not that another is needed.
+    if (e?.error === 'account_required' && Number.isSafeInteger(e.account_generation) && owner !== e.account_generation) {
+      owner = e.account_generation;
+      return request(method, path, body);
     }
     if (e?.error === 'account_changed') {
       retired = true;

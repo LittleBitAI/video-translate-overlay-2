@@ -123,7 +123,13 @@ fn production_library_requests_select_the_account_and_copy_legacy_data_only_with
     let read = |generation| library_request(&core, Some(generation), "get_library", &json!({})).unwrap();
     assert_eq!(read(first)["videos"], json!([]));
     assert_eq!(read(first)["legacy_available"], true);
-    assert_eq!(library_request(&core, None, "get_library", &json!({})).unwrap_err().error, "account_required");
+    let missing = library_request(&core, None, "get_library", &json!({})).unwrap_err();
+    assert_eq!(missing.error, "account_required");
+    // A page that began before the account was known learns the ticket from any
+    // command's refusal, not only get_job's.
+    assert_eq!(missing.account_generation, Some(first));
+    let missing = library_request(&core, None, "get_subtitles", &json!({"video_key":key})).unwrap_err();
+    assert_eq!(missing.account_generation, Some(first));
     let no_consent = json!({"action":{"action":"import_legacy"}});
     assert_eq!(library_request(&core, Some(first), "library_action", &no_consent).unwrap_err().error, "confirmation_required");
     assert_eq!(core.store.library().unwrap(), original);

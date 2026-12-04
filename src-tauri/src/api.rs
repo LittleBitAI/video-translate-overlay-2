@@ -536,10 +536,16 @@ fn playback_in(library: &crate::library_scope::Library<'_>, args: &Value) -> Api
 
 /// Native screen and overlay requests bind to the generation displayed when the action began.
 pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args: &Value) -> ApiResult {
-    if generation.is_none() && core.account.status().map_err(|_| err(503, "account_unavailable", "계정 상태를 불러오지 못했습니다."))?.state != crate::account::AuthState::Unsupported {
-        let mut error = err(409, "account_required", "계정 상태를 확인한 뒤 화면을 다시 불러와 주세요.");
-        if command == "get_job" { error.account_generation = Some(core.account.status().map_err(|_| err(503,"account_unavailable","계정 상태를 불러오지 못했습니다."))?.generation); }
-        return Err(error);
+    if generation.is_none() {
+        let status = core.account.status().map_err(|_| err(503, "account_unavailable", "계정 상태를 불러오지 못했습니다."))?;
+        if status.state != crate::account::AuthState::Unsupported {
+            // Whichever command meets the account transition first tells the
+            // page the ticket to use: a page that started before the account
+            // was restored would otherwise keep asking without one.
+            let mut error = err(409, "account_required", "계정 상태를 확인한 뒤 화면을 다시 불러와 주세요.");
+            error.account_generation = Some(status.generation);
+            return Err(error);
+        }
     }
     let library = core.library(generation)?;
     let s = |key: &str| args[key].as_str().unwrap_or_default();
