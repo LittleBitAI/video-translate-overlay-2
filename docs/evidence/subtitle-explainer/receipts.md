@@ -1,16 +1,24 @@
 # Subtitle explainer: focused execution receipts
 
-These are the machine outputs of the explanation contract and lifecycle checks
-at the repair head. They cover the required offline/API evidence for the
-backend; the live provider check is separate and listed under reused evidence.
+These are the machine outputs of the explanation contract and lifecycle checks,
+plus the two playback regression checks revised for the served subtitle
+version digest. They cover the required offline/API evidence for the backend;
+the live provider check is separate and listed under reused evidence.
 
 ## Identity
 
 - Branch: `subtitle-concept-explainer`
-- Tested head: `15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3` (`receipts/head.txt`)
-- Contract host: `target/debug/vto-contract-host.exe`, built at the same head.
-  Every contract test's launch record shows the embedded build identity, for
-  example `head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3`, in
+- Explanation API and lifecycle tested head:
+  `15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3` (`receipts/head.txt`).
+- Revised playback regression tested head:
+  `0bbb87db90fcf1cae836480005273cae5fba701f`
+  (`receipts/regression-pipeline-subtitles.txt`, first line after the
+  command). The only changes between the two heads are the two playback test
+  files, so the explanation receipts above still describe the same code.
+- Contract host: `target/debug/vto-contract-host.exe`, built at the
+  explanation head. Every contract test's launch record shows the embedded
+  build identity, for example
+  `head=15e1ecb2ddd4c90e6dded3dfef3638b45cdc1af3`, in
   `receipts/explanation-contract.txt`.
 - Host binary: SHA-256 `1645ff0210578b4ddfde900100c5897cb2aa0ea8c30c59fc4bd2366cb86fadf8`
   (`receipts/host-identity.txt`).
@@ -18,7 +26,7 @@ backend; the live provider check is separate and listed under reused evidence.
   (`48a229cea`, 2026-09-01), cargo 1.98.1 (`receipts/toolchain.txt`,
   `receipts/environment.txt`).
 - The later commit that adds this file changes documentation and evidence
-  only; the tested code is the head above.
+  only; the tested code is the heads above.
 
 ## Explanation contract
 
@@ -67,17 +75,24 @@ ignored test is the opt-in live provider check.
 | `cargo test --locked -p vto-contract-tests --test library deletion --jobs 2` | `3 passed; 0 failed` (`receipts/regression-library-deletion.txt`) |
 | `cargo test --locked -p vto-contract-tests --test summary test_summary_request --jobs 2` | `1 passed; 0 failed` (`receipts/regression-summary-cost.txt`) |
 | `cargo test --locked -p video-translate-overlay --lib commands --jobs 2` | `5 passed; 0 failed` (`receipts/commands.txt`) |
+| `cargo test --locked -p video-translate-overlay --lib a_remake_that_failed_writing_cannot_continue_or_be_retranslated_and_playback_keeps_the_selected_version --jobs 2` | `1 passed; 0 failed` at `0bbb87d` (`receipts/regression-pipeline-subtitles.txt`) |
+| `cargo test --locked -p video-translate-overlay --lib a_continued_remake_publishes_its_draft_and_a_restored_one_cannot_continue --jobs 2` | `1 passed; 0 failed` at `0bbb87d` (`receipts/regression-pipeline-subtitles.txt`) |
 | `cargo check --locked --workspace --all-targets --jobs 2` | `Finished` (`receipts/workspace-check.txt`) |
+
+The two playback checks assert the same cues and times as before; they now
+also require the served version digest to be present and remove it before the
+exact version-body comparison. The receipt shows both test names and their
+head-bound results.
 
 ## Reused evidence and limits
 
 - The live provider check in [README.md](README.md) was made at
   `520ea1c39e64e8f639c0a3ef897cd0a4fe8c75cb` with 1,892/1,288 and
   2,289/803 input/output tokens, settled at 0.010977 USD of the shared 5 USD.
-  The repair commit changes duplicate validation, undispatched-attempt
-  accounting and a queued account-cancellation path; it does not change the
-  provider request, prompt resource or envelope. The live result is reused,
-  not re-run.
+  The later repair commits change duplicate validation, undispatched-attempt
+  accounting, a queued account-cancellation path and two playback test
+  assertions; they do not change the provider request, prompt resource or
+  envelope. The live result is reused, not re-run.
 - The server-owned sync/summary round gate is not duplicated here. It is
   reported separately as pending at the repair head.
 - These receipts contain no API key, request body or provider body.
