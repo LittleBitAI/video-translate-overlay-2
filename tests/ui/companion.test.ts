@@ -5,7 +5,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import '../../src/ui/app.css';
 import Companion from '../../src/companion/Companion.svelte';
-import { $, api, calls, text } from './fake';
+import { $, api, button, calls, text } from './fake';
 
 const DIGEST = 'a'.repeat(64);
 const CUE = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '어텐션만 있으면 됩니다.' };
@@ -111,6 +111,39 @@ test('a report during the drag does not replace the cue the gesture started on',
   expect(creates()[0].body.cue_seq).toBe(CUE.seq);
   expect(creates()[0].body.start_utf16).toBe(0);
   expect(creates()[0].body.end_utf16).toBe(2);
+});
+
+test('a replaced player’s report during the gesture and the reader opening keeps the pressed cue and reader', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const from = pointAt(band(root)!, 0, 'start');
+
+  downAt(from, 61);
+  // The press names the player the gesture belongs to on the companion's own
+  // channel, before any reader opens.
+  await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.pressed === true && c.body?.player === 'player-1')).toBe(true));
+  // The player the page replaced reports its own cue while the person is still
+  // selecting: the frozen cue does not move and the claim is still the press's.
+  send(report({ player: 'player-0', cue_seq: OTHER.seq, cue_start_ms: OTHER.start_ms, cue_end_ms: OTHER.end_ms, cue_text: OTHER.text_ko, playing: false }));
+  expect(band(root)?.textContent).toBe(CUE.text_ko);
+
+  const to = pointAt(band(root)!, 2, 'end');
+  moveTo(to, 61);
+  upAt(to, 61);
+  // The reader opened locally; its panel claim to the app is still in flight
+  // when the replaced player's report arrives again.
+  send(report({ player: 'player-0', cue_seq: OTHER.seq, cue_start_ms: OTHER.start_ms, cue_end_ms: OTHER.end_ms, cue_text: OTHER.text_ko, playing: false }));
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('어텐');
+  await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.panel === true && c.body?.player === 'player-1')).toBe(true));
+  // The pending Return survived: it resumes the player the reader belongs to.
+  button(root, '영상으로 돌아가기').click();
+  await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play' && c.body?.player === 'player-1')).toBe(true));
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
 });
 
 test('the pressed subtitle version is submitted even when a report names a replacement', async () => {

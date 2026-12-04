@@ -80,6 +80,20 @@
     request('POST', '/companion/action', body).catch(() => {});
   }
 
+  /** Tell the app what the companion's own press or reader is showing. The
+   *  app refuses a different player's report while this claim is active, but
+   *  the claim travels on this page's channel and can lose the race to a
+   *  report already in flight; show() ignores such a payload here too. */
+  function announce(): void {
+    action({
+      action: 'mode',
+      panel: readerOpen,
+      pressed: pressed !== null,
+      player: report?.player ?? null,
+      navigation: report?.navigation ?? 0,
+    });
+  }
+
   /** The app's own child webview: it follows the page, and the page follows it. */
   function begin(): PlayerSession | null {
     if (!report?.player) return null;
@@ -115,7 +129,7 @@
     begin,
     expanded: (open) => {
       readerOpen = open;
-      action({ action: 'mode', panel: open });
+      announce();
     },
     // The companion never shows settings itself: the app's screens window does,
     // and this reader stays loaded (window.vtoReport must keep answering P27).
@@ -136,10 +150,23 @@
 
   function show(next: Report | null): void {
     const previous = report;
-    // A replaced player, a navigation or an ad invalidates the reading session's
-    // pending resume; the stored answer stays readable.
-    if (previous && next && next.player && previous.player && next.player !== previous.player && readerOpen) explainer?.dismiss();
-    if (previous && next && (previous.player !== next.player || (previous.navigation ?? 0) !== (next.navigation ?? 0))) pressed = null;
+    // The app refuses another player's report while the companion claims its
+    // press or open reader, but that claim travels on this page's channel and
+    // can lose the race to a report already in flight. The cue and the reading
+    // session belong to the player the gesture started on, so such a payload is
+    // ignored here too: it may not move the frozen cue, dismiss the reader or
+    // invalidate its pending Return. A hide (active:false) is the app's own
+    // verdict and still closes.
+    if (next?.active !== false && previous && next && next.player && previous.player
+        && next.player !== previous.player && (pressed || readerOpen)) {
+      return;
+    }
+    // A navigation on the shown player ends the captured session; release the
+    // press claim so the slot is not held for a player instance that is gone.
+    if (previous && next && (previous.player !== next.player || (previous.navigation ?? 0) !== (next.navigation ?? 0)) && pressed) {
+      pressed = null;
+      announce();
+    }
     report = next;
     if (!next?.active) {
       explainer?.dismiss();
@@ -210,7 +237,13 @@
   function press(c: Cue): boolean {
     // The controller calls host.begin(), which records the session here too.
     const ok = explainer?.press(c) ?? false;
-    if (ok) pressed = c;
+    if (ok) {
+      pressed = c;
+      // Claim the band for this gesture's player before the pointer can move:
+      // a delayed report of the player the page replaced must not change the
+      // frozen cue or take the slot while the person is selecting.
+      announce();
+    }
     return ok;
   }
 
@@ -218,11 +251,13 @@
   function abortSelection(): void {
     explainer?.abort();
     pressed = null;
+    announce();
   }
 
   function closed(): void {
     pressed = null;
     readerOpen = false;
+    announce();
   }
 </script>
 

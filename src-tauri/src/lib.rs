@@ -202,8 +202,14 @@ pub trait Browser: Send + Sync {
     fn companion_load_finished(&self, _document: u64) {}
     /// The companion's page finished loading and can be given reports.
     fn companion_ready(&self) {}
-    /// The reader covers the video (`panel`) or only the subtitle band.
-    fn companion_mode(&self, _panel: bool) {}
+    /// The companion's own layout and gesture state: the reader covers the
+    /// video (`panel`) or only the band, a right-drag press is in progress
+    /// (`pressed`), and `player` is the session that gesture or reader belongs
+    /// to. The claim travels on the companion's own channel, so it can arrive
+    /// after a report from the player the page replaced: the slot refuses
+    /// another player's report while the claim is active and restores this
+    /// owner if the delayed report took the slot first.
+    fn companion_mode(&self, _panel: bool, _pressed: bool, _player: Option<(&str, u64)>) {}
     /// The companion asks the page's own player to pause or play, for the player
     /// identity it captured; the page never gets a general playback command.
     fn companion_playback(&self, _action: &str, _player: &str, _navigation: u64) {}

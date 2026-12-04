@@ -232,9 +232,19 @@ The site overlay receives only the two narrow commands:
   may not take the slot either, even one the slot has never seen: a delayed
   report from the player the page replaced would deliver a player change, and
   the companion would dismiss the replacement's reader with its draft and
-  pending Return. A new player takes the slot while the reader is closed (or
-  when no report is saved), so the rule protects the open reader without
-  locking the companion to a player the page has left. When
+  pending Return. The same holds while a right-drag press is in progress: the
+  press claims the slot on the companion's own P28 channel before the pointer
+  moves, because the companion opens its reader locally before the app sees
+  the panel update, and a delayed report delivered in that interval would
+  move the frozen cue under the pointer or dismiss the just-opened reader.
+  The claim names the player the gesture or reader belongs to; a report
+  already in flight can still reach the slot first, so the claim restores
+  that player as the owner, and the companion ignores the stale payload — its
+  cue, reader and pending Return keep belonging to the player the person
+  pressed on. A new player takes the slot while the reader is closed and no
+  gesture claims it (or when no report is saved), so the rule protects the
+  open reader and the gesture without locking the companion to a player the
+  page has left. When
   the companion page signals ready, the saved report's document, account and
   library-entry generation are re-read after placement, before the replay is
   sent, so a replacement during the placement gets neither the previous cue
@@ -270,7 +280,14 @@ The site overlay receives only the two narrow commands:
   that entry's and hides the companion, so a ready replay after the deletion
   has nothing to restore.
 - **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
-  companion's own lifecycle. `pause`/`play` carry the player id and
+  companion's own lifecycle. `mode` names the player the companion's gesture
+  or reader belongs to, whether a right-drag press is in progress and whether
+  the reader covers the video; the app refuses another player's ordinary
+  report while that claim is active, and restores the claiming player as the
+  slot's owner if a report already in flight took it before the claim landed
+  (the companion ignores such a payload, so its frozen cue, reader and
+  pending Return are unchanged). The claim is cleared by releasing the
+  gesture or closing the reader. `pause`/`play` carry the player id and
   navigation; the app forwards them to the site overlay as `__vtoPlayback` in
   every frame only when that player generation still matches. The companion's
   capability (`capabilities/companion.json`) holds P28, `get_google_account`,

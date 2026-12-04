@@ -36,6 +36,11 @@ struct CompanionSlot {
     /// navigation, and the replacement's reader is not the old player's to
     /// close.
     player: Option<(String, u64)>,
+    /// The player the companion's own gesture or open reader belongs to, as
+    /// the companion reports it on P28. The companion opens its reader locally
+    /// before this claim reaches the slot, so the claim protects the gesture
+    /// and the reader from a delayed report of the player the page replaced.
+    interaction: Option<(String, u64)>,
     /// Player sessions that retired. Their reports may still be in flight, so
     /// a mutation from them may not act on the slot. A player that merely lost
     /// the slot to another reporter is not retired: a lecture page's own
@@ -68,6 +73,7 @@ impl CompanionSlot {
         self.owner = None;
         self.account = None;
         self.player = None;
+        self.interaction = None;
         self.video = None;
     }
 
@@ -126,6 +132,26 @@ impl CompanionSlot {
     fn take_retirement(&mut self, player: Option<(&str, u64)>) -> bool {
         self.close_player(player);
         session_matches(self.saved_player(), player)
+    }
+
+    /// Records the companion's own claim — a right-drag press is in progress or
+    /// its reader is open — for the player that gesture or reader belongs to.
+    /// The claim travels on the companion's channel and may land after a
+    /// delayed report of the player the page replaced; the companion ignores
+    /// such a payload, so the claim restores the slot's owner to the player
+    /// whose cue and reader the person is using. A retired player is not
+    /// restored: it cannot report again. No claim (or a released one) clears
+    /// the interaction, and the ordinary reader-closed rule applies again.
+    fn set_interaction(&mut self, panel: bool, pressed: bool, player: Option<(&str, u64)>) {
+        self.interaction = player
+            .filter(|_| panel || pressed)
+            .map(|(player, navigation)| (player.to_string(), navigation));
+        let restored = self.interaction.clone();
+        if let Some((player, navigation)) = restored {
+            if self.last.is_some() && !self.closed.contains(&player) {
+                self.set_player(Some((player, navigation)));
+            }
+        }
     }
 
     fn saved_video(&self) -> Option<(&str, u64)> {
@@ -208,15 +234,27 @@ fn session_matches(slot: Option<(&str, u64)>, mutation: Option<(&str, u64)>) -> 
     }
 }
 
-/// Whether an ordinary report may take the saved slot's player. A different
-/// player may take over only while the reader is closed: with the reader open,
-/// a report from another player is a delayed one from the player the page
-/// replaced, and delivering it would make the companion see a player change
-/// and dismiss the reader with its draft and pending Return. A first-time
-/// delayed report is indistinguishable from a succession by its fields alone,
-/// so the open reader is the boundary; once closed, the next player may take
-/// over and the displaced one is remembered as closed.
-fn takeover_allowed(saved: Option<(&str, u64)>, incoming: Option<(&str, u64)>, panel: bool) -> bool {
+/// Whether an ordinary report may take the saved slot's player. While the
+/// companion itself is interacting with a player — a right-drag press is in
+/// progress or its reader is open — only that player may report: the companion
+/// opened the reader locally before the slot saw its mode update, so the claim,
+/// not the panel flag, is the boundary for its gesture and reader. Otherwise a
+/// different player may take over only while the reader is closed: with the
+/// reader open, a report from another player is a delayed one from the player
+/// the page replaced, and delivering it would make the companion see a player
+/// change and dismiss the reader with its draft and pending Return. A
+/// first-time delayed report is indistinguishable from a succession by its
+/// fields alone, so the open reader is the boundary; once closed, the next
+/// player may take over and the displaced one is remembered as closed.
+fn takeover_allowed(
+    saved: Option<(&str, u64)>,
+    incoming: Option<(&str, u64)>,
+    interaction: Option<(&str, u64)>,
+    panel: bool,
+) -> bool {
+    if let (Some((interaction, _)), Some((incoming, _))) = (interaction, incoming) {
+        return interaction == incoming;
+    }
     match (saved, incoming) {
         (Some((saved, _)), Some((incoming, _))) => saved == incoming || !panel,
         _ => true,
@@ -459,8 +497,9 @@ impl Browser for TauriBrowser {
             vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
             return Ok(true);
         }
-        if !takeover_allowed(slot.saved_player(), owner.player, slot.panel) {
-            vto::log("companion report discarded: another player's report cannot take the open reader");
+        let claim = slot.interaction.as_ref().map(|(player, navigation)| (player.as_str(), *navigation));
+        if !takeover_allowed(slot.saved_player(), owner.player, claim, slot.panel) {
+            vto::log("companion report discarded: another player's report cannot take the companion the person is using");
             return Ok(true);
         }
         if slot.failed {
@@ -588,9 +627,10 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_mode(&self, panel: bool) {
+    fn companion_mode(&self, panel: bool, pressed: bool, player: Option<(&str, u64)>) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.1.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        slot.set_interaction(panel, pressed, player);
         slot.panel = panel;
         if let Err(e) = self.place(&app, &mut slot) {
             vto::log(format!("companion mode: {e}"));
@@ -1322,24 +1362,60 @@ mod window_tests {
         }
     }
 
-    /// A different player may take the slot only while the reader is closed;
-    /// with the reader open, its owner stays the player the reader belongs to,
-    /// so a delayed report from a player the page replaced cannot make the
-    /// companion see a player change and dismiss it.
+    /// A different player may take the slot only while the reader is closed
+    /// and no gesture or reader is claiming it: with the reader open, or while
+    /// the companion reports its own press or open reader, its owner stays the
+    /// player the reader belongs to, so a delayed report from a player the
+    /// page replaced cannot make the companion see a player change and
+    /// dismiss it or move the cue under the pointer.
     #[test]
     fn a_new_player_takes_the_slot_only_while_the_reader_is_closed() {
         let cases = [
-            (None, Some(("a", 0)), true, true, "an empty slot"),
-            (None, Some(("a", 0)), false, true, "an empty slot with the reader closed"),
-            (Some(("a", 0)), Some(("a", 0)), true, true, "the same player"),
-            (Some(("a", 0)), Some(("a", 2)), true, true, "the same player after a navigation"),
-            (Some(("a", 0)), Some(("b", 0)), false, true, "another player while the reader is closed"),
-            (Some(("a", 0)), Some(("b", 0)), true, false, "another player while the reader is open"),
-            (Some(("a", 0)), None, true, true, "a report with no player"),
+            (None, Some(("a", 0)), None, true, true, "an empty slot"),
+            (None, Some(("a", 0)), None, false, true, "an empty slot with the reader closed"),
+            (Some(("a", 0)), Some(("a", 0)), None, true, true, "the same player"),
+            (Some(("a", 0)), Some(("a", 2)), None, true, true, "the same player after a navigation"),
+            (Some(("a", 0)), Some(("b", 0)), None, false, true, "another player while the reader is closed"),
+            (Some(("a", 0)), Some(("b", 0)), None, true, false, "another player while the reader is open"),
+            (Some(("a", 0)), None, None, true, true, "a report with no player"),
+            (Some(("a", 0)), Some(("b", 0)), Some(("a", 0)), false, false, "another player while a press claims the band"),
+            (Some(("a", 0)), Some(("b", 0)), Some(("a", 0)), true, false, "another player while the claimed reader is open"),
+            (Some(("a", 0)), Some(("a", 2)), Some(("a", 0)), false, true, "the claim's own player after a navigation"),
+            (Some(("b", 0)), Some(("a", 0)), Some(("a", 0)), false, true, "the claiming player after a delayed report took the slot"),
+            (Some(("a", 0)), None, Some(("a", 0)), false, true, "a report with no player beside a claim"),
         ];
-        for (saved, incoming, panel, allowed, what) in cases {
-            assert_eq!(takeover_allowed(saved, incoming, panel), allowed, "{what}");
+        for (saved, incoming, interaction, panel, allowed, what) in cases {
+            assert_eq!(takeover_allowed(saved, incoming, interaction, panel), allowed, "{what}");
         }
+    }
+
+    /// The companion's own claim records the player its gesture or reader
+    /// belongs to and restores the owner a delayed report may have taken
+    /// before the claim landed; releasing the gesture or closing the reader
+    /// drops the claim. A retired player is not restored: it cannot report
+    /// again, so the claim protects only the reader that is still open.
+    #[test]
+    fn a_companion_claim_restores_and_releases_the_slot_owner() {
+        let mut slot = CompanionSlot::default();
+        slot.last = Some(serde_json::json!({}));
+        slot.set_player(Some(("player-a".into(), 0)));
+        slot.set_interaction(false, true, Some(("player-a", 0)));
+        assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-a"));
+        // A delayed report of the replaced player took the slot before the
+        // claim arrived; the claim puts the claiming player back.
+        slot.set_player(Some(("player-b".into(), 0)));
+        slot.set_interaction(true, false, Some(("player-a", 0)));
+        assert_eq!(slot.saved_player(), Some(("player-a", 0)), "the reader's owner stayed replaced");
+        // Closing releases the claim; the ordinary closed-reader rule applies.
+        slot.set_interaction(false, false, None);
+        assert!(slot.interaction.is_none());
+        assert!(takeover_allowed(slot.saved_player(), Some(("player-b", 0)), None, false), "the released claim still refused a report");
+        // A claim for a retired player restores nothing.
+        slot.set_player(Some(("player-b".into(), 0)));
+        slot.close_player(Some(("player-a", 0)));
+        slot.set_interaction(false, true, Some(("player-a", 0)));
+        assert_eq!(slot.saved_player(), Some(("player-b", 0)), "a retired player was restored");
+        assert_eq!(slot.interaction.as_ref().map(|(player, _)| player.as_str()), Some("player-a"));
     }
 
     /// A retirement is recorded even when it arrives after another reporter

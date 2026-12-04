@@ -399,7 +399,14 @@ pub fn companion_action(core: &Core, raw: &Value) -> ApiResult {
         }
         "mode" => {
             let panel = raw["panel"] == true;
-            core.svc.browser.companion_mode(panel);
+            let pressed = raw["pressed"] == true;
+            // The companion names the player its gesture or reader belongs to,
+            // so the slot can refuse a delayed report of the player the page
+            // replaced before this mode update lands. Only the token form P27
+            // hands out is accepted.
+            let player = raw["player"].as_str().filter(|p| valid_player(p));
+            let navigation = raw["navigation"].as_u64().unwrap_or(0);
+            core.svc.browser.companion_mode(panel, pressed, player.map(|player| (player, navigation)));
             Ok(json!({"mode": if panel { "panel" } else { "band" }}))
         }
         action @ ("pause" | "play") => {
@@ -510,6 +517,11 @@ mod tests {
         player: Arc<Mutex<Option<(String, u64)>>>,
         closed: Arc<Mutex<HashSet<String>>>,
         panel: Arc<Mutex<bool>>,
+        /// The player the companion's press or open reader claims, delivered on
+        /// its own P28 channel. Another player's ordinary report may not take
+        /// the claimed slot, and a claim that arrives after a delayed report
+        /// restores the slot's owner.
+        interaction: Arc<Mutex<Option<(String, u64)>>>,
     }
 
     impl Capture {
@@ -539,9 +551,14 @@ mod tests {
             *self.player.lock().unwrap() = player.map(|(player, navigation)| (player.to_string(), navigation));
         }
 
-        /// Whether an ordinary report may take the fake slot: another player
-        /// may take over only while its reader is closed.
+        /// Whether an ordinary report may take the fake slot: while the
+        /// companion claims a player with its press or open reader, only that
+        /// player may report; otherwise another player may take over only
+        /// while its reader is closed.
         fn may_take_slot(&self, player: Option<(&str, u64)>) -> bool {
+            if let Some((interaction, _)) = self.interaction.lock().unwrap().clone() {
+                return player.is_some_and(|(player, _)| player == interaction);
+            }
             let saved = self.player.lock().unwrap().clone();
             match (saved, player) {
                 (Some((saved, _)), Some((player, _))) => saved == player || !*self.panel.lock().unwrap(),
@@ -630,10 +647,28 @@ mod tests {
             *self.hides.lock().unwrap() += 1;
             *self.player.lock().unwrap() = None;
             *self.panel.lock().unwrap() = false;
+            *self.interaction.lock().unwrap() = None;
             true
         }
         fn companion_ready(&self) { self.calls.lock().unwrap().push("ready".into()); }
-        fn companion_mode(&self, panel: bool) { self.calls.lock().unwrap().push(if panel { "panel" } else { "band" }.into()); }
+        fn companion_mode(&self, panel: bool, pressed: bool, player: Option<(&str, u64)>) {
+            *self.panel.lock().unwrap() = panel;
+            let mut interaction = self.interaction.lock().unwrap();
+            *interaction = player
+                .filter(|_| panel || pressed)
+                .map(|(player, navigation)| (player.to_string(), navigation));
+            // A claim that lands after a delayed report took the slot restores
+            // the player whose cue and reader the companion is using; a retired
+            // player is not restored.
+            if let Some((player, navigation)) = interaction.clone() {
+                let retired = self.closed.lock().unwrap().contains(&player);
+                if !retired && self.player.lock().unwrap().is_some() {
+                    self.set_player(Some((&player, navigation)));
+                }
+            }
+            drop(interaction);
+            self.calls.lock().unwrap().push(if panel { "panel" } else { "band" }.into());
+        }
         fn companion_playback(&self, action: &str, player: &str, navigation: u64) {
             self.calls.lock().unwrap().push(format!("{action}:{player}:{navigation}"));
         }
@@ -651,6 +686,7 @@ mod tests {
             }
             *self.player.lock().unwrap() = None;
             *self.panel.lock().unwrap() = false;
+            *self.interaction.lock().unwrap() = None;
             self.calls.lock().unwrap().push("retire".into());
         }
     }
@@ -1284,6 +1320,67 @@ mod tests {
         sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-3"}))).unwrap();
         assert_eq!(reports.lock().unwrap().len(), 2);
         assert_eq!(reports.lock().unwrap()[1]["player"], "player-3");
+    }
+
+    /// A right-drag press claims the slot for the player the gesture started on
+    /// before the reader's panel mode lands. A delayed report from the player
+    /// the page replaced may not take the claimed band or reopen its reader,
+    /// and releasing the claim lets the next player take over.
+    #[test]
+    fn a_right_drag_claim_refuses_the_replaced_players_report_until_released() {
+        let (mut core, digest) = seeded("drag-claim");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let reports = capture.reports.clone();
+        core.svc.browser = Box::new(capture);
+        // player-2 owns the band; the person presses on its cue.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1);
+        assert_eq!(
+            companion_action(&core, &json!({"action": "mode", "panel": false, "pressed": true, "player": "player-2", "navigation": 0})).unwrap(),
+            json!({"mode": "band"})
+        );
+        // The replaced player's report arrives during the gesture with another
+        // cue: the claim holds the band, so the frozen cue cannot change.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1", "cue_seq": 1}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1, "a delayed report took the claimed band");
+        // The release opened the reader locally; its panel mode is still in
+        // flight when the replaced player's opener arrives.
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1", "action": "open_history"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 1, "a delayed report reopened the claimed reader");
+        assert_eq!(reports.lock().unwrap()[0]["player"], "player-2");
+        // Closing the reader releases the claim; the slot is not locked.
+        companion_action(&core, &json!({"action": "mode", "panel": false})).unwrap();
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 2, "closing the reader did not release the claim");
+        assert_eq!(reports.lock().unwrap()[1]["player"], "player-1");
+    }
+
+    /// The replaced player's report may already be in flight when the press is
+    /// sent, so it lands before the claim. The companion ignores that payload;
+    /// the claim that follows restores the slot's owner to the player whose cue
+    /// and reader the person is using, and the replaced player's later reports
+    /// are refused while the owner's are delivered.
+    #[test]
+    fn a_claim_restores_the_owner_a_delayed_report_took_before_it_landed() {
+        let (mut core, digest) = seeded("claim-race");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let (reports, player) = (capture.reports.clone(), capture.player.clone());
+        core.svc.browser = Box::new(capture);
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 2);
+        assert_eq!(player.lock().unwrap().clone().unwrap().0, "player-1");
+        // The reader opens: its mode names the player the reader belongs to and
+        // restores that owner even though the delayed report took the slot.
+        companion_action(&core, &json!({"action": "mode", "panel": true, "player": "player-2", "navigation": 0})).unwrap();
+        assert_eq!(player.lock().unwrap().clone().unwrap().0, "player-2", "the claim did not restore the reader's owner");
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-1"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 2, "the restored slot admitted the replaced player");
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2"}))).unwrap();
+        assert_eq!(reports.lock().unwrap().len(), 3);
+        assert_eq!(reports.lock().unwrap()[2]["player"], "player-2");
     }
 
     /// A report resolved before its library entry was deleted may not restore
