@@ -504,12 +504,12 @@ fn reveal_site<R: Runtime, M: Manager<R>>(app: &M, page: &tauri::Webview<R>) -> 
         let _ = window.show();
         let _ = window.set_focus();
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(desktop)]
     {
         page.show().map_err(|e| e.to_string())?;
         let _ = page.set_focus();
     }
-    #[cfg(target_os = "ios")]
+    #[cfg(mobile)]
     let _ = page;
     Ok(())
 }
