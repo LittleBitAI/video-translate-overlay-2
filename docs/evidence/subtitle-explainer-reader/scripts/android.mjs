@@ -250,11 +250,43 @@ async function doubleTap(site) {
     const r = sub.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight };
   });
+  // What the page's own window received, for the receipt: the device touches
+  // must arrive as primary touch pointerdowns on the subtitle, close together.
+  await site.evaluate(() => {
+    window.__vtoTaps = [];
+    if (window.__vtoTapHook) return;
+    window.__vtoTapHook = true;
+    window.__vtoTapToken = String(Math.round(performance.now()));
+    const log = (kind) => (e) => window.__vtoTaps.push({
+      t: Math.round(performance.now()), kind, type: e.pointerType ?? e.type, primary: e.isPrimary ?? null,
+      x: Math.round(e.clientX), y: Math.round(e.clientY),
+      path: e.composedPath().slice(0, 5).map((n) => n?.dataset?.vto ?? n?.tagName ?? String(n)),
+    });
+    addEventListener('pointerdown', log('pointerdown'), true);
+    addEventListener('touchstart', log('touchstart'), true);
+    addEventListener('click', log('click'), true);
+  });
+  const hit = await site.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? { tag: el.tagName, vto: el.dataset?.vto ?? null, cls: el.className?.toString?.().slice(0, 40) ?? null } : null;
+  }, { x: box.x, y: box.y });
+  const [x, y] = screenPoint(box);
+  // One device touch first, so the receipt can tell "the page never saw the
+  // touch" from "the two touches were too far apart for the reader's window".
+  adb('shell', `input tap ${x} ${y}`);
+  await sleep(600);
+  const probe = await site.evaluate(() => ({
+    token: window.__vtoTapToken ?? null, hook: !!window.__vtoTapHook,
+    taps: window.__vtoTaps ?? null, now: Math.round(performance.now()),
+  }));
   // Two device touches from one shell command: they stay inside the reader's
   // 320 ms window, and they are Android input, not DOM events. This exercises
   // input delivery, hit testing, pointer release and the player's gesture.
-  const [x, y] = screenPoint(box);
+  await site.evaluate(() => { window.__vtoTaps = []; });
   adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
+  await sleep(1_000);
+  const taps = await site.evaluate(() => window.__vtoTaps ?? []);
+  record('double-tap-input', { box, point: { x, y }, hit, probe, taps });
   const companion = await companionPage();
   await until(() => reader(companion), (r) => r.open, 'reader open', 15_000);
   // The reader opened locally; let its pause and layout claim reach the app

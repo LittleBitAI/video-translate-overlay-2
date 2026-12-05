@@ -62,6 +62,11 @@ const CSS = `
   background: rgba(0, 0, 0, 0.78); color: #fff; font-size: ${SUBTITLE_SIZE}; line-height: 1.4;
   text-align: center; overflow-wrap: anywhere; word-break: keep-all; white-space: pre-wrap; text-wrap: balance; }
 .loose .sub { order: -1; margin-bottom: 0; }
+/* A touch on the subtitle would otherwise land on the video's own media
+   controls, whose native handling never reaches the page, so the two taps
+   the reader needs are lost before the page sees them. A coarse pointer
+   makes the subtitle the target; a mouse keeps passing to the player. */
+@media (pointer: coarse) { .sub { pointer-events: auto; } }
 .bar { pointer-events: auto; align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .loose .bar { align-self: center; }
 button { font: inherit; font-size: 14px; padding: 6px 12px; border: 0; border-radius: 16px; background: #e53935;
