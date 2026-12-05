@@ -2,27 +2,16 @@
   "kind": "emulator",
   "fixture": "loopback lecture and Gemini stand-in",
   "page_url": "http://127.0.0.1:8790/saved.mp4",
-  "at": "2026-12-05T13:56:06.223Z",
+  "at": "2026-12-05T14:31:52.272Z",
   "source": {
-    "head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
-    "tree": "8f2b3bbe019267200b4399e15c4d2b71ede8b631",
-    "dirty": [
-      "M docs/evidence/subtitle-explainer-reader/browser/browser-1280-after.png",
-      " M docs/evidence/subtitle-explainer-reader/browser/browser-384-collapsed.png",
-      " M docs/evidence/subtitle-explainer-reader/browser/browser-384-sheet.png",
-      " M docs/evidence/subtitle-explainer-reader/browser/browser-receipt.json",
-      " M docs/evidence/subtitle-explainer-reader/scripts/android.mjs",
-      " M docs/evidence/subtitle-explainer-reader/windows/after-dpi-native.png",
-      " M docs/evidence/subtitle-explainer-reader/windows/after-fullscreen-composite.png",
-      " M docs/evidence/subtitle-explainer-reader/windows/late-confirmation.json",
-      " M docs/evidence/subtitle-explainer-reader/windows/load-finished.json",
-      " M docs/evidence/subtitle-explainer-reader/windows/receipt.json"
-    ]
+    "head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+    "tree": "5c6d933aeb7c232972d2a12d5e4cba30f812911c",
+    "dirty": []
   },
   "apk": {
     "path": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\src-tauri\\gen\\android\\app\\build\\outputs\\apk\\x86_64\\debug\\app-x86_64-debug.apk",
-    "sha256": "dd2d5232faa4574069c314e79d83bb3a6bef64d8d2dec34850dff7e706b53746",
-    "bytes": 555459699
+    "sha256": "9006989c32f7bec757d7e64e7f1d741c9b91d692b846cdc1f9d4f24d604f1c73",
+    "bytes": 555625643
   },
   "steps": {
     "environment": {
@@ -33,8 +22,8 @@
       "reverse": "tcp:8790"
     },
     "build": {
-      "build_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
-      "source_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+      "build_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+      "source_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
       "agrees": true
     },
     "account": {
@@ -59,11 +48,11 @@
         "cls": ""
       },
       "probe": {
-        "token": "1565",
+        "token": "1195",
         "hook": true,
         "taps": [
           {
-            "t": 2724,
+            "t": 1709,
             "kind": "pointerdown",
             "type": "touch",
             "primary": true,
@@ -78,7 +67,7 @@
             ]
           },
           {
-            "t": 2725,
+            "t": 1710,
             "kind": "touchstart",
             "type": "touchstart",
             "primary": null,
@@ -93,7 +82,7 @@
             ]
           },
           {
-            "t": 2756,
+            "t": 1714,
             "kind": "click",
             "type": "touch",
             "primary": false,
@@ -108,11 +97,11 @@
             ]
           }
         ],
-        "now": 3577
+        "now": 2350
       },
       "taps": [
         {
-          "t": 4339,
+          "t": 2512,
           "kind": "pointerdown",
           "type": "touch",
           "primary": true,
@@ -127,7 +116,7 @@
           ]
         },
         {
-          "t": 4340,
+          "t": 2517,
           "kind": "touchstart",
           "type": "touchstart",
           "primary": null,
@@ -142,7 +131,7 @@
           ]
         },
         {
-          "t": 4433,
+          "t": 2519,
           "kind": "click",
           "type": "touch",
           "primary": false,
@@ -157,7 +146,7 @@
           ]
         },
         {
-          "t": 4506,
+          "t": 2571,
           "kind": "pointerdown",
           "type": "touch",
           "primary": true,
@@ -172,7 +161,7 @@
           ]
         },
         {
-          "t": 4506,
+          "t": 2571,
           "kind": "touchstart",
           "type": "touchstart",
           "primary": null,
@@ -187,7 +176,7 @@
           ]
         },
         {
-          "t": 4536,
+          "t": 2575,
           "kind": "click",
           "type": "touch",
           "primary": false,
@@ -205,7 +194,7 @@
       "attempts": [
         [
           {
-            "t": 4339,
+            "t": 2512,
             "kind": "pointerdown",
             "type": "touch",
             "primary": true,
@@ -220,7 +209,7 @@
             ]
           },
           {
-            "t": 4340,
+            "t": 2517,
             "kind": "touchstart",
             "type": "touchstart",
             "primary": null,
@@ -235,7 +224,7 @@
             ]
           },
           {
-            "t": 4433,
+            "t": 2519,
             "kind": "click",
             "type": "touch",
             "primary": false,
@@ -250,7 +239,7 @@
             ]
           },
           {
-            "t": 4506,
+            "t": 2571,
             "kind": "pointerdown",
             "type": "touch",
             "primary": true,
@@ -265,7 +254,7 @@
             ]
           },
           {
-            "t": 4506,
+            "t": 2571,
             "kind": "touchstart",
             "type": "touchstart",
             "primary": null,
@@ -280,7 +269,7 @@
             ]
           },
           {
-            "t": 4536,
+            "t": 2575,
             "kind": "click",
             "type": "touch",
             "primary": false,
@@ -373,7 +362,7 @@
     },
     "visual-timeout": {
       "fallback": true,
-      "elapsed_ms": 2428,
+      "elapsed_ms": 2578,
       "trusted_close": true
     },
     "return-and-back": {
@@ -500,9 +489,9 @@
     "density": "Physical density: 480",
     "kind": "emulator"
   },
-  "build_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+  "build_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
   "restored": true,
-  "finished": "2026-12-05T13:57:54.024Z",
+  "finished": "2026-12-05T14:33:18.865Z",
   "limits": [
     "The model replies, usage and costs are the loopback stand-in’s; they show the interface, not model quality or billing.",
     "CDP captures show one WebView’s surface; the -device.png captures are the device’s own screen.",

@@ -3,36 +3,39 @@
 Parts 3 and 4 of the four-part subtitle explainer: right-drag and touch
 selection, the shared reader, Windows companion playback, the app-owned watch
 screen, and the Android companion over native playback. The Windows and
-browser surfaces and the Android emulator were driven again at the final
-integrated source `8434dff`; the Android companion's subtitle gestures on the
-emulator went through adb's own touch injection. The actual Galaxy SM-G996N
-run recorded at `6f631a3` remains the real-device observation; the person
-accepted the emulator for the final integrated-head acceptance after the
-Galaxy left USB, so no Galaxy observation is claimed for `8434dff`. The
-browser captures render the same built screens in Chromium. Nothing here was
-sent to Gemini: the only "model" was the loopback stand-in, so the runs cost
-nothing from the shared budget and used no personal key or profile.
+browser surfaces and the Android emulator were driven again at the
+review-repair source `a722c4b`; the round's F1 repair changed the Android
+companion ingress and the app-level player-binding capture, so the earlier
+`8434dff` results are not reused for this head. The Android companion's
+subtitle gestures on the emulator went through adb's own touch injection. The
+actual Galaxy SM-G996N run recorded at `6f631a3` remains the real-device
+observation; the person accepted the emulator for the final integrated-head
+acceptance after the Galaxy left USB, so no Galaxy observation is claimed for
+`a722c4b`. The browser captures render the same built screens in Chromium.
+Nothing here was sent to Gemini: the only "model" was the loopback stand-in,
+so the runs cost nothing from the shared budget and used no personal key or
+profile.
 
 ## What ran
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/final-windows-collect` | `8434dff` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/final-late` | `8434dff` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/final-load` | `8434dff` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/final-browser` | `8434dff` | `PASS`; `browser/browser-receipt.json` |
-| Android emulator (x86_64, Android 16, API 36) | `node docs/evidence/subtitle-explainer-reader/scripts/android.mjs emulator-5556 8790 9301 artifacts/final-android-emulator6 src-tauri/gen/android/app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk emulator` | `8434dff` | `PASS`; `android-emulator/receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/repair-windows-collect` | `a722c4b` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/repair-late-confirmation` | `a722c4b` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/repair-load-finished` | `a722c4b` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/repair-browser` | `a722c4b` | `PASS`; `browser/browser-receipt.json` |
+| Android emulator (x86_64, Android 16, API 36) | `node docs/evidence/subtitle-explainer-reader/scripts/android.mjs emulator-5556 8790 9301 artifacts/repair-android-emulator src-tauri/gen/android/app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk emulator` | `a722c4b` | `PASS`; `android-emulator/receipt.json` |
 | Galaxy SM-G996N (Android 15, API 35, arm64-v8a), actual device | `node docs/evidence/subtitle-explainer-reader/scripts/android.mjs R3CR60QPS2J 8790 9302 artifacts/android-acceptance-galaxy-final2 src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk device` | `6f631a3` | `PASS` at that revision; `android-galaxy/receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `1de27e66e471a08c6d0e4398f964ebd5af5200fb50b6aff79b7b88b22ef47a64`,
-94,897,152 bytes; `vto-web.exe`
-`8cef669e06b537d4795312ec365a120ec54c9fbf4831db21f8f3168ba2bc411a`,
+(`video-translate-overlay.exe` `fc39c723164f13515cff5f14113410d97320caa323dad6acb1ad3ae80d2b8f17`,
+94,909,952 bytes; `vto-web.exe`
+`56d0dd17e68ee3ea4d26a747361e556ce2c88ca6d85f47af2959b7e3d443c755`,
 69,728,768 bytes) and record the head the binary reports it was built from; it
 equals the source head in all four, and all started from a clean working tree
 (`dirty: []`). The two focused runs have their own receipts
 (`windows/late-confirmation.json`, `windows/load-finished.json`, the same head
-and executable hash, `build` `8434dff`). All scripts start their own loopback
+and executable hash, `build` `a722c4b`). All scripts start their own loopback
 stand-ins and seed a disposable data folder; nothing touches the network, a
 real key or the user's profile.
 
@@ -66,6 +69,23 @@ document and counter); and `final36`/`final39` were diagnostics of that step.
 Every script failure still wrote its receipt with its steps and error; none of
 those receipts is in `windows/`.
 
+The repair round after review round 1 changed the companion ingress:
+`src-tauri/src/app.rs` handles a companion message on the UI thread where it
+arrives, reads a command's account, document and player binding before its
+worker starts, and advances a page start at once without taking the slot;
+`src-tauri/src/bridge.rs` is the shared ingress and `call` boundary, and the
+player binding is mirrored beside the slot when a report is accepted.
+`bridge::tests::the_companion_ingress_invalidates_a_held_command_before_its_worker_runs`
+holds a command's worker across a page start and an advertisement transition
+and asserts that neither lets it play while a later command does;
+`window_tests::a_companion_binding_is_read_without_the_slot_and_stays_at_the_arrival_session`
+asserts the binding read does not wait for the slot and keeps the arrival
+session. All four Windows/browser flows and the emulator acceptance were rerun
+at `a722c4b`. The first collect attempt at this head reused a profile left in
+its output folder by an earlier attempt and failed the restart-history
+selector because two stored entries matched its text; the folder was removed
+and the clean run above passed.
+
 ## Android
 
 The fourth part hosts the same shared reader in an app-owned bundled-content
@@ -82,18 +102,17 @@ The Android runs drive the installed app through its own WebView debugging
 protocol over adb, with the same loopback lecture and Gemini stand-in as the
 Windows runs: no network host and no personal key, and the shared ledger stays
 at US$4.989023 remaining. The final emulator receipt records
-`build_head == source.head` `8434dff`, the x86_64 APK's SHA-256 and
+`build_head == source.head` `a722c4b`, the x86_64 APK's SHA-256 and
 `restored: true` (the isolated verification data folder is detached afterwards;
 the device's own library, key and sign-in are not touched). Its `source.dirty`
-lists only this record's own files and the acceptance script under
-`docs/evidence/subtitle-explainer-reader/`; no compiled application source or
-test path differs from `8434dff`. The Galaxy receipt names `6f631a3`, the
+is `[]`: no compiled application source, test or acceptance-script path
+differed from `a722c4b` at run time. The Galaxy receipt names `6f631a3`, the
 revision the actual device ran with the earlier harness, whose double tap was
 a page event rather than a device touch; it is not evidence for the final
 revision's touch path.
 
 The emulator (Android 16, 1080×2400, 360×800 CSS) passed all 22 steps at
-`8434dff`; the Galaxy SM-G996N (Android 15, 1080×2400, 384×853 CSS) passed the
+`a722c4b`; the Galaxy SM-G996N (Android 15, 1080×2400, 384×853 CSS) passed the
 same scenario at `6f631a3`. In the final run every subtitle gesture was an
 adb-injected device touch at the screen's coordinates: the single-tap probe,
 the double tap, each term, both phrase ends, Return and the history entry. The
@@ -156,14 +175,14 @@ through the page.
 ### Device and emulator observations
 
 The final emulator receipt's `device.kind` is `emulator` (sdk_gphone64_x86_64,
-Android 16, x86_64, head `8434dff`); the Galaxy receipt's is `device`
+Android 16, x86_64, head `a722c4b`); the Galaxy receipt's is `device`
 (SM-G996N, Android 15, arm64-v8a, head `6f631a3`). In each run's 24 captures,
 `*-device.png` is the device's own screen (`adb exec-out screencap`), while the
 other PNGs are the companion WebView's surface over CDP, so they show the page
 without the system bars and the keyboard. The Galaxy's own screens show the
 sheet over the paused video, the keyboard over the sheet, and the fullscreen
 reader above the video at `6f631a3`; the final emulator's device captures show
-the same screens at `8434dff`.
+the same screens at `a722c4b`.
 
 The final emulator's gestures are adb-injected touches and key events at the
 screen's coordinates, not a person's hand: they exercise Android's input
@@ -184,28 +203,29 @@ The runtime observations name the code they were made from, not a source
 range a later merge can silently diverge from:
 
 - The Windows/browser observed head is
-  `8434dffe694472a6ea383d31d16f1bde4206f06d` (tree
-  `8f2b3bbe019267200b4399e15c4d2b71ede8b631`); all four receipts record it as
+  `a722c4be567ab51a0247d2e463bf2da4116d8e8e` (tree
+  `5c6d933aeb7c232972d2a12d5e4cba30f812911c`); all four receipts record it as
   `source.head`, `dirty: []`, and the executable's embedded build head equals
   it. `video-translate-overlay.exe` is
-  `1de27e66e471a08c6d0e4398f964ebd5af5200fb50b6aff79b7b88b22ef47a64`
-  (94,897,152 bytes); `vto-web.exe` is
-  `8cef669e06b537d4795312ec365a120ec54c9fbf4831db21f8f3168ba2bc411a`
+  `fc39c723164f13515cff5f14113410d97320caa323dad6acb1ad3ae80d2b8f17`
+  (94,909,952 bytes); `vto-web.exe` is
+  `56d0dd17e68ee3ea4d26a747361e556ce2c88ca6d85f47af2959b7e3d443c755`
   (69,728,768 bytes). The integration commits between the previous Windows
   observed head `6c88c27` and `8434dff` are `3e92a43`, `27db88f`, `e8a06f4`,
-  `c977cbd`, `6f631a3`, `94b9a91`, `c703835`, `3ff766a` and `8434dff`; all
-  four flows were rerun over them, and no runtime result is reused from an
+  `c977cbd`, `6f631a3`, `94b9a91`, `c703835`, `3ff766a` and `8434dff`; the
+  review-repair commit `a722c4b` follows them. All four flows were rerun over
+  the whole range at `a722c4b`, and no runtime result is reused from an
   earlier head.
-- The final Android observed head is `8434dff` (the same tree), and the
+- The final Android observed head is `a722c4b` (the same tree), and the
   emulator receipt records `build.agrees: true`. The x86_64 APK is
-  `dd2d5232faa4574069c314e79d83bb3a6bef64d8d2dec34850dff7e706b53746`
-  (555,459,699 bytes); the arm64 APK built at the same head is
+  `9006989c32f7bec757d7e64e7f1d741c9b91d692b846cdc1f9d4f24d604f1c73`
+  (555,625,643 bytes). No arm64 APK was built at `a722c4b`; the arm64 APK
+  from `8434dff` is
   `d0a8db9838441039afc90bd3154f77380c744a95d95549d1dbb9dd887c1afdd6`
-  (550,957,321 bytes) and was not installed in the final emulator run. Both
-  libraries embed `8434dff`. The emulator receipt's `source.dirty` lists only
-  `docs/evidence` paths (this record's captures and the acceptance script);
-  no compiled application source or test path differs from `8434dff`. The
-  Galaxy receipt names `6f631a310ff2d5f844a44c4beb13b1f871868f18` (tree
+  (550,957,321 bytes), and the device observation remains the one below at
+  `6f631a3`. The emulator receipt's `source.dirty` is `[]`; no compiled
+  application source, test or acceptance-script path differs from `a722c4b`.
+  The Galaxy receipt names `6f631a310ff2d5f844a44c4beb13b1f871868f18` (tree
   `d33605cfdda5660787b08cdd3237c22778f1fc5e`), the actual-device observation
   at that revision, with arm64 APK
   `e7a86262cdeb686315978a03d9be66deecef7ef58ffd0bb5ac674f09ebd2221e`
@@ -224,11 +244,14 @@ range a later merge can silently diverge from:
   replacement acceptance), `94b9a91` (the evidence), `c703835` (the review's
   reader-close and command-ownership fixes), `3ff766a` (native touches and
   the restart conversation) and `8434dff` (the coarse-pointer subtitle rule
-  and the acceptance diagnostics). The evidence commit that adds this record
-  changes only `docs/evidence`; the diff over those source paths from
-  `8434dff` to the evidence head is empty.
+  and the acceptance diagnostics). The review-repair commit `a722c4b` changes
+  `src-tauri/src/app.rs`, `bridge.rs` and `lib.rs` for the companion ingress
+  and the binding mirror, and the shared reader's design note; the evidence
+  commit that adds this record changes only `docs/evidence`. The diff over
+  those source paths from `a722c4b` to the evidence head is empty.
 - The reader source paths are `src/companion/`, `src/ui/explainer/`,
   `src/ui/api.ts`, `src/overlay/`, `src-tauri/src/app.rs`,
+  `src-tauri/src/android.rs`, `src-tauri/src/bridge.rs`,
   `src-tauri/src/companion.rs`, `src-tauri/src/commands.rs`,
   `src-tauri/src/lib.rs`, `src-tauri/src/web.rs`,
   `src-tauri/capabilities/companion.json`, `companion.html`,
@@ -236,11 +259,11 @@ range a later merge can silently diverge from:
   a later reviewed head is the empty diff over those paths:
 
   ```
-  git diff --stat 8434dff..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
+  git diff --stat a722c4b..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/android.rs src-tauri/src/bridge.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
   ```
 
   The evidence commit that adds this file adds no reader source or test change
-  after `8434dff`; the command prints nothing.
+  after `a722c4b`; the command prints nothing.
 - The earlier observed heads `6c88c27` (Windows) and `6f631a3` (Galaxy) and
   their fixes (`c514005`, `179e512`, `a66f811`, `167f87a`, `6c88c27`) remain
   ancestors of the final head. From `78b68f3` to `179e512`, the merged Apple
@@ -499,10 +522,9 @@ The receipt for the run records:
   the acceptance harness (`docs/evidence`); the reader source paths are
   identical to the ones the binaries were built from (see Source binding),
   and the executable hashes and embedded build heads above name the code that
-  ran. The final Android receipt's `source.dirty` records that the acceptance
-  script was still uncommitted at run time; the APK's embedded build head is
-  `8434dff`, and the script, receipts, captures and this record were committed
-  together afterwards.
+  ran. The final Android receipt's `source.dirty` is `[]` at run time; the
+  APK's embedded build head is `a722c4b`, and the receipts, captures and this
+  record were committed together afterwards.
 - A confirmation does not survive an app restart or a new site document: a
   reload, link, redirect or history navigation revokes it before the new
   document's scripts run, and a reloaded embedded player asks the dialog again
