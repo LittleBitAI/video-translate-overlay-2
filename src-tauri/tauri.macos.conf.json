@@ -2,6 +2,6 @@
   "bundle": {
     "targets": ["app", "dmg"],
     "icon": ["icons/icon.png"],
-    "macOS": { "minimumSystemVersion": "12.0" }
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
   }
 }

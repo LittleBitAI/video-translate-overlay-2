@@ -7,6 +7,9 @@ on:
       - 'src-tauri/**'
       - 'src/**'
       - 'Cargo.lock'
+      - 'Cargo.toml'
+      - '.cargo/**'
+      - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
 
@@ -37,7 +40,6 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           rustup update stable --no-self-update
           brew install ninja
-          echo "TARGET_CMAKE_TOOLCHAIN_FILE=$PWD/src-tauri/apple/whisper.toolchain.cmake" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
           npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
           npm run build
@@ -82,7 +84,6 @@ jobs:
           rustup update stable --no-self-update
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           brew install ninja xcodegen
-          echo "TARGET_CMAKE_TOOLCHAIN_FILE=$PWD/src-tauri/apple/whisper.toolchain.cmake" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
           npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
           npm run build

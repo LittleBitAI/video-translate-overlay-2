@@ -35,8 +35,9 @@ identities, or invent a TestFlight link on the publisher's behalf.
 | Physical-device target | Rust `aarch64-apple-ios` check | Target-specific compilation only; no device launch or installability claim |
 | Release acceptance | Signed candidate on hosted Mac and a remotely accessible iPhone or external TestFlight tester | Installation, upgrade, real media playback, credentials, jobs, foreground/background transitions and user-visible output |
 
-The workflow uses a pinned Tauri CLI. Apple CMake builds override the Android
-toolchain default with `src-tauri/apple/whisper.toolchain.cmake`. Debug profiles
+The workflow uses a pinned Tauri CLI. Cross builds select the SDK through
+`src-tauri/target.toolchain.cmake`, including when Xcode rebuilds Rust with a
+restricted environment. Debug profiles
 on hosted Macs are isolated using `WIKI_NATIVE_PROFILE`; CI never touches the
 publisher's installed library or production API keys. Artifacts are CI debug
 outputs, not approved release downloads.
@@ -90,8 +91,12 @@ bundling defaults, macOS external download opening and architecture-specific
 update assets. Existing Windows/Android app identifiers and credentials are
 unchanged. It does not yet establish Apple feature parity or release readiness.
 
-No Apple signing secrets were configured in repository Actions when inspected
-on 2026-12-05. The existence of an Apple Developer account outside GitHub is
-unknown. Account enrollment/team/signing availability and real-device access
-remain external inputs. Version `0.1.9` remains unchanged until a verified
+The publisher confirmed on 2026-12-05 that there is no paid Apple Developer
+membership. No Apple signing secrets were configured in repository Actions.
+Mac bundles explicitly use ad-hoc signing; this does not provide notarization
+or publisher verification, and users must approve the downloaded app in macOS
+Privacy & Security. No automatic removal of quarantine attributes is provided.
+iPhone general distribution is unavailable under this constraint. Simulator
+verification can continue without membership, but must not be announced as an
+installable iPhone release. Version `0.1.9` remains unchanged until a verified
 candidate is ready; no new approved tag or release is created by this workflow.

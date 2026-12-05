@@ -531,6 +531,7 @@ impl TauriBrowser {
     }
 
     /// The companion's page is bundled app content; it may not navigate anywhere else.
+    #[cfg(windows)]
     fn make_companion(app: &AppHandle<Wry>) -> tauri::Result<tauri::Webview<Wry>> {
         let window = app.get_window(SITE).ok_or_else(|| tauri::Error::WindowNotFound)?;
         // Transparent outside the band and the panel, so the lecture stays visible.

@@ -114,6 +114,8 @@ function makePlayer(durationS: number) {
 function fakeBackend(handle: (call: Call) => Reply | Promise<Reply>) {
   const calls: Call[] = [];
   const request = async (method: string, path: string, body?: unknown): Promise<Reply> => {
+    // This fixture models jobs; player reporting is exercised by companion tests.
+    if (path === '/player/report') return { status: 404, body: {} };
     const call = { method: method.toUpperCase(), path, body };
     calls.push(call);
     return structuredClone(await handle(call));
