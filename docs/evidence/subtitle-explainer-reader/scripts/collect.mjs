@@ -575,6 +575,14 @@ try {
     window.__reports = [];
     const orig = window.vtoReport;
     window.vtoReport = (p) => { window.__reports.push(p); return orig(p); };
+    // The reloaded page's P28 actions too: the account controls below repeat
+    // the reading session its reader press named.
+    window.__actions = [];
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (cmd, args, ...rest) => {
+      if (cmd === 'companion_action' && args?.action) window.__actions.push(args.action);
+      return invoke.call(window.__TAURI_INTERNALS__, cmd, args, ...rest);
+    };
   });
   const askEmbed = () => site.evaluate(({ url, generation }) => {
     window.__vtoPrompt = null;
