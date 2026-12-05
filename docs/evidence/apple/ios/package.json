@@ -1,0 +1,12 @@
+{
+  "CFBundleIdentifier": "dev.vto.overlay",
+  "CFBundleShortVersionString": "0.1.10",
+  "CFBundleVersion": "0.1.10",
+  "CFBundleSupportedPlatforms": [
+    "iPhoneOS"
+  ],
+  "MinimumOSVersion": "15.0",
+  "size_bytes": 7011574,
+  "executable_arch": "ARM64",
+  "provisioning": "unsigned; recipient must sign"
+}

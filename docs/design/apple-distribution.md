@@ -1,23 +1,25 @@
 # Apple distribution and verification
 
-The next release must contain installable, verified Apple builds before it
-announces macOS or iPhone support. A successful cross-compile, a simulator
-screenshot, and an unsigned IPA do not establish that contract. The publisher
-has Windows hardware and no local Mac or iPhone.
+The publisher has Windows hardware, no local Mac or iPhone, and no paid Apple
+Developer membership. On 2026-12-05 the publisher chose experimental manual
+installation: ad-hoc signed Mac DMGs and an unsigned iPhone IPA that each user
+must sign with their own Apple ID. This channel has narrower acceptance than
+general Apple distribution. A simulator screenshot or unsigned IPA does not
+establish physical iPhone installation or full Apple feature parity.
 
 ## Distribution channels
 
 | Platform | Delivery | Required release evidence |
 | --- | --- | --- |
 | Windows and Android | Existing GitHub installer and APK | Existing signing continuity, upgrade/data retention, repository gate |
-| Apple Silicon macOS | `video-translate-overlay-VERSION-macos-arm64.dmg` on GitHub | Native ARM build and execution; signature and notarization checks for normal Gatekeeper installation |
-| Intel macOS | `video-translate-overlay-VERSION-macos-x64.dmg` on GitHub | Native Intel build and execution; signature and notarization checks |
-| iPhone | TestFlight initially; App Store for general distribution | Signed physical-device archive, Apple processing, real-device acceptance |
+| Apple Silicon macOS | Experimental `video-translate-overlay-VERSION-macos-arm64.dmg` on GitHub | Native ARM build, Keychain test, DMG integrity, ad-hoc signature, installed-copy startup and inspected screenshot |
+| Intel macOS | Experimental `video-translate-overlay-VERSION-macos-x64.dmg` on GitHub | Same checks on a native Intel host |
+| iPhone | Experimental `video-translate-overlay-VERSION-ios-unsigned.ipa` on GitHub | Simulator startup and inspected screenshot; device ARM64 archive and Mach-O platform check; physical installation explicitly unverified |
 
-The GitHub release links to the actual iPhone distribution channel. Uploading
-an IPA to GitHub alone does not provide general iPhone installation. There is
-deliberately no iOS GitHub asset in the in-app update selector. TestFlight and
-App Store manage their own updates.
+Uploading an IPA to GitHub alone does not provide general iPhone installation.
+There is deliberately no iOS GitHub asset in the in-app update selector. Users
+must re-sign updates themselves and retain the same account and bundle identity.
+TestFlight and App Store remain future channels requiring membership.
 
 [Tauri's App Store procedure](https://v2.tauri.app/distribute/app-store/) requires
 Apple Developer enrollment and App Store Connect setup. Normal macOS delivery
@@ -40,8 +42,9 @@ The workflow uses a pinned Tauri CLI. Cross builds select the SDK through
 `src-tauri/target.toolchain.cmake`, including when Xcode rebuilds Rust with a
 restricted environment. Debug profiles
 on hosted Macs are isolated using `WIKI_NATIVE_PROFILE`; CI never touches the
-publisher's installed library or production API keys. Artifacts are CI debug
-outputs, not approved release downloads.
+publisher's installed library or production API keys. The final workflow builds
+release DMGs and a release device IPA; the simulator app is a debug build.
+Only reviewed files from the final source revision enter the approved release.
 
 Run `Apple verification` explicitly with `workflow_dispatch` for native
 platform repairs and the final release candidate; it does not rebuild every
@@ -63,7 +66,13 @@ revision, exact artifact hash, steps, results and limitations with the evidence.
 Do not claim performance, thermal behavior, GPU correctness or background
 reliability from the simulator.
 
-## Acceptance before a version update
+## General distribution acceptance (future)
+
+These checks describe full Apple support. The selected experimental channel
+does not claim to satisfy them. Its release must pass the repository gate,
+both native Mac installer/startup checks, Mac WebKit regressions, simulator
+startup and device-target packaging checks, and explicitly state the missing
+physical-device and feature checks in the notes and verification attachment.
 
 1. Pass the complete existing repository gate on the final source revision.
 2. Pass native builds and inspect startup evidence on both Mac architectures.
@@ -96,7 +105,9 @@ This work adds Apple Keychain API-key storage, static-library output for Xcode,
 iPhone-sized speech-model selection, restricted iOS overlay permissions, macOS
 bundling defaults, macOS external download opening and architecture-specific
 update assets. Existing Windows/Android app identifiers and credentials are
-unchanged. It does not yet establish Apple feature parity or release readiness.
+unchanged. It does not establish Apple feature parity. Google account sign-in,
+LAN synchronization and the Windows external-site subtitle explanation window
+are unavailable on Apple platforms. iPhone processing requires the foreground.
 
 The publisher confirmed on 2026-12-05 that there is no paid Apple Developer
 membership. No Apple signing secrets were configured in repository Actions.
@@ -104,12 +115,14 @@ Mac bundles explicitly use ad-hoc signing; this does not provide notarization
 or publisher verification, and users must approve the downloaded app in macOS
 Privacy & Security. No automatic removal of quarantine attributes is provided.
 iPhone TestFlight/App Store distribution is unavailable under this constraint.
-An experimental unsigned IPA could instead be self-signed by each installer
+The selected experimental unsigned IPA must be self-signed by each installer
 using a regular Apple ID and a tool such as
 [AltStore Classic](https://github.com/altstoreio/FAQ/blob/main/altstore-pal-v.-altstore-classic.md)
 or [Sideloadly](https://sideloadly.io/index.html). This requires a computer and,
 with free signing, renewal every seven days; capabilities may be limited. It
-needs explicit release-channel labeling and a real-device installation test.
-No such IPA has been prepared or verified yet. Simulator verification can
-continue without membership. Version `0.1.9` remains unchanged until a verified
-candidate is ready; no new approved tag or release is created by this workflow.
+needs explicit release-channel labeling; physical installation remains an
+outstanding test. [Apple's free-account limits](https://developer.apple.com/help/account/basics/about-your-developer-account)
+include seven-day provisioning and at most three installed apps per device.
+The workflow creates artifacts only; publication is a separate authorized
+action after source, versions and hashes have been checked. See the retained
+[verification record](../evidence/apple/README.md) for actual release results.

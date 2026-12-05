@@ -380,6 +380,7 @@
   "docs/evidence/playlist-recommendations/README.md",
   "docs/evidence/subtitle-explainer-reader/README.md",
   "docs/evidence/visual-runtime/README.md",
+  "docs/releases/0.1.10.md",
   "docs/research/review-desktop-subtitle-explainer-reader-f1-1.md",
   "docs/research/review-desktop-subtitle-explainer-reader-f1-2.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f2-1.md",
@@ -390,12 +391,12 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 54,
+  "docs": 55,
   "linked": 33,
   "read": 3,
-  "orphans": 18,
+  "orphans": 19,
   "pages": 7,
-  "decisions": 19,
-  "injectable_decisions": 4
+  "decisions": 32,
+  "injectable_decisions": 6
  }
 }

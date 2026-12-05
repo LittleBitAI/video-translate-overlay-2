@@ -1,0 +1,10 @@
+src-tauri/gen/apple/build/video-translate-overlay_iOS.xcarchive/Products/Applications/video-translate-overlay.app/video-translate-overlay:
+Load command 11
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform IOS
+    minos 15.0
+      sdk 18.5
+   ntools 1
+     tool LD
+  version 1167.5
