@@ -8,13 +8,6 @@ on:
       - 'src/**'
       - 'Cargo.lock'
       - 'package-lock.json'
-  pull_request:
-    paths:
-      - '.github/workflows/apple.yml'
-      - 'src-tauri/**'
-      - 'src/**'
-      - 'Cargo.lock'
-      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -47,6 +40,7 @@ jobs:
           echo "TARGET_CMAKE_TOOLCHAIN_FILE=$PWD/src-tauri/apple/whisper.toolchain.cmake" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
           npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
+          npm run build
       - name: Native Keychain roundtrip
         run: cargo test --locked -p video-translate-overlay --lib platform::apple_tests -- --test-threads=1
       - name: Build native application bundle
@@ -96,7 +90,7 @@ jobs:
       - name: Generate Xcode project
         run: npm run tauri -- ios init --ci
       - name: Build simulator application without distribution signing
-        run: npm run tauri -- ios build --debug --target aarch64-sim --features app --ci -- CODE_SIGNING_ALLOWED=NO
+        run: npm run tauri -- ios build --debug --target aarch64-sim --features app --ci -- --no-default-features
       - name: Capture simulator startup
         run: |
           mkdir -p artifacts/apple
@@ -111,7 +105,7 @@ jobs:
           device=$(cat artifacts/apple/simulator-id.txt)
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
-          app=$(find src-tauri/gen/apple -path '*Debug-iphonesimulator/*.app' -type d -print -quit)
+          app=$(find src-tauri/gen/apple "$HOME/Library/Developer/Xcode/DerivedData" -path '*debug-iphonesimulator/*.app' -type d -print -quit)
           test -n "$app"
           xcrun simctl install "$device" "$app"
           xcrun simctl launch "$device" dev.vto.overlay | tee artifacts/apple/launch.txt
@@ -127,4 +121,4 @@ jobs:
           name: apple-ios-simulator
           path: |
             artifacts/apple/
-            src-tauri/gen/apple/**/Debug-iphonesimulator/*.app
+            src-tauri/gen/apple/**/debug-iphonesimulator/*.app
