@@ -85,6 +85,12 @@
   // apart from a newer one instead of overwriting it.
   const companionPage = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let modeSeq = 0;
+  /** Reading sessions this companion page has started for its players. The
+   *  press pause, the claim that opens its reader and its Return play all name
+   *  the same one; a later press starts the next, so an earlier session's held
+   *  Return cannot resume the player a later selection paused. */
+  let readingSeq = 0;
+  let activeReading = 0;
 
   /** Tell the app what the companion's own press or reader is showing. The
    *  app refuses a different player's report while this claim is active, but
@@ -100,6 +106,7 @@
       pressed: pressed !== null,
       player: report?.player ?? null,
       navigation: report?.navigation ?? 0,
+      reading: activeReading,
     });
   }
 
@@ -109,18 +116,20 @@
     const player = report.player;
     const navigation = report.navigation ?? 0;
     const epoch = adEpoch;
+    const reading = ++readingSeq;
+    activeReading = reading;
     let was = !!report.playing;
     let dead = false;
     const same = () => !!report && report.player === player && (report.navigation ?? 0) === navigation && adEpoch === epoch && !report.ad;
     const next: PlayerSession = {
       pause() {
         was = !!report?.playing;
-        action({ action: 'pause', player, navigation });
+        action({ action: 'pause', player, navigation, reading });
       },
       alive() { return !dead && same(); },
       wasPlaying() { return was; },
       resume() {
-        if (!dead && was && same()) action({ action: 'play', player, navigation });
+        if (!dead && was && same()) action({ action: 'play', player, navigation, reading });
       },
       retire() { dead = true; },
       note(playing: boolean) { was = playing; },

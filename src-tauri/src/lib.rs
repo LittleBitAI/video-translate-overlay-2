@@ -147,13 +147,20 @@ pub struct CompanionMode<'a> {
     pub seq: u64,
     pub page: &'a str,
     pub document: u64,
+    /// The reading session the press or reader that sent this update belongs
+    /// to, as the companion page counts them for that player. A claim names
+    /// the session it opens, so a press pause that reached the slot before its
+    /// claim is that session's, and a pause or Return from an earlier session
+    /// is stale once a later one has been claimed.
+    pub reading: u64,
 }
 
 /// A pause/play the companion asks the site's player for (P28), bound to the
-/// account, companion page document and reading-session generation that were
-/// current when the command was invoked. A Return that waits behind a
-/// sign-out, a navigation, a page reload, a replaced player or an
-/// advertisement transition is discarded instead of starting playback.
+/// account, companion page document, reading session and library entry that
+/// were current when the command was invoked. A Return that waits behind a
+/// sign-out, a navigation, a page reload, a replaced player, an advertisement
+/// transition, a later selection on the same player or the entry's deletion is
+/// discarded instead of starting playback.
 #[derive(Clone, Copy, Debug)]
 pub struct CompanionPlayback<'a> {
     pub action: &'a str,
@@ -161,11 +168,34 @@ pub struct CompanionPlayback<'a> {
     pub navigation: u64,
     pub account: Option<u64>,
     pub document: u64,
-    /// The player's reading-session generation at the command's entry: it
-    /// advances whenever an accepted report shows an advertisement starting or
-    /// ending, so a Return held across that transition — even one that ended
-    /// before delivery — is discarded.
+    /// The player's advertisement-transition generation at the command's
+    /// entry: it advances whenever an accepted report shows an advertisement
+    /// starting or ending, so a Return held across that transition — even one
+    /// that ended before delivery — is discarded.
     pub session: u64,
+    /// The reading session the pause or Return belongs to, as the companion
+    /// page counted it when the gesture started. A pause may be the first
+    /// message of its session and starts it; a play only continues the session
+    /// the slot already holds, so a later press on the same player replaces
+    /// the session an earlier Return was captured from.
+    pub reading: u64,
+    /// The library entry the player's saved report belonged to at the
+    /// command's entry, with its deletion generation. A deletion advances the
+    /// generation, so a command captured from the deleted entry cannot act on
+    /// a re-created entry's fresh report.
+    pub video: Option<(&'a str, u64)>,
+}
+
+/// The companion-player facts a P28 command captured when it was invoked,
+/// before its worker was dispatched: the player's advertisement-transition
+/// generation and the library entry its saved report belonged to. The slot
+/// re-checks them when the worker runs, so a command that waited through an
+/// advertisement, a deletion or a re-created entry's fresh report cannot act
+/// on the wrong one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CompanionBinding {
+    pub session: u64,
+    pub video: Option<(String, u64)>,
 }
 
 /// The in-app webview that shows video sites.
@@ -253,11 +283,12 @@ pub trait Browser: Send + Sync {
     fn companion_document(&self) -> u64 {
         0
     }
-    /// The reading-session generation of `player` at the command's entry: an
-    /// accepted report advances it when an advertisement starts or ends, so a
-    /// queued pause/play may be discarded after that transition.
-    fn companion_session(&self, _player: &str) -> u64 {
-        0
+    /// The companion-player facts of `player` at the command's entry: its
+    /// advertisement-transition generation and the library entry its saved
+    /// report belonged to, read together under the slot so a command cannot
+    /// capture half of one report and half of its replacement.
+    fn companion_binding(&self, _player: &str) -> CompanionBinding {
+        CompanionBinding::default()
     }
     /// The companion's own layout and gesture state: the reader covers the
     /// video (`panel`) or only the band, a right-drag press is in progress

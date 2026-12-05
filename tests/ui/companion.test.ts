@@ -146,10 +146,44 @@ test('a replaced player’s report during the gesture and the reader opening kee
   const seqs = modes.map((c) => c.body.seq);
   expect(new Set(modes.map((c) => c.body.page)).size).toBe(1);
   expect(seqs.every((s, i) => s > 0 && (i === 0 || s > seqs[i - 1]))).toBe(true);
+  // The press pause, the claim and the Return play of one reading session all
+  // name the same session, so the app can refuse a Return held across a later
+  // press on the same player.
+  const pauses = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause' && c.body?.player === 'player-1');
+  expect(pauses).toHaveLength(1);
+  const reading = pauses[0].body.reading;
+  expect(reading).toBeGreaterThan(0);
+  expect(modes.filter((c) => c.body?.player === 'player-1' && (c.body.pressed || c.body.panel)).every((c) => c.body.reading === reading)).toBe(true);
   // The pending Return survived: it resumes the player the reader belongs to.
   button(root, '영상으로 돌아가기').click();
   await vi.waitFor(() => expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play' && c.body?.player === 'player-1')).toBe(true));
+  const plays = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'play' && c.body?.player === 'player-1');
+  expect(plays[0].body.reading).toBe(reading);
   expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+});
+
+test('each selection on the same player names its own reading session', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const drag = (pointer: number) => {
+    const from = pointAt(band(root)!, 0, 'start');
+    const to = pointAt(band(root)!, 2, 'end');
+    downAt(from, pointer);
+    moveTo(to, pointer);
+    upAt(to, pointer);
+  };
+  drag(71);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  button(root, '닫기').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  drag(72);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  const readings = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause').map((c) => c.body.reading);
+  expect(readings).toHaveLength(2);
+  expect(readings[1]).toBeGreaterThan(readings[0]);
 });
 
 test('the pressed subtitle version is submitted even when a report names a replacement', async () => {

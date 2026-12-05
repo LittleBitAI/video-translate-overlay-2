@@ -5,7 +5,7 @@
 //! `main.rs` calls [`run`] on the desktop.
 
 use crate as vto;
-use crate::{commands, whisper::Whisper, youtube, Browser, CompanionMode, CompanionOwner, CompanionPlayback, Config, Core, Notifier, Services};
+use crate::{commands, whisper::Whisper, youtube, Browser, CompanionBinding, CompanionMode, CompanionOwner, CompanionPlayback, Config, Core, Notifier, Services};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -56,6 +56,12 @@ struct CompanionSlot {
     /// accepted report shows an advertisement starting or ending, so a queued
     /// pause/play captured before the transition cannot act after it.
     sessions: HashMap<String, u64>,
+    /// The reading session each player's newest companion gesture started, as
+    /// the companion page counts them for that player. A press pause may reach
+    /// the slot before its claim and starts the session it names; a play only
+    /// continues the session the slot already holds, so a Return held across a
+    /// later press on the same player is stale.
+    readings: HashMap<String, u64>,
     /// The companion page instance and the last sequence number applied. P28
     /// workers run independently; a held press, release or panel update must
     /// not resurrect a released claim, shrink an open reader back to the band
@@ -117,6 +123,7 @@ impl CompanionSlot {
         self.interaction = None;
         self.reports.clear();
         self.sessions.clear();
+        self.readings.clear();
         self.video = None;
         // The companion page survives a slot clear, so its page identity and
         // sequence stay: a claim queued before the clear must not be accepted
@@ -219,6 +226,18 @@ impl CompanionSlot {
         self.sessions.get(player).copied().unwrap_or(0)
     }
 
+    /// The reading session of a player: 0 until the companion has pressed a
+    /// cue or claimed its reader on that player.
+    fn reading_generation(&self, player: &str) -> u64 {
+        self.readings.get(player).copied().unwrap_or(0)
+    }
+
+    /// The library entry a player's saved report belonged to, with its
+    /// deletion generation: the same binding a queued pause/play captures.
+    fn saved_player_video(&self, player: &str) -> Option<(&str, u64)> {
+        self.reports.get(player)?.video.as_ref().map(|(key, generation)| (key.as_str(), *generation))
+    }
+
     /// The reading session a queued pause/play belongs to: the player's
     /// accepted report, with the navigation it was playing and whether an
     /// advertisement is showing. Another reporter taking the slot does not
@@ -230,7 +249,7 @@ impl CompanionSlot {
         Some(PlaybackSession {
             document: saved.document,
             account: saved.account,
-            video: saved.video.as_ref().map(|(key, generation)| (key.as_str(), *generation)),
+            video: self.saved_player_video(player),
             navigation: saved.player.1,
             ad: saved.payload["ad"].as_bool().unwrap_or(false),
             session: self.session_generation(player),
@@ -252,8 +271,11 @@ impl CompanionSlot {
         self.mode_seq = 0;
         // The gesture and reader lived in the page that is gone; its successor
         // mounts with neither, and the saved report is replayed by its ready.
+        // Its reading counter also restarts, so the departed page's sessions
+        // may not keep the new page's first press out.
         self.panel = false;
         self.interaction = None;
+        self.readings.clear();
     }
 
     /// Applies a companion mode update. The update must come from the companion
@@ -297,6 +319,11 @@ impl CompanionSlot {
             self.account = saved.account;
             self.video = saved.video;
             self.player = Some(saved.player);
+            // The claim starts (or repeats) the reading session it names. A
+            // held claim from before a newer press cannot lower the newest one.
+            if mode.reading > self.reading_generation(player) {
+                self.readings.insert(player.to_string(), mode.reading);
+            }
         } else {
             self.interaction = None;
         }
@@ -456,38 +483,58 @@ struct PlaybackSession<'a> {
     session: u64,
 }
 
+/// Whether a queued pause/play belongs to the newest reading session the
+/// companion page has started for its player. A press pause may be the first
+/// message of its session — the claim that names it can arrive later — so it
+/// starts the session it names. A play only continues the session the slot
+/// already holds: a later press on the same player has replaced it, and a
+/// session the slot never saw begin cannot resume. Reading 0 is no session.
+fn reading_allows(action: &str, reading: u64, current: u64) -> bool {
+    reading != 0 && reading >= current && (action == "pause" || reading == current)
+}
+
 /// The identities that must still match when a queued pause/play runs: the
 /// companion document, the served account, the site document, the library
-/// entry and the player's retirement.
-struct PlaybackNow {
+/// entry the command captured, the player's reading session and its
+/// retirement.
+struct PlaybackNow<'a> {
     document: u64,
     account: Option<u64>,
     site_document: u64,
+    /// The library entry the command captured, with its deletion generation.
+    video: Option<(&'a str, u64)>,
     video_current: bool,
     closed: bool,
+    /// Whether the captured reading session is still the player's newest.
+    reading: bool,
 }
 
 /// Whether a queued pause/play may still reach the page's player. The player's
 /// own accepted reading session must still be current — its document, account
 /// and library entry — and it must be the session the command was captured
 /// from: the same navigation, no advertisement showing, the same
-/// advertisement-transition generation, and the player not retired. The slot's
-/// current reporter is deliberately not checked: a delayed report of another
-/// player can take the slot while a press claim for the captured player is on
-/// its way, and the claim restores that player afterwards; the pause belongs
-/// to that claim. A Return held behind a sign-out, a reload, a navigation, a
-/// replaced player or an advertisement that started or ended cannot act.
-fn playback_is_allowed(session: Option<PlaybackSession<'_>>, playback: CompanionPlayback<'_>, now: PlaybackNow) -> bool {
+/// advertisement-transition generation, the same library entry with its
+/// deletion generation still current, the newest reading session for that
+/// player, and the player not retired. The slot's current reporter is
+/// deliberately not checked: a delayed report of another player can take the
+/// slot while a press claim for the captured player is on its way, and the
+/// claim restores that player afterwards; the pause belongs to that claim. A
+/// Return held behind a sign-out, a reload, a navigation, a replaced player,
+/// an advertisement transition, a later press on the same player or the
+/// entry's deletion cannot act.
+fn playback_is_allowed(session: Option<PlaybackSession<'_>>, playback: CompanionPlayback<'_>, now: PlaybackNow<'_>) -> bool {
     let Some(session) = session else { return false };
     playback.document == now.document
         && account_is_current(playback.account, now.account)
         && mutation_is_current(session.document, now.site_document)
         && account_is_current(session.account, now.account)
+        && session.video == now.video
         && now.video_current
         && !now.closed
         && session.navigation == playback.navigation
         && !session.ad
         && session.session == playback.session
+        && now.reading
 }
 
 /// The window and the page inside it. A window that also holds the companion is
@@ -919,27 +966,40 @@ impl Browser for TauriBrowser {
     }
 
     #[cfg(windows)]
-    fn companion_session(&self, player: &str) -> u64 {
-        self.slot().session_generation(player)
+    fn companion_binding(&self, player: &str) -> CompanionBinding {
+        // One slot entry for both facts: a command may not capture the
+        // advertisement generation of one report and the entry of its successor.
+        let slot = self.slot();
+        CompanionBinding {
+            session: slot.session_generation(player),
+            video: slot.saved_player_video(player).map(|(key, generation)| (key.to_string(), generation)),
+        }
     }
 
     #[cfg(windows)]
     fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
         {
-            let slot = self.slot();
+            let mut slot = self.slot();
             let session = slot.playback_session(playback.player);
-            let video_current = session.as_ref().is_some_and(|session| slot.video_is_current(session.video));
             let now = PlaybackNow {
                 document: self.companion_document(),
                 account: self.current_account(),
                 site_document: self.document_generation(),
-                video_current,
+                video: playback.video,
+                video_current: slot.video_is_current(playback.video),
                 closed: slot.player_is_closed(Some((playback.player, playback.navigation))),
+                reading: reading_allows(playback.action, playback.reading, slot.reading_generation(playback.player)),
             };
             if !playback_is_allowed(session, playback, now) {
-                vto::log("companion playback discarded: its companion page, account or reading session was replaced");
+                vto::log("companion playback discarded: its companion page, account, reading session or library entry was replaced");
                 return;
+            }
+            // The pause starts the reading session it names before its claim
+            // reaches the slot; recording it here makes the claim and the
+            // later Return belong to the same session.
+            if playback.action == "pause" {
+                slot.readings.insert(playback.player.to_string(), playback.reading);
             }
         }
         // The site window also holds the companion webview, so it is no longer a
@@ -1696,11 +1756,15 @@ mod window_tests {
     }
 
     fn mode(document: u64, seq: u64, panel: bool, pressed: bool, player: Option<(&str, u64)>) -> CompanionMode<'_> {
-        CompanionMode { panel, pressed, player, seq, page: "page", document }
+        CompanionMode { panel, pressed, player, seq, page: "page", document, reading: 0 }
+    }
+
+    fn mode_reading(document: u64, seq: u64, panel: bool, pressed: bool, player: Option<(&str, u64)>, reading: u64) -> CompanionMode<'_> {
+        CompanionMode { panel, pressed, player, seq, page: "page", document, reading }
     }
 
     fn mode_on<'a>(document: u64, page: &'a str, seq: u64, panel: bool, pressed: bool, player: Option<(&'a str, u64)>) -> CompanionMode<'a> {
-        CompanionMode { panel, pressed, player, seq, page, document }
+        CompanionMode { panel, pressed, player, seq, page, document, reading: 0 }
     }
 
     fn accepted(player: &'static str) -> CompanionOwner<'static> {
@@ -1816,39 +1880,109 @@ mod window_tests {
     /// session it was captured from is still current: the companion document,
     /// the account, the site document and the library entry match, the session
     /// is on the same navigation, no advertisement is showing, no advertisement
-    /// transition happened since capture, and the player has not retired. The
-    /// slot's current reporter is not part of the rule: another player's
-    /// delayed report can take the slot while the press claim is on its way.
-    /// A Return held behind a sign-out, a navigation, a reload, an advertisement
+    /// transition happened since capture, the captured entry's deletion
+    /// generation is current, the captured reading session is the player's
+    /// newest, and the player has not retired. The slot's current reporter is
+    /// not part of the rule: another player's delayed report can take the slot
+    /// while the press claim is on its way. A Return held behind a sign-out, a
+    /// navigation, a reload, an advertisement, a later press on the same player
     /// or a retirement therefore cannot start playback.
     #[test]
-    fn a_played_resume_needs_its_reading_session() {
-        fn play<'a>(player: &'a str, navigation: u64, document: u64, account: Option<u64>, session: u64) -> CompanionPlayback<'a> {
-            CompanionPlayback { action: "play", player, navigation, account, document, session }
+    fn a_played_resume_needs_its_reading_session_and_entry() {
+        fn play<'a>(player: &'a str, navigation: u64, document: u64, account: Option<u64>, session: u64, reading: u64, video: Option<(&'a str, u64)>) -> CompanionPlayback<'a> {
+            CompanionPlayback { action: "play", player, navigation, account, document, session, reading, video }
         }
-        fn session(navigation: u64, ad: bool, document: u64, account: Option<u64>, session: u64) -> PlaybackSession<'static> {
-            PlaybackSession { document: Some(document), account, video: Some(("video", 0)), navigation, ad, session }
+        fn session(navigation: u64, ad: bool, document: u64, account: Option<u64>, session: u64, video: Option<(&'static str, u64)>) -> PlaybackSession<'static> {
+            PlaybackSession { document: Some(document), account, video, navigation, ad, session }
         }
-        fn now(document: u64, account: Option<u64>, video_current: bool, closed: bool) -> PlaybackNow {
-            PlaybackNow { document, account, site_document: 4, video_current, closed }
+        fn now<'a>(document: u64, account: Option<u64>, video: Option<(&'a str, u64)>, video_current: bool, closed: bool, reading: bool) -> PlaybackNow<'a> {
+            PlaybackNow { document, account, site_document: 4, video, video_current, closed, reading }
         }
+        let video = Some(("video", 0));
         let cases = [
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), true, "the same session"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 3, Some(1), 0), now(4, Some(1), true, false), false, "a command from the previous companion document"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(2), true, false), false, "a command held through a sign-out"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, None, true, false), false, "a command held through a sign-out to nobody"),
-            (Some(session(0, false, 4, None, 0)), play("a", 0, 4, None, 0), now(4, Some(1), true, false), true, "an accountless session"),
-            (Some(session(0, false, 3, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "a session from a replaced site document"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 1, 4, Some(1), 0), now(4, Some(1), true, false), false, "a session the player navigated past"),
-            (Some(session(0, true, 4, Some(1), 1)), play("a", 0, 4, Some(1), 1), now(4, Some(1), true, false), false, "during an advertisement"),
-            (Some(session(0, false, 4, Some(1), 2)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "an advertisement that started and ended before delivery"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), false, false), false, "a deleted library entry"),
-            (Some(session(0, false, 4, Some(1), 0)), play("a", 0, 4, Some(1), 0), now(4, Some(1), true, true), false, "a retired player"),
-            (None, play("a", 0, 4, Some(1), 0), now(4, Some(1), true, false), false, "a cleared slot"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), true, "the same session"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 3, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "a command from the previous companion document"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(2), video, true, false, true), false, "a command held through a sign-out"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, None, video, true, false, true), false, "a command held through a sign-out to nobody"),
+            (Some(session(0, false, 4, None, 0, video)), play("a", 0, 4, None, 0, 1, video), now(4, Some(1), video, true, false, true), true, "an accountless session"),
+            (Some(session(0, false, 3, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "a session from a replaced site document"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 1, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "a session the player navigated past"),
+            (Some(session(0, true, 4, Some(1), 1, video)), play("a", 0, 4, Some(1), 1, 1, video), now(4, Some(1), video, true, false, true), false, "during an advertisement"),
+            (Some(session(0, false, 4, Some(1), 2, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "an advertisement that started and ended before delivery"),
+            (Some(session(0, false, 4, Some(1), 0, Some(("video", 1)))), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "a re-created entry's fresh report"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, Some(("video", 1))), now(4, Some(1), Some(("video", 1)), true, false, true), false, "a command captured for another library entry"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, false, false, true), false, "a deleted library entry"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, true, true), false, "a retired player"),
+            (Some(session(0, false, 4, Some(1), 0, video)), play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, false), false, "a later press replaced the reading session"),
+            (None, play("a", 0, 4, Some(1), 0, 1, video), now(4, Some(1), video, true, false, true), false, "a cleared slot"),
         ];
         for (session, playback, now, allowed, what) in cases {
             assert_eq!(playback_is_allowed(session, playback, now), allowed, "{what}");
         }
+    }
+
+    /// A pause/play belongs to the newest reading session the companion page
+    /// has started on its player. The press pause is sent before its claim, so
+    /// it may be the first message of its session and starts it; a play only
+    /// continues the session the slot holds. A later press replaces the
+    /// session, so an earlier session's held pause or Return is stale.
+    #[test]
+    fn a_playback_belongs_to_the_players_newest_reading_session() {
+        let cases = [
+            ("pause", 1, 0, true, "a press before the slot saw any session"),
+            ("pause", 1, 1, true, "a repeated pause in its own session"),
+            ("pause", 2, 1, true, "a press whose claim has not reached the slot"),
+            ("pause", 1, 2, false, "a pause held past a later press"),
+            ("play", 1, 1, true, "a Return in the session the slot holds"),
+            ("play", 1, 2, false, "a Return held past a later press on the same player"),
+            ("play", 2, 1, false, "a Return for a session the slot never saw begin"),
+            ("pause", 0, 0, false, "no session"),
+            ("play", 0, 0, false, "no session"),
+        ];
+        for (action, reading, current, allowed, what) in cases {
+            assert_eq!(reading_allows(action, reading, current), allowed, "{what}");
+        }
+    }
+
+    /// The finding's ordering: selection A's Return is held while selection B
+    /// starts on the same player, and is released after B's press and pause
+    /// reached the slot. A's play names a reading session B replaced, so it is
+    /// refused although its player, navigation, account and advertisement
+    /// generation still match; B's Return, naming the current session, is
+    /// delivered.
+    #[test]
+    fn a_return_held_across_a_later_selection_on_the_same_player_is_refused() {
+        let mut slot = CompanionSlot::default();
+        let owner = accepted("player-a");
+        slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        // A presses: the pause starts reading 1; its claim follows.
+        assert!(reading_allows("pause", 1, slot.reading_generation("player-a")));
+        slot.readings.insert("player-a".into(), 1);
+        assert_eq!(slot.apply_mode(mode_reading(0, 1, false, true, Some(("player-a", 0)), 1), 1, Some(2)), Some(false));
+        // A's Return is captured now.
+        let held = CompanionPlayback {
+            action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
+            session: 0, reading: 1, video: Some(("video", 0)),
+        };
+        // B presses on the same player and closes without Return.
+        assert!(reading_allows("pause", 2, slot.reading_generation("player-a")));
+        slot.readings.insert("player-a".into(), 2);
+        assert_eq!(slot.apply_mode(mode_reading(0, 2, false, true, Some(("player-a", 0)), 2), 1, Some(2)), Some(false));
+        assert_eq!(slot.apply_mode(mode(0, 3, false, false, None), 1, Some(2)), Some(false));
+        let now = PlaybackNow {
+            document: 0, account: Some(2), site_document: 1, video: Some(("video", 0)),
+            video_current: slot.video_is_current(Some(("video", 0))), closed: false,
+            reading: reading_allows(held.action, held.reading, slot.reading_generation("player-a")),
+        };
+        assert!(!playback_is_allowed(slot.playback_session("player-a"), held, now), "A's Return resumed B's paused reading session");
+        // B's own Return names the session the slot holds.
+        let resume = CompanionPlayback { reading: 2, ..held };
+        let now = PlaybackNow {
+            document: 0, account: Some(2), site_document: 1, video: Some(("video", 0)),
+            video_current: slot.video_is_current(Some(("video", 0))), closed: false,
+            reading: reading_allows(resume.action, resume.reading, slot.reading_generation("player-a")),
+        };
+        assert!(playback_is_allowed(slot.playback_session("player-a"), resume, now), "the current session's Return was refused");
     }
 
     /// The companion page-load callback runs on the UI thread while a reporting

@@ -307,17 +307,24 @@ The site overlay receives only the two narrow commands:
   Return are unchanged). A claim whose report is no longer current for the
   document, account or library entry, or whose player retired, changes
   nothing. The claim is cleared by releasing the gesture or closing the
-  reader. `pause`/`play` carry the player id, navigation, account generation
-  and companion document that were current when the command was invoked, plus
-  the player's reading-session generation, which advances whenever an accepted
-  report shows an advertisement starting or ending. The app forwards them to
-  the site overlay as `__vtoPlayback` in every frame only while that player's
-  own accepted reading session is still current: the same navigation, no
-  advertisement showing, no advertisement transition since the capture, the
-  session's document, account and library entry unchanged, and the player not
-  retired — so a Return held behind a sign-out, a navigation, a companion
-  reload, an advertisement that started or ended, or a retirement is
-  discarded instead of starting playback. The slot's current reporter is not
+  reader. `pause`/`play` carry the player id, navigation, account generation,
+  companion document, the player's reading session and the library entry that
+  were current when the command was invoked, plus the player's
+  advertisement-transition generation, which advances whenever an accepted
+  report shows an advertisement starting or ending. The companion counts a new
+  reading session for each press on a player and names the same one in the
+  press pause, its claim and the Return play; a pause may arrive before its
+  claim and starts the session it names, but a play only continues the session
+  the app already holds. The app forwards a pause/play to the site overlay as
+  `__vtoPlayback` in every frame only while that player's own accepted reading
+  session is still current: the same navigation, no advertisement showing, no
+  advertisement transition since the capture, the same library entry whose
+  deletion generation is unchanged, the player's newest reading session, the
+  session's document and account unchanged, and the player not retired — so a
+  Return held behind a sign-out, a navigation, a companion reload, an
+  advertisement that started or ended, a later press on the same player, the
+  entry's deletion or a retirement is discarded instead of starting playback.
+  The slot's current reporter is not
   part of that rule: a delayed report of another player may take the slot
   while the press claim for the captured player is on its way, and the claim
   restores that player; the press's own pause must still be delivered. The companion's
@@ -347,13 +354,14 @@ webview is hidden rather than left transparent over the page's controls.
 The companion draws the selected line in the band (so the page's own caption
 stays hidden there) and the same shared reader in panel mode. The captured
 account generation, video key and digest, player identity, navigation
-generation and prior playback state belong to the reading session; a late
-reply from another generation is ignored, and the backend remains the owner
-of durable conversations. Returning to video resumes only the same player
-captured by the selection; Close, Escape, a navigation, a replaced player, an
-account change, or an advertisement transition — even one that ends before
-Return — leaves it paused. The site page cannot submit a selection, read
-history, spend, or read a key.
+generation, reading-session number and prior playback state belong to the
+reading session; a late reply from another generation is ignored, and the
+backend remains the owner of durable conversations. Returning to video
+resumes only the same player captured by the selection; Close, Escape, a
+navigation, a replaced player, an account change, an advertisement transition
+— even one that ends before Return —, a later selection on the same player,
+or the library entry's deletion leaves it paused. The site page cannot submit
+a selection, read history, spend, or read a key.
 
 The page-load, navigation, window-resize, DPI and fullscreen handling is in
 `app.rs`; the acceptance evidence under `docs/evidence/subtitle-explainer-reader/`
