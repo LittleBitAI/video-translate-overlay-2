@@ -471,6 +471,51 @@ try {
 }
 
 try {
+  // Backgrounding the app and returning to it keeps the same document, so the
+  // open reader must still show its frozen cue and playback must stay paused.
+  const site = await sitePage();
+  await play(site);
+  const c = await doubleTap(site);
+  const before = await reader(c);
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  await sleep(1500);
+  adb('shell', 'am', 'start', '-n', `${packageName}/.MainActivity`);
+  await sleep(2500);
+  const after = await reader(c);
+  const paused = await site.evaluate(() => document.querySelector('video').paused);
+  if (!after.open) throw new Error('the reader did not survive background/foreground');
+  if (!paused) throw new Error('playback resumed across background/foreground');
+  await closeByBack();
+  record('background', { open_before: before.open, open_after: after.open, paused_after_resume: paused });
+} catch (e) {
+  fail('background', e);
+}
+
+try {
+  // The page swaps its <video> for a new element while the reader is open: the
+  // stale player's reader stays as it was, and after closing, a new selection
+  // binds to the replacement and its Return resumes that player.
+  const site = await sitePage();
+  const c = await doubleTap(site);
+  await site.evaluate(() => {
+    const old = document.querySelector('video');
+    old.replaceWith(old.cloneNode(false));
+  });
+  await sleep(1500);
+  const kept = await reader(c);
+  if (!kept.open) throw new Error('replacing the player closed the reader');
+  await closeByBack();
+  await play(site);
+  const c2 = await doubleTap(site);
+  const paused = await until(() => site.evaluate(() => document.querySelector('video').paused), (v) => v === true, 'paused on the replacement');
+  await c2.locator('[data-feature="explanation-return"]').click();
+  const resumed = await until(() => site.evaluate(() => !document.querySelector('video').paused), (v) => v === true, 'resume of the replacement player');
+  record('player-replacement', { reader_kept: kept.open, paused, resumed });
+} catch (e) {
+  fail('player-replacement', e);
+}
+
+try {
   const site = await sitePage();
   await site.evaluate(() => document.querySelector('video').pause());
   const c = await doubleTap(site);
