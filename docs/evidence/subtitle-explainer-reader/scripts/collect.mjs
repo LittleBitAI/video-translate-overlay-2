@@ -205,8 +205,10 @@ try {
     return { r, seen };
   });
   const playerId = receipt.steps.companion_ready.seen[0]?.player;
-  // P28 playback names the reading session its gesture started; the first
-  // session on a player is 1. The real press below repeats this session.
+  // P28 playback names the reading session its gesture started; this direct
+  // check uses session 1. The companion is reloaded after it, so its own
+  // counter (and the app's record of the direct session) starts fresh before
+  // the page's first real press names its own session 1.
   receipt.steps.p28_pause = await companion.evaluate(async (player) => {
     try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation: 0, reading: 1 } }); }
     catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
@@ -226,6 +228,11 @@ try {
     paused: await site.evaluate(() => document.querySelector('video').paused),
   };
   await new Promise((r) => setTimeout(r, 600));
+  // A reloaded companion page is a new document: its counter restarts, and
+  // the app clears the departed page's reading sessions. The direct P28
+  // check's session may therefore not keep the page's own first press out.
+  await companion.reload();
+  await until(() => bodyText(companion), (t) => t.includes(cueText), 'companion band after the direct playback check');
   receipt.steps.report_wrap = await companion.evaluate(() => {
     window.__reports = [];
     const orig = window.vtoReport;
