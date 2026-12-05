@@ -11,21 +11,21 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/reader-native-final44` | `167f87a` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final21` | `167f87a` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished14` | `167f87a` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final28` | `167f87a` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/reader-native-final45` | `6c88c27` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final22` | `6c88c27` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished15` | `6c88c27` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final29` | `6c88c27` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `1361427e…2892543c`, 94,886,912 bytes;
-`vto-web.exe` `52617029…5ad8e56c2`, 12,768,768 bytes) and record the head the
+(`video-translate-overlay.exe` `36b500d3…33590b71`, 94,891,520 bytes;
+`vto-web.exe` `c273a82c…edbcb535`, 12,769,792 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`167f87a`). All scripts start their own loopback stand-ins and seed a
+`6c88c27`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
-profile. The runs were made from an isolated checkout of `167f87a` so the
+profile. The runs were made from an isolated checkout of `6c88c27` so the
 branch's concurrently synchronized Apple documentation commits could not make
 the tree dirty during a run; the source and binaries are the ones above. The
 failed attempts around this source are recorded here so none of them is
@@ -50,18 +50,18 @@ those receipts is in `windows/`.
 The runtime observations name the code they were made from, not a source
 range a later merge can silently diverge from:
 
-- The observed head is `167f87a0cbec5274d57bdc4c671402bc2eca2cbf` (tree
-  `0b92858e78ffd3b0d9b66eb9902485c57ba51e72`); the four receipts record it as
+- The observed head is `6c88c27e602d8ca2db43af2971c9ac21405733f8` (tree
+  `a8f499cb37cccf996821b71a2dcd00950c7bf985`); the four receipts record it as
   `source.head`, `dirty: []`, and the executable's embedded build head equals
-  it. The round-18 reader fix is `a66f811` (the pause acknowledgement bound to
-  its reading session, and an accepted Return closing it); `167f87a` adds only
-  the collector's companion reload after the direct P28 check, which gives the
-  page's own counter a fresh document before its first press. The round-17
-  fix `179e512` (the reading-session and library-entry binding) and its
-  observed head `c514005` are ancestors; the commits from `c514005` to
-  `167f87a` change the reader source, the acceptance script and their
-  documentation, and the round-17 runtime observations are not reused except
-  where this file names them.
+  it. The round-19 reader fix is `6c88c27` (the pause acknowledgement bound to
+  its companion page as well as its reading session, and the gate, record and
+  delivery of one playback command as one turn); `167f87a` adds only the
+  collector's companion reload after the direct P28 check, and `a66f811` the
+  round-18 reading-session acknowledgement and returned-session rule. The
+  round-17 fix `179e512` (the reading-session and library-entry binding) and
+  its observed head `c514005` are ancestors; the commits from `c514005` to
+  `6c88c27` change the reader source, the acceptance script and their
+  documentation, and no runtime result is reused from an earlier head.
 - The reader source paths are `src/companion/`, `src/ui/explainer/`,
   `src/ui/api.ts`, `src/overlay/`, `src-tauri/src/app.rs`,
   `src-tauri/src/companion.rs`, `src-tauri/src/commands.rs`,
@@ -71,18 +71,18 @@ range a later merge can silently diverge from:
   a later reviewed head is the empty diff over those paths:
 
   ```
-  git diff --stat 167f87a..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
+  git diff --stat 6c88c27..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
   ```
 
   The evidence commit that adds this file, and the branch's concurrently
   synchronized Apple documentation/evidence commits, add no reader source or
-  test change after `167f87a`; the command prints nothing.
+  test change after `6c88c27`; the command prints nothing.
 - From the previous observed head `78b68f3` to `179e512`, the merged Apple
   commits touched `src-tauri/src/app.rs` and `commands.rs` only by
   `#[cfg(windows)]`/`#[cfg(desktop)]` attributes and iOS capability
   registration (which compile identically on Windows) and
   `src/ui/Library.svelte` (not a reader path). Every reader interaction,
-  geometry capture and browser screen was observed again at `167f87a` in the
+  geometry capture and browser screen was observed again at `6c88c27` in the
   four runs above; no runtime result is reused from an earlier head.
 
 ## Browser captures
@@ -256,7 +256,10 @@ The receipt for the run records:
   reading session was no longer current;
 - the press pause the companion sends before its mode claim is delivered for
   the player's own accepted session (the early P28 `pause`/`play` steps and
-  each drag's pause act on the page). The delayed-report-before-claim race
+  each drag's pause act on the page). The companion's own pause carries its
+  page token to the site: `seen_after_pause` records the drag's pause with
+  `"page":"mhvp9ro80ymx9w8tua"`, while the script's direct P28 controls carry
+  `"page":null`. The delayed-report-before-claim race
   is not reproducible deterministically in this run; its focused test is
   `a_claim_restores_the_owner_a_delayed_report_took_before_it_landed`, which
   sends the pause between the delayed report and the claim and requires the
@@ -277,14 +280,27 @@ The receipt for the run records:
   assigns the number: `tests/ui/companion.test.ts` asserts one pause and its
   claim and Return share it, and that two selections on the same player name
   different sessions. The page's pause acknowledgement carries that number
-  back (`a playback acknowledgement echoes the reading session its pause
-  named` in the site overlay), and the companion applies it only to the
-  session it names: a held report from an earlier session cannot make the
-  later session's Return resume an already-paused player
+  and the companion page instance back
+  (`a playback acknowledgement echoes the reading session and companion page
+  its pause named` in the site overlay), and the companion applies it only to
+  the session it names: a held report from an earlier session, or from a
+  departed document whose counter restarted at the same number, cannot make
+  the later session's Return resume an already-paused player
   (`a pause acknowledgement held from an earlier reading session cannot make
-  Return resume a paused player`, with the matching-number path in
+  Return resume a paused player`,
+  `a reloaded companion’s reused reading number cannot accept the previous
+  document’s acknowledgement`, with the matching path in
   `a pause acknowledgement from the reader’s own reading session updates the
   Return state`);
+- the gate, acceptance record and site delivery of one playback command are a
+  single turn, so two workers that pass the gate as a pause and its Return
+  cannot submit their scripts in reverse order: a pause held inside its
+  dispatch keeps the Return from recording or dispatching until it is out
+  (`a_pause_accepted_before_its_return_cannot_be_delivered_after_it`; the
+  test fails when the turn is removed). The native run cannot suspend a
+  worker at that point, so this ordering is the window test's; the native
+  drag's pause, its Return and the account controls exercise the same
+  production path in order;
 - the advertisement-transition ordering is Rust-proven by
   `an_advertisement_transition_advances_the_players_session` and
   `a_queued_return_cannot_play_after_an_advertisement_starts_or_ends`; the
@@ -348,11 +364,14 @@ The receipt for the run records:
   `a_reloaded_companion_page_takes_over_while_the_departed_pages_updates_are_stale`,
   `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads`,
   `a_played_resume_needs_its_reading_session_and_entry`, the two held
-  reading-session orderings, and the round-18 pause acknowledgement and
+  reading-session orderings, and the pause acknowledgement, page identity and
   returned-session orderings (`a pause acknowledgement held from an earlier
-  reading session cannot make Return resume a paused player`, the overlay's
-  `a playback acknowledgement echoes the reading session its pause named`,
-  and `a_pause_held_past_its_reading_sessions_return_is_refused`), and
+  reading session cannot make Return resume a paused player`,
+  `a reloaded companion’s reused reading number cannot accept the previous
+  document’s acknowledgement`, the overlay's
+  `a playback acknowledgement echoes the reading session and companion page
+  its pause named`, `a_pause_held_past_its_reading_sessions_return_is_refused`
+  and `a_pause_accepted_before_its_return_cannot_be_delivered_after_it`), and
   exercised natively
   after the first reader closes (`reload_band`/`reload_reader`) and after the
   sign-out (`account_held_play`). The native run cannot hold a worker across
