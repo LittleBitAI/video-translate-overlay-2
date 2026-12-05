@@ -104,6 +104,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/design/subtitle-reader.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/design/transcription-speed.md",
    "b": "docs/evidence/music-captions/README.md",
    "kind": "link"
@@ -146,6 +151,11 @@
   {
    "a": "docs/development.md",
    "b": "docs/releases/procedure.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/apple/README.md",
+   "b": "docs/design/apple-distribution.md",
    "kind": "link"
   },
   {
@@ -362,11 +372,16 @@
  "orphans": [
   "docs/design/library-acceptance.md",
   "docs/design/library-verification.md",
+  "docs/design/subtitle-reader.md",
   "docs/design/visual-runtime.md",
+  "docs/evidence/apple/README.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/library-rail/README.md",
   "docs/evidence/playlist-recommendations/README.md",
+  "docs/evidence/subtitle-explainer-reader/README.md",
   "docs/evidence/visual-runtime/README.md",
+  "docs/research/review-desktop-subtitle-explainer-reader-f1-1.md",
+  "docs/research/review-desktop-subtitle-explainer-reader-f1-2.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f2-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f5-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
@@ -375,10 +390,10 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 48,
-  "linked": 32,
+  "docs": 54,
+  "linked": 33,
   "read": 3,
-  "orphans": 13,
+  "orphans": 18,
   "pages": 7,
   "decisions": 19,
   "injectable_decisions": 4
