@@ -82,6 +82,7 @@ receipt.device = device;
 const state = () => fetch(`http://127.0.0.1:${fixture}/counts`).then((r) => r.json());
 const setAnswers = (set) => fetch(`http://127.0.0.1:${fixture}/answers?set=${set}`).then((r) => r.json());
 const nextError = (status) => fetch(`http://127.0.0.1:${fixture}/next-error?status=${status}`).then((r) => r.json());
+const down = (on) => fetch(`http://127.0.0.1:${fixture}/down?on=${on ? 1 : 0}`).then((r) => r.json());
 
 const server = spawn(process.execPath, ['docs/evidence/subtitle-explainer-reader/scripts/android-server.mjs', String(fixture)], { stdio: ['ignore', 'inherit', 'inherit'] });
 const ready = async () => {
@@ -202,6 +203,44 @@ async function appScreens() {
   return until(async () => (await pages()).find((p) => /tauri\.localhost/.test(p.url()) && !p.url().includes('companion.html')), (p) => !!p, 'app screens', 20_000);
 }
 
+/** The device's own point for a page's CSS point. The app's window is the
+ *  screen edge to edge; a landscape page swaps the physical size it maps
+ *  into (the display is rotated, `wm size` still reports the physical one). */
+function screenPoint(box) {
+  const [, w, h] = /(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size'));
+  const [pw, ph] = [Number(w), Number(h)];
+  const landscape = box.w > box.h;
+  const screenW = landscape ? Math.max(pw, ph) : Math.min(pw, ph);
+  const screenH = landscape ? Math.min(pw, ph) : Math.max(pw, ph);
+  return [Math.round(box.x * screenW / box.w), Math.round(box.y * screenH / box.h)];
+}
+
+/** One touch on the device's own screen: Android delivers it, the page's own
+ *  hit testing finds the target, and the player's gesture handling sees it. */
+function touchTap(box) {
+  const [x, y] = screenPoint(box);
+  adb('shell', 'input', 'tap', String(x), String(y));
+}
+
+/** One page element's centre, after scrolling it into view, with the viewport
+ *  it was measured in. */
+function elementBox(page, selector, index = 0) {
+  return page.evaluate(({ selector, index }) => {
+    const el = document.querySelectorAll(selector)[index];
+    if (!el) return null;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight };
+  }, { selector, index });
+}
+
+/** The person's touch on one page control, through the device's input. */
+async function tapElement(page, selector, index = 0, label = selector) {
+  const box = await elementBox(page, selector, index);
+  if (!box) throw new Error(`no ${label} to tap`);
+  touchTap(box);
+}
+
 async function doubleTap(site) {
   // The person taps a displayed line: wait until the page shows one (a fresh
   // page may still be resolving its saved job when the step starts).
@@ -209,14 +248,15 @@ async function doubleTap(site) {
   const box = await site.evaluate(() => {
     const sub = document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]');
     const r = sub.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight };
   });
-  const tap = () => site.evaluate(({ x, y }) => window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), box);
-  await tap();
-  await sleep(110);
-  await tap();
+  // Two device touches from one shell command: they stay inside the reader's
+  // 320 ms window, and they are Android input, not DOM events. This exercises
+  // input delivery, hit testing, pointer release and the player's gesture.
+  const [x, y] = screenPoint(box);
+  adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
   const companion = await companionPage();
-  await until(() => reader(companion), (r) => r.open, 'reader open');
+  await until(() => reader(companion), (r) => r.open, 'reader open', 15_000);
   // The reader opened locally; let its pause and layout claim reach the app
   // before a Back press, which is the person's own pace in the real flow.
   await sleep(400);
@@ -315,9 +355,10 @@ try {
   const box = await site.evaluate(() => {
     const sub = document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]');
     const r = sub.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight };
   });
-  await site.evaluate(({ x, y }) => window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true })), box);
+  // One device touch on the line: the player may take it, the reader must not.
+  touchTap(box);
   await sleep(800);
   const open = companion ? (await reader(companion)).open : false;
   const spent = (await state()).calls - calls;
@@ -344,7 +385,8 @@ try {
 try {
   const site = await sitePage();
   let count = (await state()).calls;
-  await companion.locator('[data-feature="explanation-term"]').first().click();
+  // A device touch on the frozen term: the reader's own target, not a DOM click.
+  await tapElement(companion, '[data-feature="explanation-term"]', 0, 'explanation term');
   await until(async () => (await state()).calls, (n) => n === count + 1, 'one paid term call');
   const c = await companionPage();
   const demos = {};
@@ -423,9 +465,10 @@ try {
   const paused = await site.evaluate(() => document.querySelector('video').paused);
   const c = await doubleTap(site);
   await c.locator('[data-feature="explanation-phrase-mode"]').click();
-  const terms = c.locator('[data-feature="explanation-term"]');
-  await terms.nth(0).click();
-  await terms.nth(2).click();
+  // The range endpoints are picked with two device touches on the frozen
+  // terms: the person's own gesture, through Android's input delivery.
+  await tapElement(c, '[data-feature="explanation-term"]', 0, 'first phrase term');
+  await tapElement(c, '[data-feature="explanation-term"]', 2, 'last phrase term');
   if ((await state()).calls !== before) throw new Error('picking a phrase spent');
   await c.locator('[data-feature="explanation-explain-phrase"]').click();
   await until(async () => (await state()).calls, (n) => n === before + 1, 'one phrase call');
@@ -442,7 +485,7 @@ try {
   const site = await sitePage();
   const c = await doubleTap(site);
   const start = Date.now();
-  await c.locator('[data-feature="explanation-term"]').first().click();
+  await tapElement(c, '[data-feature="explanation-term"]', 0, 'timeout explanation term');
   await until(() => c.evaluate(() => [...document.querySelectorAll('[role="alert"], p, figcaption')].map((n) => n.textContent).join(' ').includes('시각 자료를 표시하지 못했습니다')), (v) => v === true, 'visual fallback', 15_000);
   const elapsed = Date.now() - start;
   // The reader's trusted control still responds after the forced timeout.
@@ -459,7 +502,7 @@ try {
   const site = await sitePage();
   await play(site);
   const c = await doubleTap(site);
-  await c.locator('[data-feature="explanation-return"]').click();
+  await tapElement(c, '[data-feature="explanation-return"]', 0, 'return control');
   const resumed = await until(() => site.evaluate(() => !document.querySelector('video').paused), (v) => v === true, 'resume after Return');
   await doubleTap(site);
   await closeByBack();
@@ -558,33 +601,53 @@ try {
 }
 
 try {
-  const before = (await state()).calls;
+  // The person restarts the app with the model unreachable. The conversation
+  // they explained before the restart — its follow-up and the demonstration
+  // state they left — must reopen from this device without a call. Its title
+  // shows two turns (the explanation and the follow-up); the later steps made
+  // one-turn conversations.
+  const followedUp = '질문 2개';
+  const historyOf = async (site) => {
+    const shown = await site.evaluate(() => {
+      const button = document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="history"]');
+      button?.click();
+      return !!button;
+    });
+    if (!shown) throw new Error('no history control');
+    const c = await companionPage();
+    await until(() => c.evaluate(() => document.querySelectorAll('[data-feature="explanation-history-entry"]').length), (n) => n > 0, 'history entries');
+    const entries = await c.evaluate(() => [...document.querySelectorAll('[data-feature="explanation-history-entry"]')].map((e) => e.textContent?.replace(/\s+/g, ' ').trim()));
+    return { c, entries };
+  };
+  const site = await sitePage();
+  const first = await historyOf(site);
+  const stored = first.entries.findIndex((t) => t.includes(followedUp));
+  if (stored < 0) throw new Error(`no followed-up conversation before the restart: ${JSON.stringify(first.entries)}`);
+  await closeByBack();
+  const callsBefore = (await state()).calls;
+  await down(true);
   startApp();
   await sleep(5_000);
   ctx = await attach();
-  const site = await browserOpen();
-  const c = await doubleTap(site.site);
-  await c.locator('[data-feature="explanation-term"]').first().click();
-  await until(async () => (await state()).calls, (n) => n === before + 1, 'post-restart call');
-  // Close, then reopen through the page's history control: stored answers
-  // without a model call.
+  const site2 = await browserOpen();
+  const second = await historyOf(site2.site);
+  const index = second.entries.findIndex((t) => t.includes(followedUp));
+  if (index < 0) throw new Error(`the followed-up conversation is gone after the restart: ${JSON.stringify(second.entries)}`);
+  // A device touch on the stored conversation, through the history list.
+  await tapElement(second.c, '[data-feature="explanation-history-entry"]', index, 'stored conversation');
+  await until(() => second.c.evaluate(() => !!document.querySelector('[data-feature="explanation-answer"]')), (v) => v === true, 'pre-restart answer reopened');
+  const answer = await second.c.evaluate(() => [...document.querySelectorAll('[data-feature="explanation-answer"]')].map((n) => n.textContent).join(' '));
+  if (!answer.includes('가중치의 합')) throw new Error('the stored follow-up did not reopen');
+  // The stored demonstration state is applied when the visual opens again.
+  await tapElement(second.c, '[data-visual-id="softmax"] button.vto-visual-activate', 0, 'stored softmax');
+  const softmax = await until(() => visual(second.c, 'softmax'), (v) => !!v && v.text.includes('온도 5.0'), 'saved softmax state');
+  if ((await state()).calls !== callsBefore) throw new Error('reopening the stored conversation called the model');
+  await down(false);
+  record('restart-and-history', { calls: callsBefore, entries_before: first.entries.length, entries_after: second.entries.length, history_spent: false, followed_up: true, softmax: softmax.text.slice(0, 120) });
+  await shot('08-history-after-restart', second.c);
   await closeByBack();
-  const callsBeforeHistory = (await state()).calls;
-  const site2 = await sitePage();
-  const history = await site2.evaluate(() => {
-    const button = document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="history"]');
-    button?.click();
-    return !!button;
-  });
-  const c2 = await companionPage();
-  await until(() => c2.evaluate(() => document.querySelectorAll('[data-feature="explanation-history-entry"]').length), (n) => n > 0, 'history entries');
-  const entries = await c2.evaluate(() => [...document.querySelectorAll('[data-feature="explanation-history-entry"]')].map((e) => e.textContent?.replace(/\s+/g, ' ').trim()));
-  await c2.locator('[data-feature="explanation-history-entry"]').first().click();
-  await until(() => c2.evaluate(() => !!document.querySelector('[data-feature="explanation-answer"]')), (v) => v === true, 'stored answer reopened');
-  if ((await state()).calls !== callsBeforeHistory) throw new Error('history reopen spent');
-  record('restart-and-history', { calls: (await state()).calls, entries: entries.length, history_spent: false, history_button: history });
-  await shot('08-history-after-restart', c2);
 } catch (e) {
+  down(false).catch(() => {});
   fail('restart-and-history', e);
 }
 
@@ -592,7 +655,7 @@ try {
   await nextError(500);
   const site = await sitePage();
   const c = await doubleTap(site);
-  await c.locator('[data-feature="explanation-term"]').first().click();
+  await tapElement(c, '[data-feature="explanation-term"]', 0, 'provider-error term');
   const error = await until(() => c.evaluate(() => document.querySelector('[role="alert"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null), (t) => !!t, 'provider error', 20_000);
   record('provider-error', { error });
   await shot('10-provider-error', c);

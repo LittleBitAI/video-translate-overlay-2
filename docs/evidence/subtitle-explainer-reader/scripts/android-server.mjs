@@ -52,6 +52,9 @@ let calls = 0;
 const kinds = [];
 let set = 'three';
 let nextError = 0;
+/** Every provider request fails while this is set: the restart check reopens
+ *  stored answers with the model unreachable, so a stray call is visible. */
+let down = false;
 
 createServer(async (request, response) => {
   const send = (status, body, type = 'application/json') => response.writeHead(status, { 'content-type': type }).end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -59,6 +62,7 @@ createServer(async (request, response) => {
   if (pathname === '/counts') return send(200, { calls, kinds });
   if (pathname === '/answers') { set = searchParams.get('set') ?? 'three'; return send(200, { set }); }
   if (pathname === '/next-error') { nextError = Number(searchParams.get('status') ?? 0); return send(200, { nextError }); }
+  if (pathname === '/down') { down = searchParams.get('on') === '1'; return send(200, { down }); }
   if (pathname === '/saved.mp4') {
     return send(200, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saved attention</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain}</style>
@@ -82,6 +86,7 @@ createServer(async (request, response) => {
     try { order = JSON.parse(JSON.parse(Buffer.concat(chunks).toString()).contents[0].parts[0].text); } catch { /* still answer */ }
     const kind = order?.task === 'explain_followup' ? 'followup' : 'initial';
     kinds.push({ kind, question: order?.question ?? null, set });
+    if (down) return send(503, { error: { code: 503, message: 'stand-in down', status: 'STAND_IN' } });
     if (nextError) {
       const status = nextError;
       nextError = 0;
