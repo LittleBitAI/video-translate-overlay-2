@@ -150,6 +150,24 @@ impl CompanionSlot {
         // as newer than what the page has since sent.
     }
 
+    /// Gives the surface back to the page while keeping each player's playback
+    /// authorization: the page sends a Return and then the closed-mode update,
+    /// and the two messages run on independent workers. A closed-mode update
+    /// that reaches the slot first must not discard the Return it follows; the
+    /// session ends at the slot when the Return is gated, or when the account,
+    /// document, entry or player it belongs to is replaced (those paths still
+    /// clear the whole slot). The companion page survives, so its identity and
+    /// sequence stay, as after a clear.
+    fn clear_surface(&mut self) {
+        self.last = None;
+        self.panel = false;
+        self.owner = None;
+        self.account = None;
+        self.player = None;
+        self.interaction = None;
+        self.video = None;
+    }
+
     fn video_generation(&self, key: &str) -> u64 {
         self.videos.get(key).copied().unwrap_or(0)
     }
@@ -706,7 +724,7 @@ impl TauriBrowser {
         #[cfg(windows)]
         {
             if slot.webview.is_none() {
-                slot.webview = Some(Self::make_companion(app)?);
+                slot.webview = Some(Self::make_companion(app).map_err(|e| e.to_string())?);
                 slot.ready = false;
                 // A new companion page counts its mode updates from 1.
                 slot.mode_page = None;
@@ -1083,10 +1101,14 @@ impl Browser for TauriBrowser {
         {
             let _ = self.android().and_then(|mobile| mobile.companion_mode(applied));
             // Android has no band: a closed reader gives the video back to the
-            // page, whose own subtitle returns with the next report.
+            // page, whose own subtitle returns with the next report. The page
+            // sends its Return before this update and both run on their own
+            // workers, so the close keeps the playback authorization until the
+            // Return is gated; a retirement, account change, navigation or
+            // deletion still clears the whole slot.
             if !applied {
                 self.companion_close_surface(&mut slot);
-                slot.clear();
+                slot.clear_surface();
             }
         }
         // Focus follows the reader into the companion and back to the page. A
@@ -1613,32 +1635,54 @@ pub fn run() {
                 let channel_mobile = mobile.clone();
                 let bridge_core = core.clone();
                 let bridge_handle = setup_handle.clone();
-                if let Err(e) = mobile.companion_bridge(move |message| {
-                    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&message) else { return; };
-                    if parsed["cmd"] == "page_started" {
-                        bridge_core.svc.browser.companion_page_started();
-                        return;
-                    }
-                    let core = bridge_core.clone();
-                    let mobile = channel_mobile.clone();
-                    let handle = bridge_handle.clone();
-                    std::thread::spawn(move || {
+                // The page's messages are read in the order it sent them. A
+                // command's ownership (account, companion page document and
+                // player binding) is captured on this dispatcher, before its
+                // worker runs, exactly as commands::companion_action captures
+                // it on Windows: a command that waits through a sign-out, a
+                // companion reload or an advertisement transition is refused
+                // at the slot instead of adopting the state that replaced its
+                // own. The slot is never taken on the UI thread.
+                let (messages, inbox) = std::sync::mpsc::channel::<String>();
+                let dispatcher = std::thread::Builder::new().name("companion-dispatch".into()).spawn(move || {
+                    while let Ok(message) = inbox.recv() {
+                        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&message) else { continue; };
+                        if parsed["cmd"] == "page_started" {
+                            // The page-load callback has already advanced the
+                            // generation; the new page's commands follow here.
+                            bridge_core.svc.browser.companion_page_started();
+                            continue;
+                        }
                         let id = parsed["id"].clone();
                         let cmd = parsed["cmd"].as_str().unwrap_or_default().to_string();
                         let args = parsed.get("args").cloned().unwrap_or(serde_json::Value::Null);
-                        let open = || match handle.get() {
-                            Some(app) => crate::screens::open_settings(app)
-                                .map(|_| serde_json::json!({"opened": true}))
-                                .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
-                            None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
-                        };
-                        let result = crate::bridge::call(&core, &cmd, &args, &open);
-                        if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
-                            vto::log(format!("companion reply: {e}"));
-                        }
-                    });
-                }) {
-                    vto::log(format!("companion bridge: {e}"));
+                        let ownership = crate::bridge::capture(&bridge_core, &args);
+                        let core = bridge_core.clone();
+                        let mobile = channel_mobile.clone();
+                        let handle = bridge_handle.clone();
+                        let _ = std::thread::Builder::new().name("companion-command".into()).spawn(move || {
+                            let open = || match handle.get() {
+                                Some(app) => crate::screens::open_settings(app)
+                                    .map(|_| serde_json::json!({"opened": true}))
+                                    .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                                None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                            };
+                            let result = crate::bridge::call(&core, &cmd, &args, &ownership, &open);
+                            if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
+                                vto::log(format!("companion reply: {e}"));
+                            }
+                        });
+                    }
+                });
+                if dispatcher.is_err() {
+                    vto::log("companion dispatch thread could not start");
+                } else {
+                    let messages = std::sync::Mutex::new(messages);
+                    if let Err(e) = mobile.companion_bridge(move |message| {
+                        let _ = messages.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).send(message);
+                    }) {
+                        vto::log(format!("companion bridge: {e}"));
+                    }
                 }
             }
             // On every start, so the handler follows the executable if it moves.
@@ -2228,6 +2272,55 @@ mod window_tests {
             reading: allows(&slot, resume.action, resume.reading),
         };
         assert!(playback_is_allowed(slot.playback_session("player-a"), resume, now), "the current session's Return was refused");
+    }
+
+    /// The Android reader closes with two messages: the Return, then the
+    /// closed-mode update on its own worker. A closed-mode update that reaches
+    /// the slot while the Return is held must not discard it: the close gives
+    /// the surface back to the page, not the playback authorization. Every
+    /// other way a session ends still clears it.
+    #[test]
+    fn a_reader_close_keeps_the_return_it_precedes() {
+        let video = Some(("video", 0));
+        let allowed = |slot: &CompanionSlot, account: Option<u64>, site_document: u64| {
+            let playback = CompanionPlayback {
+                action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
+                session: 0, reading: 1, page: Some("page-a"), video,
+            };
+            let now = PlaybackNow {
+                document: 0, account, site_document, video,
+                video_current: slot.video_is_current(video),
+                closed: slot.player_is_closed(Some(("player-a", 0))),
+                reading: reading_allows(playback.action, playback.reading, slot.reading_generation("player-a"), slot.returned_generation("player-a")),
+            };
+            playback_is_allowed(slot.playback_session("player-a"), playback, now)
+        };
+        let mut slot = CompanionSlot::default();
+        slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        slot.readings.insert("player-a".into(), 1);
+        // The closed-mode update runs while the Return worker is held.
+        slot.clear_surface();
+        assert!(slot.last.is_none() && slot.saved_player().is_none() && slot.interaction.is_none() && slot.saved_video().is_none(), "the closed reader kept its surface");
+        assert!(allowed(&slot, Some(2), 1), "the close discarded the Return it preceded");
+        // The Return is not a session either after a full clear, a sign-out, a
+        // replaced site document, a retirement or a deleted entry.
+        let ended = |change: &dyn Fn(&mut CompanionSlot)| {
+            let mut slot = CompanionSlot::default();
+            slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+            slot.readings.insert("player-a".into(), 1);
+            change(&mut slot);
+            slot
+        };
+        let cases = [
+            (ended(&|slot| slot.clear()), Some(2), 1, "a full clear"),
+            (ended(&|_| {}), Some(3), 1, "a sign-out after the Return was captured"),
+            (ended(&|_| {}), Some(2), 2, "a replaced site document"),
+            (ended(&|slot| { slot.take_retirement(Some(("player-a", 0))); }), Some(2), 1, "a retired player"),
+            (ended(&|slot| { slot.invalidate_video("video"); }), Some(2), 1, "a deleted library entry"),
+        ];
+        for (slot, account, site_document, what) in cases {
+            assert!(!allowed(&slot, account, site_document), "{what} still let the Return play");
+        }
     }
 
     /// The round-18 ordering: selection A's press pause is held while its

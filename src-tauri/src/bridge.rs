@@ -8,7 +8,7 @@
 //! settings or another page.
 
 use crate::api::{self, ApiResult};
-use crate::Core;
+use crate::{CompanionBinding, Core};
 use serde_json::{json, Value};
 
 /// The commands the companion page may call, exactly the Windows companion
@@ -24,10 +24,34 @@ pub const COMMANDS: [&str; 8] = [
     "open_preferences",
 ];
 
+/// The identities a companion page's command arrived under: the served
+/// account, the companion page document and the player's reading-session
+/// binding, read together before the command's worker is dispatched. A command
+/// that waits through a sign-out, a companion reload, an advertisement
+/// transition or the entry's deletion is refused at the slot instead of
+/// adopting the state that replaced its own.
+pub struct Ownership {
+    pub account: Option<u64>,
+    pub document: u64,
+    pub binding: CompanionBinding,
+}
+
+/// Reads the ownership in the order the page sent the command, on the bridge's
+/// dispatcher rather than in the command's worker: the Windows path captures
+/// the same identities at its command entry (`commands::companion_action`).
+pub fn capture(core: &Core, args: &Value) -> Ownership {
+    Ownership {
+        account: core.account.status().ok().map(|status| status.generation),
+        document: core.svc.browser.companion_document(),
+        binding: core.svc.browser.companion_binding(args["action"]["player"].as_str().unwrap_or_default()),
+    }
+}
+
 /// One command from the companion page. `args` are the same arguments the
 /// matching Tauri command takes, so the account ticket and the explanation
-/// payloads keep their accepted shapes.
-pub fn call(core: &Core, cmd: &str, args: &Value, open_settings: &dyn Fn() -> ApiResult) -> ApiResult {
+/// payloads keep their accepted shapes. `ownership` is what `capture` read
+/// when the message arrived; the action's gate verifies it at execution.
+pub fn call(core: &Core, cmd: &str, args: &Value, ownership: &Ownership, open_settings: &dyn Fn() -> ApiResult) -> ApiResult {
     if !COMMANDS.contains(&cmd) {
         return Err(api::err(403, "command_not_available", "동반 화면에서 쓸 수 없는 명령입니다."));
     }
@@ -38,13 +62,7 @@ pub fn call(core: &Core, cmd: &str, args: &Value, open_settings: &dyn Fn() -> Ap
             api::library_request(core, generation, cmd, args)
         }
         "companion_action" => {
-            // The same identities `commands::companion_action` captures at its
-            // entry, before the worker runs.
-            let action = &args["action"];
-            let account = core.account.status().ok().map(|status| status.generation);
-            let document = core.svc.browser.companion_document();
-            let binding = core.svc.browser.companion_binding(action["player"].as_str().unwrap_or_default());
-            crate::companion::companion_action(core, account, document, &binding, action)
+            crate::companion::companion_action(core, ownership.account, ownership.document, &ownership.binding, &args["action"])
         }
         "open_preferences" => open_settings(),
         _ => unreachable!("COMMANDS and the match agree"),
@@ -89,7 +107,8 @@ mod tests {
         let core = seeded("commands");
         let open = || Ok(json!({"opened": true}));
         for cmd in ["put_api_key", "get_settings", "create_job", "player_report", "browser_open", "library_action", "google_sign_in"] {
-            let error = call(&core, cmd, &json!({}), &open).unwrap_err();
+            let args = json!({});
+            let error = call(&core, cmd, &args, &capture(&core, &args), &open).unwrap_err();
             assert_eq!((error.status, error.error.as_str()), (403, "command_not_available"), "{cmd}");
         }
         // Every allowed command reaches the module instead of the refusal.
@@ -100,7 +119,7 @@ mod tests {
                 "companion_action" => json!({"action": {"action": "ready"}}),
                 _ => json!({}),
             };
-            let refused = call(&core, cmd, &args, &open).is_err_and(|e| e.error == "command_not_available");
+            let refused = call(&core, cmd, &args, &capture(&core, &args), &open).is_err_and(|e| e.error == "command_not_available");
             assert!(!refused, "{cmd}");
         }
     }
@@ -119,23 +138,83 @@ mod tests {
         // so it charges nothing; the bridge never builds a provider request.
         core.svc.keystore = Box::new(NoKey);
         let open = || Ok(json!({"opened": true}));
-        let subtitles = call(&core, "get_subtitles", &json!({"video_key": KEY}), &open).unwrap();
+        let subtitles_args = json!({"video_key": KEY});
+        let subtitles = call(&core, "get_subtitles", &subtitles_args, &capture(&core, &subtitles_args), &open).unwrap();
         assert_eq!(subtitles["cues"][0]["text_ko"], "어텐션만 있으면 됩니다.");
         let digest = subtitles["subtitle_version_digest"].as_str().unwrap().to_string();
         assert_eq!(digest.len(), 64);
-        let list = call(&core, "video_explanations", &json!({"video_key": KEY, "explanation_action": "get"}), &open).unwrap();
+        let list_args = json!({"video_key": KEY, "explanation_action": "get"});
+        let list = call(&core, "video_explanations", &list_args, &capture(&core, &list_args), &open).unwrap();
         assert_eq!(list["conversations"], json!([]));
-        let refused = call(&core, "video_explanations", &json!({
+        let create = json!({
             "video_key": KEY, "explanation_action": "create", "subtitle_version_digest": digest,
             "cue_seq": 0, "start_utf16": 0, "end_utf16": 2, "submission_id": "bridge-1",
-        }), &open).unwrap_err();
+        });
+        let refused = call(&core, "video_explanations", &create, &capture(&core, &create), &open).unwrap_err();
         assert_eq!((refused.status, refused.error.as_str()), (428, "no_key"));
         // The refusal is recorded with a known zero charge: it never sent.
         let (cost, _attempts, unknown) = core.store.explanation_cost(KEY).unwrap();
         assert_eq!((cost, unknown), (0.0, 0));
-        assert_eq!(call(&core, "companion_action", &json!({"action": {"action": "ready"}}), &open).unwrap(), json!({"ready": true}));
+        let ready = json!({"action": {"action": "ready"}});
+        assert_eq!(call(&core, "companion_action", &ready, &capture(&core, &ready), &open).unwrap(), json!({"ready": true}));
         // The settings route is the app's own screen; the bridge does not read it.
-        assert_eq!(call(&core, "open_preferences", &json!({}), &open).unwrap(), json!({"opened": true}));
+        let settings = json!({});
+        assert_eq!(call(&core, "open_preferences", &settings, &capture(&core, &settings), &open).unwrap(), json!({"opened": true}));
+    }
+
+    /// A command's ownership is what the dispatcher read when the message
+    /// arrived, not what the player's world shows when its worker finally
+    /// runs: a command held while the companion page reloads or the player's
+    /// advertisement generation advances is discarded as stale instead of
+    /// playing under the new generation.
+    #[test]
+    fn a_command_carries_the_ownership_it_arrived_with() {
+        use crate::Browser;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Default)]
+        struct Guarded {
+            document: Arc<Mutex<u64>>,
+            session: Arc<Mutex<u64>>,
+            plays: Arc<Mutex<Vec<u64>>>,
+        }
+        impl Browser for Guarded {
+            fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+            fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+            fn companion_document(&self) -> u64 { *self.document.lock().unwrap() }
+            fn companion_binding(&self, _: &str) -> CompanionBinding {
+                CompanionBinding { session: *self.session.lock().unwrap(), video: Some(("video".into(), 0)) }
+            }
+            fn companion_playback(&self, playback: crate::CompanionPlayback<'_>) {
+                // The slot's rule: the command must still name the companion
+                // page and reading session it was captured under.
+                if playback.document == self.companion_document() && playback.session == *self.session.lock().unwrap() {
+                    self.plays.lock().unwrap().push(playback.session);
+                }
+            }
+        }
+
+        let open = || Ok(json!({"opened": true}));
+        for moved in ["companion page", "advertisement generation"] {
+            let mut core = seeded(if moved == "companion page" { "ownership-document" } else { "ownership-session" });
+            let browser = Guarded::default();
+            let (document, session, plays) = (browser.document.clone(), browser.session.clone(), browser.plays.clone());
+            core.svc.browser = Box::new(browser);
+            let args = json!({"action": {"action": "play", "player": "player-a", "navigation": 0, "reading": 1, "page": "page-a"}});
+            // The page sends the command; the dispatcher reads its ownership.
+            let ownership = capture(&core, &args);
+            if moved == "companion page" {
+                *document.lock().unwrap() = 5;
+            } else {
+                *session.lock().unwrap() = 2;
+            }
+            call(&core, "companion_action", &args, &ownership, &open).unwrap();
+            assert!(plays.lock().unwrap().is_empty(), "{moved}: the delayed command adopted the state that replaced its own");
+            // A command captured after the move names the current world and acts.
+            let fresh = capture(&core, &args);
+            call(&core, "companion_action", &args, &fresh, &open).unwrap();
+            assert_eq!(plays.lock().unwrap().len(), 1, "{moved}: a command captured after the move was refused");
+        }
     }
 
     #[test]
