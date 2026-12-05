@@ -40,24 +40,26 @@ The actual Mac WebKit
 [run 47463291943](https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47463291943)
 at `d15e002` passed all 82 overlay tests and 200 of 203 screen tests. It caught
 the native select's 23-pixel height and a test that expected a fleeting loading
-message after retrying a rejected visual. The select now uses the styled
-menu-list appearance, retaining its dropdown affordance while honoring its
-44-pixel minimum. The retry test now observes a second actual worker and the
+message after retrying a rejected visual. The retry test now observes a second actual worker and the
 final fallback. The first appearance adjustment was insufficient on Mac; the
 select now disables the fixed native appearance and retains its semantic
 select behavior with an app-drawn chevron. A separate asynchronous history
 test now allows the same ten-second visual initialization wait as the other
 visual tests. The affected 22 library/history tests passed in Windows WebKit;
-Mac confirmation remains separate.
+Mac confirmation passed at source `d9b5290` in
+[run 47465131553](https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47465131553):
+all 82 overlay and 203 screen tests passed on macOS WebKit.
 
 ## iPhone boundary
 
 The first simulator build exposed Android CMake configuration leaking into
 Xcode. The target dispatcher now selects the Apple SDK. A later compile exposed
 desktop webview visibility/geometry calls unavailable on iOS; they are now
-restricted to their applicable platform. Simulator build/startup and the
-physical-target check are not recorded as passing until CI supplies that
-evidence. No simulator result establishes real-device performance, background
+restricted to their applicable platform. At source `595e32f`, the simulator
+build, installation, launch, process check and screenshot steps passed in
+[run 47464605544](https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47464605544).
+Screenshot inspection and the physical-target candidate remain pending at this
+point. No simulator result establishes real-device performance, background
 reliability or signing/installability.
 
 TestFlight/App Store delivery requires Apple membership. A self-signed sideload

@@ -32,7 +32,7 @@ identities, or invent a TestFlight link on the publisher's behalf.
 | Existing regression gate | Existing Windows GitHub CI | The complete gate in `.wiki/adapter.toml`; no individual test substitutes for it |
 | Native macOS | `Apple verification` on `macos-15` and `macos-15-intel` | Keychain roundtrip, actual application build, process survival after launch, screenshot and OS/source identity |
 | iOS simulator | Xcode build, `simctl install`, launch, process lookup, screenshot | Simulator packaging and startup on an iPhone simulator, without distribution credentials |
-| Physical-device target | Rust `aarch64-apple-ios` check | Target-specific compilation only; no device launch or installability claim |
+| Physical-device target | Unsigned ARM64 iOS archive and IPA, Mach-O platform inspection | Device-target compilation and packaging; no device launch or installability claim |
 | WebKit regression | `Apple WebKit verification` on macOS | Existing overlay and screen tests with `VTO_TEST_WEBKIT=1`; distinct from native WKWebView and real Safari acceptance |
 | Release acceptance | Signed candidate on hosted Mac and a remotely accessible iPhone or external TestFlight tester | Installation, upgrade, real media playback, credentials, jobs, foreground/background transitions and user-visible output |
 
