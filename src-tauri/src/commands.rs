@@ -26,13 +26,14 @@ pub const MAIN_CAPABILITY: &str = include_str!("../capabilities/main.json");
 pub const OVERLAY_CAPABILITY: &str = include_str!("../capabilities/overlay.json");
 /// Android shows site pages in the one `main` window; resolved only on Android.
 pub const OVERLAY_ANDROID_CAPABILITY: &str = include_str!("../capabilities/overlay-android.json");
+pub const OVERLAY_IOS_CAPABILITY: &str = include_str!("../capabilities/overlay-ios.json");
 /// The app-owned companion webview over the Windows site window; resolved only on Windows.
 pub const COMPANION_CAPABILITY: &str = include_str!("../capabilities/companion.json");
 
 /// The app's ACL: one `allow-<command>` permission per command, and the capability files.
 pub fn authority() -> RuntimeAuthority {
     let acl = authority_acl();
-    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY, COMPANION_CAPABILITY]
+    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY, OVERLAY_IOS_CAPABILITY, COMPANION_CAPABILITY]
         .iter()
         .map(|s| serde_json::from_str::<Capability>(s).expect("capability file"))
         .map(|c| (c.identifier.clone(), c))

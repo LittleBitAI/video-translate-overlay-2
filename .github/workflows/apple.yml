@@ -50,7 +50,7 @@ jobs:
       - name: Native Keychain roundtrip
         run: cargo test --locked -p video-translate-overlay --lib platform::apple_tests -- --test-threads=1
       - name: Build native application bundle
-        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri build --debug --bundles app --no-default-features --features app --ci"
+        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri build --debug --bundles app --features app --ci -- --no-default-features"
       - name: Capture native startup
         run: |
           mkdir -p artifacts/apple
@@ -92,10 +92,11 @@ jobs:
           echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
           npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
           npm run build
+          echo "$RUNNER_TEMP/tauri/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Generate Xcode project
-        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri ios init --ci"
+        run: npm run tauri -- ios init --ci
       - name: Build simulator application without distribution signing
-        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri ios build --debug --target aarch64-sim --features app --ci -- CODE_SIGNING_ALLOWED=NO"
+        run: npm run tauri -- ios build --debug --target aarch64-sim --features app --ci -- CODE_SIGNING_ALLOWED=NO
       - name: Capture simulator startup
         run: |
           mkdir -p artifacts/apple

@@ -49,12 +49,20 @@ fn version(raw: &str) -> Option<[u32; 3]> {
 }
 
 pub fn platform() -> &'static str {
-    if cfg!(target_os = "android") { "android-arm64" } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) { "windows-x64" } else { "unsupported" }
+    if cfg!(target_os = "android") { "android-arm64" }
+    else if cfg!(all(target_os = "windows", target_arch = "x86_64")) { "windows-x64" }
+    else if cfg!(all(target_os = "macos", target_arch = "aarch64")) { "macos-arm64" }
+    else if cfg!(all(target_os = "macos", target_arch = "x86_64")) { "macos-x64" }
+    else { "unsupported" }
 }
 
 pub fn asset_name(v: &str, platform: &str) -> Option<String> {
     version(v)?;
-    let suffix = match platform { "android-arm64" => "arm64.apk", "windows-x64" => "windows-x64-setup.exe", _ => return None };
+    let suffix = match platform {
+        "android-arm64" => "arm64.apk", "windows-x64" => "windows-x64-setup.exe",
+        "macos-arm64" => "macos-arm64.dmg", "macos-x64" => "macos-x64.dmg",
+        _ => return None,
+    };
     Some(format!("video-translate-overlay-{v}-{suffix}"))
 }
 

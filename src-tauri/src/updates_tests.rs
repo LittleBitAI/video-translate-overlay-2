@@ -16,6 +16,23 @@ fn select_values(values: Vec<Value>, p: &str) -> Result<Option<Update>, String> 
 }
 
 #[test]
+fn mac_updates_require_the_exact_architecture_asset_and_ios_has_no_installable_github_asset() {
+    for platform in ["macos-arm64", "macos-x64"] {
+        let mut candidate = release("0.1.10");
+        assert!(select_values(vec![candidate.clone()], platform).unwrap().is_none());
+        let name = asset_name("0.1.10", platform).unwrap();
+        candidate["assets"].as_array_mut().unwrap().push(json!({
+            "name": name, "size": 123, "state": "uploaded",
+            "browser_download_url": format!("https://github.com/{REPOSITORY}/releases/download/v0.1.10/{name}")
+        }));
+        assert!(select_values(vec![candidate.clone()], platform).unwrap().unwrap().download_url.ends_with(&name));
+        let other = if platform == "macos-arm64" { "macos-x64" } else { "macos-arm64" };
+        assert!(select_values(vec![candidate], other).unwrap().is_none());
+    }
+    assert!(asset_name("0.1.10", "ios").is_none());
+}
+
+#[test]
 fn stable_versions_and_platform_artifacts_are_ordered_numerically() {
     for platform in ["android-arm64", "windows-x64"] {
         let selected = select_values(vec![release("0.1.6"), release("0.1.10"), release("0.1.9"), release("0.1.5")], platform).unwrap().unwrap();

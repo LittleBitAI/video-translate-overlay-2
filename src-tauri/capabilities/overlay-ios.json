@@ -1,0 +1,9 @@
+{
+  "identifier": "overlay-ios",
+  "description": "The overlay on iOS site pages in the main webview: job commands and player reports only.",
+  "local": false,
+  "remote": { "urls": ["https://*", "http://*", "https://*:*", "http://*:*"] },
+  "windows": ["main"],
+  "platforms": ["iOS"],
+  "permissions": ["allow-create-job", "allow-get-job", "allow-get-subtitles", "allow-player-report"]
+}
