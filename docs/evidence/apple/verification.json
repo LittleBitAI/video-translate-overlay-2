@@ -1,0 +1,88 @@
+{
+  "version": "0.1.10",
+  "source_commit": "b3a9dc7f60ce47cd7d5874a5ec9567ba82583aad",
+  "source_dirty": false,
+  "channel": "Windows/Android update; experimental manual Apple distribution",
+  "checks": {
+    "repository_gate": {
+      "conclusion": "success",
+      "headSha": "b3a9dc7f60ce47cd7d5874a5ec9567ba82583aad",
+      "status": "completed",
+      "url": "https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47468408170"
+    },
+    "native_apple": {
+      "conclusion": "success",
+      "headSha": "b3a9dc7f60ce47cd7d5874a5ec9567ba82583aad",
+      "status": "completed",
+      "url": "https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47468525171"
+    },
+    "macos_webkit": {
+      "conclusion": "success",
+      "headSha": "d9dd9618972e46e14e9e9a8bcec070061a6e4bf9",
+      "status": "completed",
+      "url": "https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47466601957"
+    },
+    "macos_webkit_tests": {
+      "overlay": 82,
+      "screen": 203
+    },
+    "macos": [
+      "native ARM64 and Intel Keychain tests",
+      "release DMG verification",
+      "ad-hoc signature verification",
+      "DMG-mounted app copied out and launched; survived 15 seconds",
+      "both startup screenshots visually inspected",
+      "portable speech CPU baseline: five GGML options OFF"
+    ],
+    "ios": [
+      "debug iPhone simulator install, launch and process check",
+      "startup screenshot visually inspected",
+      "release device IPA: ARM64, IOS platform, minimum iOS 15.0",
+      "IPA bundle identifier dev.vto.overlay and version 0.1.10 independently inspected"
+    ],
+    "android": [
+      "ARM64 package version 0.1.10, code 1010",
+      "existing signing certificate continuity passed"
+    ],
+    "windows": [
+      "release NSIS installer product version 0.1.10 checked"
+    ]
+  },
+  "limitations": [
+    "No physical iPhone signing, installation, performance, thermals, memory, background reliability or upgrade test.",
+    "Apple native video download, transcription, translation, playback, summaries/explanations and complete user journeys were not exercised by startup checks.",
+    "Apple Google account sign-in and LAN synchronization are unavailable; external-site subtitle explanation window is Windows-only.",
+    "iPhone requires recipient signing with their own Apple ID; free provisioning normally expires after seven days. No TestFlight/App Store listing.",
+    "Mac apps are ad-hoc signed, not notarized; per-app Gatekeeper approval is required and was not tested through a quarantined browser download.",
+    "Native upgrade/data-retention checks were not repeated for this candidate. Automatic approval review blocked local Android test-emulator creation/execution with blocked by policy.",
+    "Keep iPhone app in foreground while processing. No Mac GPU inference acceleration."
+  ],
+  "files": [
+    {
+      "name": "video-translate-overlay-0.1.10-arm64.apk",
+      "size_bytes": 30334167,
+      "sha256": "9a0aa6aaebe10f677a06a10085935a364a3f5a383f9158b02e70a41b483ada77"
+    },
+    {
+      "name": "video-translate-overlay-0.1.10-ios-unsigned.ipa",
+      "size_bytes": 7011574,
+      "sha256": "7206f86887cf0aefba4e1f2ab6ee7f15adde1755f98fccbc1c7d81f17c8cddc5"
+    },
+    {
+      "name": "video-translate-overlay-0.1.10-macos-arm64.dmg",
+      "size_bytes": 7195151,
+      "sha256": "d6d3369cb4864d15c2cf7c3ea03e619f92073af6ee05275afbd4b3c1a98e38e2"
+    },
+    {
+      "name": "video-translate-overlay-0.1.10-macos-x64.dmg",
+      "size_bytes": 7763876,
+      "sha256": "d4338719fc90269e096f213bd28650503384f97073741bc7d9f91ce608e105eb"
+    },
+    {
+      "name": "video-translate-overlay-0.1.10-windows-x64-setup.exe",
+      "size_bytes": 10832894,
+      "sha256": "567ceab1745d3ea547cbba4cc3b1036e7489e93ee4846897fd5f7d70058cb4b4"
+    }
+  ],
+  "release_notes_sha256": "5aa535fb7166fe145351c9b0ca0a0c0ebc88b0f6d2bf8e98b72833220a7c00db"
+}

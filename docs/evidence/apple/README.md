@@ -1,6 +1,6 @@
 # Apple verification evidence
 
-The `0.1.10` candidate uses source
+The published [0.1.10 release](https://github.com/LittleBitAI/video-translate-overlay-2/releases/tag/v0.1.10) uses source
 `b3a9dc7f60ce47cd7d5874a5ec9567ba82583aad`. The publisher has no local Mac,
 no iPhone and no paid Apple Developer membership. The selected Apple channel
 is experimental manual installation: ad-hoc signed Mac DMGs and an unsigned
@@ -8,12 +8,16 @@ iPhone IPA that recipients must sign themselves. These checks do not establish
 Apple feature parity or physical iPhone installation. See the
 [distribution contract](../../design/apple-distribution.md).
 
-Publication and final Intel evidence are pending in this candidate record.
+It was published on 2026-12-05 as a normal release, with five installation
+files, `SHA256SUMS.txt` and `verification.json`. The tag resolves to the exact
+source above. The [retained verification attachment](verification.json) lists
+the file sizes, hashes, checks and limitations.
 
 ## Native Mac installers
 
 [Native run 47468525171](https://github.com/LittleBitAI/video-translate-overlay-2/actions/runs/47468525171)
-builds the final source on native Apple Silicon and Intel hosted Macs.
+built the final source on native Apple Silicon and Intel hosted Macs; all three
+jobs passed.
 The workflow runs a native Keychain roundtrip, builds release app/DMG bundles,
 verifies the DMG, mounts it read-only, copies the app out, and checks its ad-hoc
 signature with `codesign --verify --deep --strict`. It launches that installed
@@ -22,9 +26,9 @@ copy, checks process survival after 15 seconds and captures the screen.
 | Host | Evidence | Result |
 | --- | --- | --- |
 | macOS 15.8.2, ARM64 | [Screenshot](macos-arm64-startup.png), [reports](macos-arm64/) | Installer checks and startup passed; screenshot visually inspected |
-| Intel | Pending final artifact | Build in progress |
+| macOS 15.7.9, x86_64 | [Screenshot](macos-x64-startup.png), [reports](macos-x64/) | Installer checks and startup passed; screenshot visually inspected |
 
-The inspected Apple Silicon screen renders the Korean video, library and
+Both inspected Mac screens render the Korean video, library and
 settings navigation, URL entry and video placeholder. These checks exercise
 the DMG contents, but do not simulate a quarantined browser download or a
 user's Gatekeeper approval. There is no Developer ID certificate or Apple
@@ -72,6 +76,18 @@ source. The Android report confirms `dev.vto.overlay`, version `0.1.10`, version
 code `1010`, ARM64 and the unchanged certificate SHA-256
 `fa6da2233c2062b48baf20b3562eacacce774da80f2e4bb3d20ec3a6a527ec28`.
 The Windows installer product version was checked by the packaging script.
+
+## Anonymous public downloads
+
+A fresh unauthenticated Python HTTP opener fetched the public release metadata
+and downloaded all seven assets after publication, following GitHub's file
+redirects. All asset states were `uploaded`, sizes matched, and downloaded
+SHA-256 values matched the local candidate. The release is neither a draft nor
+a prerelease. See [download results](public-downloads.json) and the consolidated
+[SHA-256 list](SHA256SUMS.txt). This verifies delivery, not native installation
+or update retention. The original clean-checkout package manifest remains in
+the local release artifacts; documentation updates after publication do not
+change the tagged source or shipped binaries.
 
 ## Unverified behavior and unavailable features
 

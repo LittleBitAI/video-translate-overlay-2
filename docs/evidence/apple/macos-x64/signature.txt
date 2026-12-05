@@ -1,0 +1,10 @@
+Executable=/Users/runner/work/_temp/vto-installed/video-translate-overlay.app/Contents/MacOS/video-translate-overlay
+Identifier=dev.vto.overlay
+Format=app bundle with Mach-O thin (x86_64)
+CodeDirectory v=20500 size=181648 flags=0x10002(adhoc,runtime) hashes=5670+3 location=embedded
+Signature=adhoc
+Info.plist entries=14
+TeamIdentifier=not set
+Runtime Version=15.5.0
+Sealed Resources version=2 rules=13 files=1
+Internal requirements count=0 size=12
