@@ -485,11 +485,15 @@ try {
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; return v.play(); });
   await new Promise((r) => setTimeout(r, 500));
   receipt.steps.dpi_probe_before = display('-Action', 'probe', '-Device', 'DISPLAY2');
-  if (receipt.steps.dpi_probe_before.window_dpi !== 96) throw new Error(`DISPLAY2 was not at 100%: ${JSON.stringify(receipt.steps.dpi_probe_before)}`);
+  if (receipt.steps.dpi_probe_before.window_dpi !== 96 || receipt.steps.dpi_probe_before.scale_rel !== 0) {
+    throw new Error(`DISPLAY2 was not at 100%: ${JSON.stringify(receipt.steps.dpi_probe_before)}`);
+  }
   receipt.steps.dpi_scale = display('-Action', 'scale', '-Device', 'DISPLAY2', '-Rel', '1');
   await new Promise((r) => setTimeout(r, 1500));
   receipt.steps.dpi_probe_after = display('-Action', 'probe', '-Device', 'DISPLAY2');
-  if (receipt.steps.dpi_probe_after.window_dpi !== 120) throw new Error(`the OS scale did not change: ${JSON.stringify(receipt.steps.dpi_probe_after)}`);
+  // The OS's own scale is the precondition; the site window's DPI and both
+  // pages' devicePixelRatio below are the acceptance that the app followed it.
+  if (receipt.steps.dpi_probe_after.scale_rel !== 1) throw new Error(`the OS scale did not change: ${JSON.stringify(receipt.steps.dpi_probe_after)}`);
   receipt.steps.dpi_move = display('-Action', 'move', '-Title', '영상', '-X', '2000', '-Y', '50');
   await until(() => site.evaluate(() => devicePixelRatio), (d) => Math.abs(d - 1.25) < 0.001, 'site devicePixelRatio 1.25 from the OS', 20_000);
   await new Promise((r) => setTimeout(r, 900));

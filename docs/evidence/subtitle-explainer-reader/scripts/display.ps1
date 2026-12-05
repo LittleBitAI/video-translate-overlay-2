@@ -226,7 +226,15 @@ switch ($Action) {
     Start-Sleep -Milliseconds 400
     $dpi = [Native]::GetDpiForWindow($f.Handle)
     $f.Close()
-    [ordered]@{ device = $Device; window_dpi = $dpi } | ConvertTo-Json -Compress
+    # A helper window reports the process's DPI awareness, which some
+    # PowerShell versions fix in their manifest before this script can raise
+    # it, so the window DPI alone no longer proves a per-monitor scale change.
+    # Read the OS's own current scale for the display as well; the app's
+    # window DPI and devicePixelRatio still have to follow on their own.
+    [Native]::Scales() | Out-Null
+    $named = [Native]::Named | Where-Object { $_ -like "*$Device|*" } | Select-Object -First 1
+    $scale = if ($named) { [int](($named -split '\|')[2]) } else { $null }
+    [ordered]@{ device = $Device; window_dpi = $dpi; scale_rel = $scale } | ConvertTo-Json -Compress
   }
   'dialog' {
     # The app-owned confirmation is a native message box: its Yes/No button is
