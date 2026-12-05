@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-05T04:09:20.586Z",
+  "at": "2026-12-05T13:42:36.218Z",
   "base": "http://127.0.0.1:4995",
   "youtube": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
   "checks": {
@@ -25,7 +25,7 @@
     "created": {
       "status": 200,
       "body": {
-        "job_id": "50a2b165-dacc-4662-9056-4188d198d4cb",
+        "job_id": "8cd0c340-2241-415a-93f1-9abc922683ef",
         "reused": false,
         "stage": "downloading",
         "video_key": "kCc8FmEb1nY"
@@ -98,24 +98,24 @@
     }
   },
   "source": {
-    "head": "6c88c27e602d8ca2db43af2971c9ac21405733f8",
-    "tree": "a8f499cb37cccf996821b71a2dcd00950c7bf985",
+    "head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+    "tree": "8f2b3bbe019267200b4399e15c4d2b71ede8b631",
     "dirty": []
   },
   "executable": {
     "path": "./target/debug/vto-web.exe",
-    "sha256": "c273a82ca1fbcb3663fdbf5714eb278c56ef09a8b232e3ac809e17cdedbcb535"
+    "sha256": "8cef669e06b537d4795312ec365a120ec54c9fbf4831db21f8f3168ba2bc411a"
   },
   "build": {
-    "head": "6c88c27e602d8ca2db43af2971c9ac21405733f8",
-    "pid": 27280
+    "head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+    "pid": 26028
   },
-  "stand_in": "http://127.0.0.1:50558",
+  "stand_in": "http://127.0.0.1:14720",
   "captures": {
     "browser-1280-before.png": "1569083dacf83072553676659d5a0143ea467207524a420a7289f48ae5c9759f",
     "browser-384-before.png": "9aefe3ba405dd8ecb3a37b56d3368ff71cd97428f28b80288e6a7a992652ab03",
-    "browser-1280-after.png": "0b10751ff3c1a7b543b53fd29a18ee97a668f62665b4b6bcc27bb8b154c17350",
-    "browser-384-sheet.png": "67e9629507a8e8d83437024099512f6933e729493218181b9f9ac9e00b2a7e28",
-    "browser-384-collapsed.png": "5282129a0abbde65e2354550c9a35892f84ef6043afab5bd4b91652cc85d4de8"
+    "browser-1280-after.png": "05ce8e304974589333b7edd6c6b3349406167c4212be19c7969d454dd5d41ddc",
+    "browser-384-sheet.png": "1458940e5a0112c2c3550ffc5ea5d286ee4368d181c3f825c72ee89f25a41d8c",
+    "browser-384-collapsed.png": "f72c15f50184c79541e8b7951c0f038bfd725f122b6d718a68b69e41d77cec51"
   }
 }

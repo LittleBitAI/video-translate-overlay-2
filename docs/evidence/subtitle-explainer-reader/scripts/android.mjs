@@ -243,8 +243,22 @@ async function tapElement(page, selector, index = 0, label = selector) {
 
 async function doubleTap(site) {
   // The person taps a displayed line: wait until the page shows one (a fresh
-  // page may still be resolving its saved job when the step starts).
-  await until(() => site.evaluate(() => document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]')?.textContent ?? ''), (t) => !!t, 'subtitle to tap', 30_000);
+  // page may still be resolving its saved job when the step starts). An
+  // earlier step may have played the 3-second fixture to its end, where no
+  // cue is on screen; the person rewinds and looks again.
+  const cueShown = () => site.evaluate(() => document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]')?.textContent ?? '');
+  const ensureCue = async () => {
+    if (await cueShown()) return;
+    await site.evaluate(() => {
+      const v = document.querySelector('video');
+      if (!v) return;
+      v.muted = true;
+      v.currentTime = 0.2;
+      v.play().catch(() => {});
+    });
+    await until(cueShown, (t) => !!t, 'subtitle to tap', 30_000);
+  };
+  await ensureCue();
   const box = await site.evaluate(() => {
     const sub = document.querySelector('[data-vto="overlay"]')?.shadowRoot?.querySelector('[data-vto="subtitle"]');
     const r = sub.getBoundingClientRect();
@@ -282,13 +296,51 @@ async function doubleTap(site) {
   // Two device touches from one shell command: they stay inside the reader's
   // 320 ms window, and they are Android input, not DOM events. This exercises
   // input delivery, hit testing, pointer release and the player's gesture.
-  await site.evaluate(() => { window.__vtoTaps = []; });
-  adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
-  await sleep(1_000);
-  const taps = await site.evaluate(() => window.__vtoTaps ?? []);
-  record('double-tap-input', { box, point: { x, y }, hit, probe, taps });
-  const companion = await companionPage();
-  await until(() => reader(companion), (r) => r.open, 'reader open', 15_000);
+  const pair = async () => {
+    // A running 3-second fixture can reach its end between the probe and the
+    // pair; the line then leaves the place the two taps were aimed at, and the
+    // page correctly drops the gesture. Rewind a running player so the cue
+    // stays under the person's taps; a paused player is left alone, and one
+    // that ran to its end gets its cue back before the taps.
+    const playing = await site.evaluate(() => {
+      const v = document.querySelector('video');
+      return !!v && !v.paused;
+    });
+    if (playing) await site.evaluate(() => {
+      const v = document.querySelector('video');
+      if (v) v.currentTime = 0.2;
+    });
+    await ensureCue();
+    await site.evaluate(() => { window.__vtoTaps = []; });
+    adb('shell', `input tap ${x} ${y}; input tap ${x} ${y}`);
+    await sleep(1_000);
+    return site.evaluate(() => window.__vtoTaps ?? []);
+  };
+  const attempts = [];
+  let taps = [];
+  let opened = false;
+  let companion = null;
+  for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+    // A slow injection can start the second tap after the 320 ms window; the
+    // person taps again. Stop as soon as the reader is up, before a further
+    // tap could land on the reader's own surface.
+    if (companion && await reader(companion).then((r) => r.open).catch(() => false)) { opened = true; break; }
+    taps = await pair();
+    attempts.push(taps);
+    // The app makes the companion WebView when the open request first shows
+    // it, so the page is looked for after the taps, never before them.
+    try { companion = await companionPage(); } catch { companion = null; }
+    if (!companion) continue;
+    try {
+      await until(() => reader(companion), (r) => r.open, 'reader open', 8_000);
+      opened = true;
+    } catch { /* tap again while the line is still there */ }
+  }
+  record('double-tap-input', { box, point: { x, y }, hit, probe, taps, attempts });
+  if (!opened) {
+    companion = await companionPage();
+    await until(() => reader(companion), (r) => r.open, 'reader open', 10_000);
+  }
   // The reader opened locally; let its pause and layout claim reach the app
   // before a Back press, which is the person's own pace in the real flow.
   await sleep(400);
@@ -671,11 +723,24 @@ try {
   const answer = await second.c.evaluate(() => [...document.querySelectorAll('[data-feature="explanation-answer"]')].map((n) => n.textContent).join(' '));
   if (!answer.includes('가중치의 합')) throw new Error('the stored follow-up did not reopen');
   // The stored demonstration state is applied when the visual opens again.
-  await tapElement(second.c, '[data-visual-id="softmax"] button.vto-visual-activate', 0, 'stored softmax');
+  // This is the reader's own activation control, not one of the subtitle
+  // gestures, so it is clicked through the page rather than a device touch.
+  const activate = second.c.locator('[data-visual-id="softmax"] button.vto-visual-activate');
+  await until(() => activate.count(), (n) => n > 0, 'stored softmax activation');
+  const beforeActivate = await second.c.evaluate(() => {
+    const sheet = document.querySelector('.vto-reader.sheet');
+    const button = document.querySelector('[data-visual-id="softmax"] button.vto-visual-activate');
+    const rect = button?.getBoundingClientRect();
+    return {
+      sheet_collapsed: !!sheet?.classList.contains('collapsed'),
+      button: rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : null,
+    };
+  });
+  await activate.first().click();
   const softmax = await until(() => visual(second.c, 'softmax'), (v) => !!v && v.text.includes('온도 5.0'), 'saved softmax state');
   if ((await state()).calls !== callsBefore) throw new Error('reopening the stored conversation called the model');
   await down(false);
-  record('restart-and-history', { calls: callsBefore, entries_before: first.entries.length, entries_after: second.entries.length, history_spent: false, followed_up: true, softmax: softmax.text.slice(0, 120) });
+  record('restart-and-history', { calls: callsBefore, entries_before: first.entries.length, entries_after: second.entries.length, history_spent: false, followed_up: true, before_activate: beforeActivate, softmax: softmax.text.slice(0, 120) });
   await shot('08-history-after-restart', second.c);
   await closeByBack();
 } catch (e) {

@@ -2,22 +2,27 @@
   "kind": "emulator",
   "fixture": "loopback lecture and Gemini stand-in",
   "page_url": "http://127.0.0.1:8790/saved.mp4",
-  "at": "2026-12-05T12:38:50.569Z",
+  "at": "2026-12-05T13:56:06.223Z",
   "source": {
-    "head": "6f631a310ff2d5f844a44c4beb13b1f871868f18",
-    "tree": "d33605cfdda5660787b08cdd3237c22778f1fc5e",
+    "head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+    "tree": "8f2b3bbe019267200b4399e15c4d2b71ede8b631",
     "dirty": [
-      "M docs/evidence/subtitle-explainer-reader/README.md",
+      "M docs/evidence/subtitle-explainer-reader/browser/browser-1280-after.png",
+      " M docs/evidence/subtitle-explainer-reader/browser/browser-384-collapsed.png",
+      " M docs/evidence/subtitle-explainer-reader/browser/browser-384-sheet.png",
+      " M docs/evidence/subtitle-explainer-reader/browser/browser-receipt.json",
       " M docs/evidence/subtitle-explainer-reader/scripts/android.mjs",
-      " M src-tauri/README.md",
-      "?? docs/evidence/subtitle-explainer-reader/android-emulator/",
-      "?? docs/evidence/subtitle-explainer-reader/android-galaxy/"
+      " M docs/evidence/subtitle-explainer-reader/windows/after-dpi-native.png",
+      " M docs/evidence/subtitle-explainer-reader/windows/after-fullscreen-composite.png",
+      " M docs/evidence/subtitle-explainer-reader/windows/late-confirmation.json",
+      " M docs/evidence/subtitle-explainer-reader/windows/load-finished.json",
+      " M docs/evidence/subtitle-explainer-reader/windows/receipt.json"
     ]
   },
   "apk": {
     "path": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\src-tauri\\gen\\android\\app\\build\\outputs\\apk\\x86_64\\debug\\app-x86_64-debug.apk",
-    "sha256": "0c49e463564e702ed4555e2d4346c6dac0926191f6dbea3bd1f9fef7d8abaa27",
-    "bytes": 555525307
+    "sha256": "dd2d5232faa4574069c314e79d83bb3a6bef64d8d2dec34850dff7e706b53746",
+    "bytes": 555459699
   },
   "steps": {
     "environment": {
@@ -28,14 +33,269 @@
       "reverse": "tcp:8790"
     },
     "build": {
-      "build_head": "6f631a310ff2d5f844a44c4beb13b1f871868f18",
-      "source_head": "6f631a310ff2d5f844a44c4beb13b1f871868f18",
+      "build_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
+      "source_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
       "agrees": true
     },
     "account": {
       "state": "signed_out",
       "generation": 1,
       "key_set": true
+    },
+    "double-tap-input": {
+      "box": {
+        "x": 179.99740600585938,
+        "y": 431.45054149627686,
+        "w": 360,
+        "h": 800
+      },
+      "point": {
+        "x": 540,
+        "y": 1294
+      },
+      "hit": {
+        "tag": "DIV",
+        "vto": "overlay",
+        "cls": ""
+      },
+      "probe": {
+        "token": "1565",
+        "hook": true,
+        "taps": [
+          {
+            "t": 2724,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2725,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2756,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          }
+        ],
+        "now": 3577
+      },
+      "taps": [
+        {
+          "t": 4339,
+          "kind": "pointerdown",
+          "type": "touch",
+          "primary": true,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 4340,
+          "kind": "touchstart",
+          "type": "touchstart",
+          "primary": null,
+          "x": null,
+          "y": null,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 4433,
+          "kind": "click",
+          "type": "touch",
+          "primary": false,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 4506,
+          "kind": "pointerdown",
+          "type": "touch",
+          "primary": true,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 4506,
+          "kind": "touchstart",
+          "type": "touchstart",
+          "primary": null,
+          "x": null,
+          "y": null,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 4536,
+          "kind": "click",
+          "type": "touch",
+          "primary": false,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        }
+      ],
+      "attempts": [
+        [
+          {
+            "t": 4339,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 4340,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 4433,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 4506,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 4506,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 4536,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          }
+        ]
+      ]
     },
     "missing-key": {
       "error": "설정에서 Gemini API 키를 먼저 넣어 주세요. 설정으로 가기",
@@ -113,7 +373,7 @@
     },
     "visual-timeout": {
       "fallback": true,
-      "elapsed_ms": 2183,
+      "elapsed_ms": 2428,
       "trusted_close": true
     },
     "return-and-back": {
@@ -144,10 +404,21 @@
       "paused_after_back": true
     },
     "restart-and-history": {
-      "calls": 5,
-      "entries": 5,
+      "calls": 4,
+      "entries_before": 4,
+      "entries_after": 4,
       "history_spent": false,
-      "history_button": true
+      "followed_up": true,
+      "before_activate": {
+        "sheet_collapsed": false,
+        "button": {
+          "x": 33,
+          "y": 780.1979370117188,
+          "w": 96.859375,
+          "h": 44
+        }
+      },
+      "softmax": "Softmax 온도 z=2z=1z=0z=-10.3291790.2695090.2206550.180657온도 5.0"
     },
     "provider-error": {
       "error": "Gemini에 닿지 않아 설명하지 못했습니다. 잠시 뒤에 다시 시도해 주세요. 다시 시도"
@@ -229,9 +500,9 @@
     "density": "Physical density: 480",
     "kind": "emulator"
   },
-  "build_head": "6f631a310ff2d5f844a44c4beb13b1f871868f18",
+  "build_head": "8434dffe694472a6ea383d31d16f1bde4206f06d",
   "restored": true,
-  "finished": "2026-12-05T12:40:02.209Z",
+  "finished": "2026-12-05T13:57:54.024Z",
   "limits": [
     "The model replies, usage and costs are the loopback stand-in’s; they show the interface, not model quality or billing.",
     "CDP captures show one WebView’s surface; the -device.png captures are the device’s own screen.",
