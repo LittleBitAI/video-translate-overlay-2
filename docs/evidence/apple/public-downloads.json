@@ -1,0 +1,44 @@
+[
+  {
+    "name": "video-translate-overlay-0.1.10-arm64.apk",
+    "bytes": 30334167,
+    "sha256": "9a0aa6aaebe10f677a06a10085935a364a3f5a383f9158b02e70a41b483ada77",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "video-translate-overlay-0.1.10-windows-x64-setup.exe",
+    "bytes": 10832894,
+    "sha256": "567ceab1745d3ea547cbba4cc3b1036e7489e93ee4846897fd5f7d70058cb4b4",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "video-translate-overlay-0.1.10-macos-arm64.dmg",
+    "bytes": 7195151,
+    "sha256": "d6d3369cb4864d15c2cf7c3ea03e619f92073af6ee05275afbd4b3c1a98e38e2",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "video-translate-overlay-0.1.10-macos-x64.dmg",
+    "bytes": 7763876,
+    "sha256": "d4338719fc90269e096f213bd28650503384f97073741bc7d9f91ce608e105eb",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "video-translate-overlay-0.1.10-ios-unsigned.ipa",
+    "bytes": 7011574,
+    "sha256": "7206f86887cf0aefba4e1f2ab6ee7f15adde1755f98fccbc1c7d81f17c8cddc5",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "bytes": 569,
+    "sha256": "bbb3b1c68790d4cf238a29fbdbf83eb5a3dee253305fc64de622c797c1afcb86",
+    "anonymous_download": "passed"
+  },
+  {
+    "name": "verification.json",
+    "bytes": 4023,
+    "sha256": "810d4d97c15da876643dbd8b3aab71ff78f2c1ea7b712e8ddf5dc813d28ec76d",
+    "anonymous_download": "passed"
+  }
+]
