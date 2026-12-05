@@ -202,8 +202,10 @@ try {
     return { r, seen };
   });
   const playerId = receipt.steps.companion_ready.seen[0]?.player;
+  // P28 playback names the reading session its gesture started; the first
+  // session on a player is 1. The real press below repeats this session.
   receipt.steps.p28_pause = await companion.evaluate(async (player) => {
-    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation: 0 } }); }
+    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation: 0, reading: 1 } }); }
     catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
   }, playerId);
   await new Promise((r) => setTimeout(r, 500));
@@ -212,7 +214,7 @@ try {
     paused: await site.evaluate(() => document.querySelector('video').paused),
   };
   receipt.steps.p28_play = await companion.evaluate(async (player) => {
-    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation: 0 } }); }
+    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation: 0, reading: 1 } }); }
     catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
   }, playerId);
   await new Promise((r) => setTimeout(r, 500));
@@ -225,6 +227,15 @@ try {
     window.__reports = [];
     const orig = window.vtoReport;
     window.vtoReport = (p) => { window.__reports.push(p); return orig(p); };
+    // Record the companion's own P28 actions. The account controls below repeat
+    // the reading session the reader's press named instead of inventing one,
+    // so their refusal can only be the account change.
+    window.__actions = [];
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (cmd, args, ...rest) => {
+      if (cmd === 'companion_action' && args?.action) window.__actions.push(args.action);
+      return invoke.call(window.__TAURI_INTERNALS__, cmd, args, ...rest);
+    };
     return true;
   });
   receipt.steps.companion_after_ready = await companion.evaluate(() => ({ text: document.body.innerText.slice(0, 160), band: !!document.querySelector('[data-feature="companion-subtitle"]') }));
@@ -672,17 +683,23 @@ try {
     return report ? { player: report.player, navigation: report.navigation } : null;
   }, sha(pageUrl));
   if (!signOutPlayer) throw new Error('no accepted report to hold a Return for');
-  // A pause for that player is delivered while the account is current: the
-  // captured identity is the slot's own, so the refusal below can only be the
-  // retirement. The site document was reloaded, so the listener goes in again.
+  // The reader's own press named the reading session this player is in; the
+  // controls below repeat that session, so the captured identity is the slot's
+  // own and the refusal below can only be the retirement.
+  const sessionPause = await companion.evaluate(({ player, navigation }) => {
+    return window.__actions.find((a) => a.action === 'pause' && a.player === player && (a.navigation ?? 0) === navigation && a.reading > 0) ?? null;
+  }, signOutPlayer);
+  if (!sessionPause) throw new Error(`the reader press named no reading session: ${JSON.stringify({ signOutPlayer })}`);
+  // A pause for that player is delivered while the account is current. The
+  // site document was reloaded, so the listener goes in again.
   await site.evaluate(() => {
     window.__vtoSeen = [];
     window.addEventListener('message', (e) => { if (e.data?.__vtoPlayback) window.__vtoSeen.push(e.data.__vtoPlayback); });
   });
-  await companion.evaluate(async ({ player, navigation }) => {
-    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation } }); }
+  await companion.evaluate(async ({ player, navigation, reading }) => {
+    try { return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'pause', player, navigation, reading } }); }
     catch (e) { return { error: String(e?.message ?? e?.error ?? e) }; }
-  }, signOutPlayer);
+  }, { ...signOutPlayer, reading: sessionPause.reading });
   await new Promise((r) => setTimeout(r, 600));
   receipt.steps.account_pause_control = await site.evaluate(() => window.__vtoSeen);
   if (!receipt.steps.account_pause_control.some((m) => m.action === 'pause' && m.player === signOutPlayer.player)) {
@@ -733,13 +750,13 @@ try {
     window.__vtoSeen = [];
     window.addEventListener('message', (e) => { if (e.data?.__vtoPlayback) window.__vtoSeen.push(e.data.__vtoPlayback); });
   });
-  const heldReply = await companion.evaluate(async ({ player, navigation }) => {
+  const heldReply = await companion.evaluate(async ({ player, navigation, reading }) => {
     try {
-      return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation } });
+      return await window.__TAURI_INTERNALS__.invoke('companion_action', { action: { action: 'play', player, navigation, reading } });
     } catch (e) {
       return { error: String(e?.message ?? e?.error ?? e) };
     }
-  }, signOutPlayer);
+  }, { ...signOutPlayer, reading: sessionPause.reading });
   await new Promise((r) => setTimeout(r, 900));
   receipt.steps.account_held_play = {
     sign_out_player: signOutPlayer,
