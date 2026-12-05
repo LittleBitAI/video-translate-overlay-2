@@ -1,0 +1,846 @@
+<!-- The shared subtitle-explanation reader (docs/design/subtitle-reader.md).
+     A host gives it P23-P26 requests, the cue list with the digest P8 served,
+     and a player it can pause and resume. Selection, the reading panel or
+     bottom sheet, history, follow-ups, costs and visual state live here; the
+     watch screen and the Windows companion both mount this one component. -->
+<script lang="ts">
+  import { onDestroy, onMount, tick } from 'svelte';
+  import Answer from '../visual/Answer.svelte';
+  import { jsonBytes } from '../visual/contract';
+  import {
+    VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId,
+    timestamp, won, type ConversationSummary, type ConversationView, type Cue, type CueSelection,
+    type ExplainerHost, type PlayerSession, type Reply,
+  } from './types';
+
+  let { host, onclosed = () => {} }: { host: ExplainerHost; onclosed?: () => void } = $props();
+
+  type Mode = 'select' | 'history' | 'conversation';
+  let open = $state(false);
+  let mode = $state<Mode>('select');
+  /** The cue captured by the right-press (or keyboard action) and its selection. */
+  let selection = $state<CueSelection | null>(null);
+  let keyboardCue = $state<Cue | null>(null);
+  let session: PlayerSession | null = null;
+  /** The video and version the press captured: a report naming a replacement
+   *  version must not change what a release of that gesture submits. */
+  let pressedIdentity: { key: string; digest: string } | null = null;
+  let view = $state<ConversationView | null>(null);
+  let list = $state<ConversationSummary[] | null>(null);
+  let busy = $state(false);
+  let error = $state<{ text: string; retry?: 'create' | 'turn' | 'list'; settings?: boolean; stale?: boolean } | null>(null);
+  let follow = $state('');
+  let sending = $state(false);
+  let followError = $state<{ text: string; retry: boolean } | null>(null);
+  let visualStates = $state<Record<string, unknown>>({});
+  let visualNotice = $state('');
+  let retired = $state(false);
+  let generation = 0;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingVisual: Record<string, unknown> | null = null;
+  let previousFocus: HTMLElement | null = null;
+  let panel = $state<HTMLElement>();
+  let closeButton = $state<HTMLButtonElement>();
+  let sheetExpanded = $state(true);
+  let selectText = $state<HTMLTextAreaElement>();
+
+  /** The whole-window side panel from 768 px in landscape; a bottom sheet otherwise. */
+  let wide = $state(false);
+  let media: MediaQueryList | undefined;
+  const onMedia = (e: MediaQueryListEvent) => (wide = e.matches);
+  if (typeof window !== 'undefined') {
+    media = window.matchMedia('(min-width: 768px) and (min-aspect-ratio: 1/1)');
+    wide = media.matches;
+    media.addEventListener('change', onMedia);
+  }
+
+  const conversationCostText = $derived.by(() => {
+    if (!view) return '';
+    const cost = conversationCost(view);
+    return cost == null ? '든 비용 일부를 알 수 없음' : `든 비용 ${won(cost)}`;
+  });
+
+  const cueTime = $derived.by(() => {
+    if (!view) return selection ? timestamp(selection.cue.start_ms) : '';
+    return timestamp(host.cueStart(view.conversation.cue_seq));
+  });
+
+  /** Rows for the keyboard-selectable cue: enough to read it without a scroll bar. */
+  const keyboardRows = $derived.by(() => {
+    const length = keyboardCue?.text_ko.length ?? 0;
+    return Math.max(2, Math.min(6, Math.ceil(length / 26) + 1));
+  });
+
+  /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
+  export function press(cue: Cue): boolean {
+    const key = host.videoKey();
+    const digest = host.digest();
+    if (session || retired || !key || !digest) return false;
+    const next = host.begin();
+    if (!next) return false;
+    next.pause();
+    session = next;
+    pressedIdentity = { key, digest };
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    keyboardCue = cue;
+    selection = null;
+    return true;
+  }
+
+  function openReader(which: Mode): void {
+    mode = which;
+    view = null;
+    list = which === 'history' ? null : list;
+    busy = which === 'history';
+    sending = false;
+    error = null;
+    followError = null;
+    follow = '';
+    sheetExpanded = true;
+    open = true;
+    generation++;
+    host.expanded(true);
+    tick().then(() => closeButton?.focus());
+  }
+
+  /** The keyboard action: the current cue, selectable inside the reader. */
+  export function selectCurrent(): void {
+    const cue = host.currentCue();
+    if (!cue) return;
+    if (!session && !press(cue)) return;
+    openReader('select');
+  }
+
+  export function history(): void {
+    if (open || retired || !host.videoKey()) return;
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openReader('history');
+    loadList();
+  }
+
+  /** A cancelled or empty drag: the person did not open the reader, so the player resumes. */
+  export function abort(): void {
+    if (open) return;
+    if (session?.alive() && session.wasPlaying()) session.resume();
+    session?.retire();
+    session = null;
+    pressedIdentity = null;
+    keyboardCue = null;
+  }
+
+  /** A replaced player, a navigation, or a retired account: no resume is kept. */
+  export function dismiss(): void {
+    generation++;
+    session?.retire();
+    session = null;
+    close(false, true);
+  }
+
+  function close(resume: boolean, silent = false): void {
+    // The pending visual state belongs to the conversation being left; save it
+    // while its id is still known.
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    flushVisual();
+    if (resume && session?.alive() && session.wasPlaying()) session.resume();
+    generation++;
+    session = null;
+    pressedIdentity = null;
+    const wasOpen = open;
+    open = false;
+    mode = 'select';
+    view = null;
+    list = null;
+    busy = false;
+    sending = false;
+    error = null;
+    followError = null;
+    selection = null;
+    keyboardCue = null;
+    visualStates = {};
+    visualNotice = '';
+    if (wasOpen) host.expanded(false);
+    if (!silent) {
+      const back = previousFocus;
+      previousFocus = null;
+      if (back?.isConnected) tick().then(() => back.focus());
+    }
+    if (wasOpen) onclosed();
+  }
+
+  /** A band selection: explain exactly this UTF-16 range of the frozen cue. */
+  export function explain(cue: Cue, start: number, end: number): void {
+    if (busy) return;
+    if (!session && !press(cue)) return;
+    if (open && mode !== 'select') return;
+    if (!open) openReader('select');
+    selection = { cue, start, end };
+    create();
+  }
+
+  async function create(): Promise<void> {
+    // The pressed version, not the latest report: the backend resolves the
+    // offsets against the digest the person actually selected from.
+    const key = pressedIdentity?.key ?? host.videoKey();
+    const digest = pressedIdentity?.digest ?? host.digest();
+    if (!selection || !key || !digest) return;
+    const mine = ++generation;
+    busy = true;
+    error = null;
+    mode = 'select';
+    const r = await host.request('POST', `/videos/${encodeURIComponent(key)}/explanations`, {
+      subtitle_version_digest: digest,
+      cue_seq: selection.cue.seq,
+      start_utf16: selection.start,
+      end_utf16: selection.end,
+      submission_id: submissionId(),
+    });
+    if (mine !== generation || retired) return;
+    busy = false;
+    if (r.status === 200 && r.body?.conversation) {
+      show(r.body);
+      return;
+    }
+    failure(r, 'create');
+  }
+
+  function handleReply(r: Reply): boolean {
+    if (r.body?.error === 'account_changed') {
+      dismiss();
+      return true;
+    }
+    return false;
+  }
+
+  function failure(r: Reply, retry: 'create' | 'turn' | 'list'): void {
+    if (handleReply(r)) return;
+    const code = r.body?.error ?? '';
+    const message = r.body?.message as string | undefined;
+    if (r.status === 428 || code === 'no_key') {
+      error = { text: message ?? '개인키가 없어 설명을 시작하지 않았습니다. 설정에서 Gemini 개인키를 넣어 주세요.', settings: true };
+    } else if (code === 'stale_version') {
+      error = { text: '자막이 바뀌었습니다. 지금 보이는 자막에서 다시 선택해 주세요.', stale: true };
+    } else if (code === 'context_too_large') {
+      error = { text: '이 대화가 너무 길어 설명을 이어 갈 수 없습니다. 자막에서 새로 설명을 시작해 주세요.', stale: true };
+    } else if (!message) {
+      error = { text: `설명하지 못했습니다 (${r.status || '연결 실패'}). 다시 시도해 주세요.`, retry };
+    } else {
+      error = { text: message, retry };
+    }
+  }
+
+  function show(body: ConversationView): void {
+    generation++;
+    view = body;
+    mode = 'conversation';
+    selection = null;
+    keyboardCue = null;
+    error = null;
+    followError = null;
+    visualStates = body.visual_state && typeof body.visual_state === 'object' && !Array.isArray(body.visual_state)
+      ? { ...(body.visual_state as Record<string, unknown>) }
+      : {};
+    visualNotice = '';
+  }
+
+  async function loadList(): Promise<void> {
+    const key = host.videoKey();
+    if (!key) return;
+    const mine = ++generation;
+    busy = true;
+    error = null;
+    const r = await host.request('GET', `/videos/${encodeURIComponent(key)}/explanations`);
+    if (mine !== generation || retired) return;
+    busy = false;
+    if (r.status === 200) {
+      list = Array.isArray(r.body?.conversations) ? r.body.conversations : [];
+      return;
+    }
+    failure(r, 'list');
+  }
+
+  async function read(id: string): Promise<void> {
+    const mine = ++generation;
+    busy = true;
+    error = null;
+    const r = await host.request('GET', `/explanations/${id}`);
+    if (mine !== generation || retired) return;
+    busy = false;
+    if (r.status === 200 && r.body?.conversation) {
+      show(r.body);
+      return;
+    }
+    if (handleReply(r)) return;
+    error = { text: r.body?.message ?? '저장된 설명을 읽지 못했습니다.', retry: undefined };
+  }
+
+  function retry(): void {
+    if (!error) return;
+    if (error.retry === 'list') loadList();
+    else if (error.retry === 'create') create();
+    else if (error.retry === 'turn') send(follow);
+  }
+
+  async function send(message = follow): Promise<void> {
+    const text = message.trim();
+    if (!view || !text || sending) return;
+    const id = view.conversation.id;
+    const mine = ++generation;
+    sending = true;
+    error = null;
+    followError = null;
+    const r = await host.request('POST', `/explanations/${id}/turns`, { message: text, submission_id: submissionId() });
+    if (mine !== generation || retired) return;
+    sending = false;
+    if (r.status === 200 && r.body?.conversation) {
+      view = r.body;
+      follow = '';
+      return;
+    }
+    if (handleReply(r)) return;
+    // The stored turns stay on screen; only this question failed.
+    followError = { text: r.body?.message ?? `질문을 보내지 못했습니다 (${r.status || '연결 실패'}).`, retry: r.status !== 409 && r.body?.error !== 'context_too_large' };
+    if (r.body?.error === 'context_too_large') {
+      followError = { text: '대화가 너무 길어 이어서 물을 수 없습니다. 자막에서 새로 설명을 시작해 주세요.', retry: false };
+    }
+    // A provider may charge an attempt that still fails; the stored conversation
+    // is the record of it, so its attempts and cost are read again while the
+    // earlier successful answers and this failure stay on screen.
+    const refresh = await host.request('GET', `/explanations/${id}`);
+    if (mine !== generation || retired) return;
+    if (refresh.status === 200 && refresh.body?.conversation?.id === id) view = refresh.body;
+  }
+
+  /** A visual id is unique only inside its answer, so the stored map is keyed by
+   *  the turn as well: two turns may both have `v1` and each keeps its state. */
+  const visualKey = (turn: number, id: string) => `${turn}:${id}`;
+
+  /** The stored entries one answer owns, under the ids its blocks use. */
+  function statesFor(turn: number): Record<string, unknown> {
+    const prefix = `${turn}:`;
+    const states: Record<string, unknown> = {};
+    for (const [key, state] of Object.entries(visualStates)) {
+      if (key.startsWith(prefix)) states[key.slice(prefix.length)] = state;
+    }
+    return states;
+  }
+
+  function onVisual(turn: number, id: string, state: unknown): void {
+    if (!view) return;
+    const next = { ...visualStates, [visualKey(turn, id)]: state };
+    if (jsonBytes(next) > VISUAL_STATE_BYTES) return; // P26 keeps at most 16 KiB.
+    visualStates = next;
+    pendingVisual = next;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushVisual, 500);
+  }
+
+  function flushVisual(): void {
+    saveTimer = undefined;
+    const state = pendingVisual;
+    const id = view?.conversation.id;
+    pendingVisual = null;
+    if (!state || !id) return;
+    host.request('PUT', `/explanations/${id}/visual-state`, { state }).then((r) => {
+      if (r.status !== 200 && !retired) visualNotice = '그림 상태를 저장하지 못했습니다.';
+    });
+  }
+
+  function onAccount(): void {
+    retired = true;
+    dismiss();
+  }
+  // A host may replace this instance for the next account; a listener left on
+  // an unmounted one would keep closing a reader nobody sees.
+  onMount(() => {
+    window.addEventListener('vto-account-changed', onAccount);
+    return () => window.removeEventListener('vto-account-changed', onAccount);
+  });
+
+  /** A readonly textarea reports UTF-16 offsets directly, and Shift+arrows select in it. */
+  function picked(): { start: number; end: number } | null {
+    const el = selectText;
+    if (!el) return null;
+    const start = Math.min(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    const end = Math.max(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    return start === end ? null : { start, end };
+  }
+
+  function explainPicked(): void {
+    const range = picked();
+    if (keyboardCue && range) explain(keyboardCue, range.start, range.end);
+  }
+
+  function explainWhole(): void {
+    if (!keyboardCue) return;
+    const length = keyboardCue.text_ko.length;
+    if (length > 0) explain(keyboardCue, 0, length);
+  }
+
+  function escape(e: KeyboardEvent): void {
+    if (!open || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (busy || sending) {
+      // A paid request that has gone out is never left behind by a dismissal;
+      // the answer is stored, so the reader may close and the history shows it.
+    }
+    close(false);
+  }
+
+  function toggleSheet(): void {
+    sheetExpanded = !sheetExpanded;
+  }
+
+  onDestroy(() => {
+    media?.removeEventListener('change', onMedia);
+    window.removeEventListener('vto-account-changed', onAccount);
+    session?.retire();
+    session = null;
+    if (saveTimer) clearTimeout(saveTimer);
+    flushVisual();
+  });
+</script>
+
+<svelte:window onkeydown={escape} />
+
+{#if open}
+  <div
+    class="vto-explainer"
+    class:vto-sheet={!wide}
+    role="dialog"
+    aria-label="자막 설명"
+    data-feature="explanation-reader"
+  >
+    <section bind:this={panel} class="vto-reader" class:sheet={!wide} class:collapsed={!wide && !sheetExpanded}>
+      {#if !wide}
+        <button
+          type="button"
+          class="vto-sheet-handle"
+          aria-expanded={sheetExpanded}
+          aria-label={sheetExpanded ? '설명 접기' : '설명 펼치기'}
+          onclick={toggleSheet}
+        ><span aria-hidden="true"></span>{sheetExpanded ? '접기' : '펼치기'}</button>
+      {/if}
+
+      <header class="vto-reader-head">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-lg font-semibold">자막 설명</h2>
+          {#if view}
+            <p class="vto-selected" data-feature="explanation-selection">
+              <span class="vto-quote">“{view.conversation.selected_text}”</span>
+              {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
+            </p>
+          {:else if keyboardCue}
+            <p class="vto-selected" data-feature="explanation-selection">
+              <span class="vto-quote">“{selection ? selection.cue.text_ko.slice(selection.start, selection.end) : keyboardCue.text_ko}”</span>
+              <span class="vto-time">{timestamp(keyboardCue.start_ms)}</span>
+            </p>
+          {/if}
+        </div>
+        <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
+      </header>
+
+      <div class="vto-reader-body">
+        {#if mode === 'history'}
+          <div class="vto-row">
+            <button type="button" class="vto-back" onclick={() => close(false)}>← 자막으로</button>
+          </div>
+          {#if busy && !list}
+            <p role="status" class="vto-muted">저장된 설명을 불러오는 중입니다.</p>
+          {:else if error}
+            <div role="alert" class="vto-error">
+              <p>{error.text}</p>
+              {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
+              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
+            </div>
+          {:else if list && list.length === 0}
+            <p class="vto-muted">이 영상에서 설명한 자막이 아직 없습니다. 자막을 끌어 선택하면 설명을 볼 수 있습니다.</p>
+          {:else if list}
+            <p class="vto-muted">최근 설명 {list.length}개</p>
+            <ul class="vto-history" aria-label="설명 기록">
+              {#each list as item (item.id)}
+                <li>
+                  <button type="button" class="vto-history-item" data-feature="explanation-history-entry" onclick={() => read(item.id)}>
+                    <span class="vto-history-text">“{item.selected_text}”</span>
+                    <span class="vto-history-meta">
+                      {timestamp(host.cueStart(item.cue_seq))} · 질문 {item.turns}개 · {won(item.cost_krw)}
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {:else if mode === 'select' && !selection}
+          <!-- The keyboard path: the same cue, selectable and explained without a mouse drag. -->
+          <label class="vto-muted" for="vto-keyboard-cue">설명할 부분을 선택한 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.</label>
+          <textarea
+            id="vto-keyboard-cue"
+            bind:this={selectText}
+            class="vto-keyboard-cue"
+            data-feature="explanation-keyboard-selection"
+            readonly
+            rows={keyboardRows}
+            value={keyboardCue?.text_ko ?? ''}
+          ></textarea>
+          <div class="vto-actions">
+            <button type="button" class="vto-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
+            <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
+          </div>
+        {:else if busy}
+          <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
+          {#if selection}
+            <p class="vto-muted">선택한 표현: “{selection.cue.text_ko.slice(selection.start, selection.end)}”</p>
+          {/if}
+        {:else if error}
+          <div role="alert" class="vto-error">
+            <p>{error.text}</p>
+            <div class="vto-actions">
+              {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
+              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
+              {#if error.stale}<button type="button" class="vto-action" onclick={() => close(false)}>닫고 다시 선택</button>{/if}
+            </div>
+          </div>
+        {:else if view}
+          <ol class="vto-turns">
+            {#each view.turns as turn (turn.seq)}
+              <li class="vto-turn">
+                {#if turn.question}
+                  <p class="vto-question" data-feature="explanation-question">{turn.question}</p>
+                {/if}
+                {#if turn.blocks?.version === 1}
+                  <Answer
+                    blocks={turn.blocks.blocks}
+                    visualStates={statesFor(turn.seq)}
+                    onvisualstate={(id, state) => onVisual(turn.seq, id, state)}
+                  />
+                {:else}
+                  <p class="vto-muted">저장된 답변의 형식을 읽지 못했습니다.</p>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+          {#if failedAttempts(view).length}
+            <ul class="vto-failed" aria-label="실패한 시도">
+              {#each failedAttempts(view) as attempt (attempt.id)}
+                <li>{attempt.message ?? '설명하지 못했습니다.'}{#if attempt.cost_krw != null} · {won(attempt.cost_krw)}{/if}</li>
+              {/each}
+            </ul>
+          {/if}
+          <p class="vto-cost" data-feature="explanation-cost">{conversationCostText}</p>
+          {#if visualNotice}<p role="status" class="vto-muted">{visualNotice}</p>{/if}
+          <form
+            class="vto-follow"
+            onsubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+          >
+            <label class="sr-only" for="vto-follow-up">이어서 묻기</label>
+            <textarea
+              id="vto-follow-up"
+              data-feature="explanation-follow-up"
+              class="vto-follow-input"
+              rows="2"
+              maxlength="16384"
+              placeholder="이어서 묻기"
+              bind:value={follow}
+              disabled={sending}
+              onfocus={(e) => (e.currentTarget as HTMLElement).scrollIntoView({ block: 'nearest' })}
+            ></textarea>
+            <button type="submit" class="vto-primary" data-feature="explanation-send" disabled={sending || !follow.trim()}>
+              {sending ? '보내는 중' : '보내기'}
+            </button>
+          </form>
+          {#if sending}<p role="status" class="vto-muted">답변을 기다리는 중입니다.</p>{/if}
+          {#if followError}
+            <div role="alert" class="vto-error">
+              <p>{followError.text}</p>
+              {#if followError.retry && !sending}
+                <button type="button" class="vto-action" onclick={() => send(follow)}>다시 시도</button>
+              {/if}
+            </div>
+          {/if}
+        {/if}
+      </div>
+
+      <footer class="vto-reader-foot">
+        <button type="button" class="vto-secondary" onclick={() => close(false)}>닫기</button>
+        <button type="button" class="vto-primary" data-feature="explanation-return" onclick={() => close(true)}>영상으로 돌아가기</button>
+      </footer>
+    </section>
+  </div>
+{/if}
+
+<style>
+  /* The host places this inside its video area; the panel covers that area's
+     right side, and a narrow portrait host gets a bottom sheet. */
+  .vto-explainer {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  }
+  .vto-explainer.vto-sheet {
+    position: fixed;
+  }
+  .vto-reader {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    width: min(28rem, 46%);
+    min-width: 18rem;
+    padding: 16px;
+    border-left: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
+    background: var(--color-surface, #111418);
+    color: var(--color-ink, #f2f4f7);
+    pointer-events: auto;
+    overflow: hidden;
+  }
+  .vto-reader.sheet {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    min-width: 0;
+    max-height: 85dvh;
+    border-left: 0;
+    border-top: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 20%, transparent);
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .vto-reader.sheet.collapsed {
+    max-height: 34dvh;
+  }
+  .vto-sheet-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 75%, transparent);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .vto-sheet-handle span {
+    display: block;
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
+  }
+  .vto-reader-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 12%, transparent);
+  }
+  .vto-selected {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 80%, transparent);
+    overflow-wrap: anywhere;
+  }
+  .vto-quote {
+    color: var(--color-ink, #f2f4f7);
+    font-weight: 600;
+  }
+  .vto-time {
+    margin-left: 8px;
+    white-space: nowrap;
+    color: var(--color-primary, #4f8cff);
+  }
+  .vto-close {
+    flex: none;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 35%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    cursor: pointer;
+  }
+  .vto-reader-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 0;
+  }
+  .vto-reader-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 12%, transparent);
+  }
+  .vto-row {
+    display: flex;
+    justify-content: space-between;
+  }
+  .vto-muted {
+    margin: 8px 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+  }
+  .vto-error {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border: 1px solid var(--color-accent, #ffd24a);
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--color-accent, #ffd24a);
+  }
+  .vto-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .vto-primary,
+  .vto-secondary,
+  .vto-action,
+  .vto-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 16px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .vto-primary {
+    background: var(--color-primary, #4f8cff);
+    color: var(--color-surface, #111418);
+    font-weight: 600;
+  }
+  .vto-primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .vto-secondary,
+  .vto-back {
+    border-color: color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+  }
+  .vto-action {
+    border-color: var(--color-accent, #ffd24a);
+    background: transparent;
+    color: var(--color-accent, #ffd24a);
+  }
+  .vto-keyboard-cue {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 8px 0;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 20%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--color-ink, #f2f4f7) 8%, transparent);
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.6;
+    resize: none;
+    overflow-y: auto;
+  }
+  .vto-turns {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .vto-question {
+    margin-bottom: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--color-primary, #4f8cff);
+    overflow-wrap: anywhere;
+  }
+  .vto-failed {
+    margin: 12px 0 0;
+    padding-left: 16px;
+    font-size: 14px;
+    color: color-mix(in srgb, var(--color-accent, #ffd24a) 90%, transparent);
+  }
+  .vto-cost {
+    margin: 12px 0 0;
+    font-size: 14px;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+  }
+  .vto-follow {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .vto-follow-input {
+    flex: 1;
+    min-height: 44px;
+    max-height: 8rem;
+    padding: 8px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 35%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    font-size: 16px;
+  }
+  .vto-follow-input::placeholder {
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 50%, transparent);
+  }
+  .vto-history {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vto-history-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .vto-history-text {
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .vto-history-meta {
+    font-size: 14px;
+    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 65%, transparent);
+  }
+</style>

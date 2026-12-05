@@ -1,0 +1,53 @@
+{
+  "fixture": "loopback Gemini stand-in",
+  "page_url": "http://127.0.0.1:8286/saved.mp4",
+  "os": "10.0.26200",
+  "at": "2026-12-05T04:10:38.307Z",
+  "source": {
+    "head": "6c88c27e602d8ca2db43af2971c9ac21405733f8",
+    "tree": "a8f499cb37cccf996821b71a2dcd00950c7bf985",
+    "dirty": []
+  },
+  "app": {
+    "path": "C:/vt/debug/video-translate-overlay.exe",
+    "sha256": "36b500d3fb5c216640fd05f6242ceaea719713e92f606ee34f0598a533590b71",
+    "bytes": 94891520
+  },
+  "steps": {
+    "pending_dialog": {
+      "found": true,
+      "button": 0,
+      "clicked": false,
+      "open": true
+    },
+    "answer": {
+      "found": true,
+      "button": 6,
+      "clicked": true,
+      "open": false
+    },
+    "reload": {
+      "url": "http://127.0.0.1:8286/saved.mp4",
+      "ready": "complete"
+    },
+    "extra_dialogs": [
+      {
+        "found": true,
+        "button": 7,
+        "clicked": true,
+        "open": false
+      }
+    ],
+    "after_answer": {
+      "status": 403,
+      "error": "wrong_page"
+    },
+    "app_log": [
+      "[vto] embedded confirmation discarded: the document that asked was replaced",
+      "[vto] embedded confirmation asked by create_job for https://www.youtube.com/watch?v=kCc8FmEb1nY",
+      "[vto] embedded confirmation dialog returned Ok(7)",
+      "[vto] embedded confirmation answered false"
+    ]
+  },
+  "build": "6c88c27e602d8ca2db43af2971c9ac21405733f8"
+}

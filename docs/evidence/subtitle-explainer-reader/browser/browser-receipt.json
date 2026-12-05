@@ -1,0 +1,121 @@
+{
+  "at": "2026-12-05T04:09:20.586Z",
+  "base": "http://127.0.0.1:4995",
+  "youtube": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
+  "checks": {
+    "key": {
+      "status": 200,
+      "body": {
+        "key_masked": "••••WXYZ",
+        "key_set": true
+      }
+    },
+    "open": {
+      "gate": {
+        "account_gate": true,
+        "opened_url": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DkCc8FmEb1nY",
+        "site": "youtube"
+      },
+      "opened": {
+        "account_gate": false,
+        "opened_url": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
+        "site": "youtube"
+      }
+    },
+    "created": {
+      "status": 200,
+      "body": {
+        "job_id": "50a2b165-dacc-4662-9056-4188d198d4cb",
+        "reused": false,
+        "stage": "downloading",
+        "video_key": "kCc8FmEb1nY"
+      }
+    },
+    "subtitles": {
+      "status": 200,
+      "error": null,
+      "cues": 1,
+      "digest": true
+    },
+    "job": {
+      "video_key": "kCc8FmEb1nY",
+      "title": "Attention, explained",
+      "stage": "ready"
+    },
+    "library": {
+      "status": 200,
+      "videos": [
+        {
+          "key": "kCc8FmEb1nY",
+          "saved": true
+        }
+      ],
+      "legacy": false
+    },
+    "explanation_api": {
+      "status": 200,
+      "error": null,
+      "has_conversation": true,
+      "cost_krw": 3.4571625
+    },
+    "list": {
+      "status": 200,
+      "conversations": 1
+    },
+    "read": {
+      "status": 200,
+      "turns": 1,
+      "cost_krw": 3.4571625
+    },
+    "read_counted_once": true,
+    "home": {
+      "url": "http://127.0.0.1:4995/",
+      "text": "\n     영상보관함설정 영상 주소  열기   ▶ 유튜브 영상 재생 자막 준비됨 · 4.1원 설명 기록 영상감지 어텐션만 있으면 됩니다.  자막 준비됨 · 4.1원 강의 요약 요약 제목과 원문 자막으로 Gemini가 요약합니다. 몇 원 정도의 비용이 들고, 영상 비용에 더해집니다.  \n  \n\n"
+    },
+    "after_explain": {
+      "reader": true,
+      "keyboard": true,
+      "box": {
+        "x": 699.65625,
+        "y": 223,
+        "width": 415,
+        "height": 69.1875
+      },
+      "display": "block",
+      "visibility": "visible",
+      "opacity": "1",
+      "disabled": true,
+      "errors": []
+    },
+    "browser": {
+      "reader": true,
+      "sheet": true,
+      "width": 384,
+      "overflow": false,
+      "followUp": true,
+      "visual": true,
+      "cost": "든 비용 3.5원"
+    }
+  },
+  "source": {
+    "head": "6c88c27e602d8ca2db43af2971c9ac21405733f8",
+    "tree": "a8f499cb37cccf996821b71a2dcd00950c7bf985",
+    "dirty": []
+  },
+  "executable": {
+    "path": "./target/debug/vto-web.exe",
+    "sha256": "c273a82ca1fbcb3663fdbf5714eb278c56ef09a8b232e3ac809e17cdedbcb535"
+  },
+  "build": {
+    "head": "6c88c27e602d8ca2db43af2971c9ac21405733f8",
+    "pid": 27280
+  },
+  "stand_in": "http://127.0.0.1:50558",
+  "captures": {
+    "browser-1280-before.png": "1569083dacf83072553676659d5a0143ea467207524a420a7289f48ae5c9759f",
+    "browser-384-before.png": "9aefe3ba405dd8ecb3a37b56d3368ff71cd97428f28b80288e6a7a992652ab03",
+    "browser-1280-after.png": "0b10751ff3c1a7b543b53fd29a18ee97a668f62665b4b6bcc27bb8b154c17350",
+    "browser-384-sheet.png": "67e9629507a8e8d83437024099512f6933e729493218181b9f9ac9e00b2a7e28",
+    "browser-384-collapsed.png": "5282129a0abbde65e2354550c9a35892f84ef6043afab5bd4b91652cc85d4de8"
+  }
+}

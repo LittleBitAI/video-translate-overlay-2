@@ -75,6 +75,29 @@ function frameClip(f: HTMLIFrameElement, clip: Rect): Rect {
   return { left: seen.left - x, top: seen.top - y, right: seen.right - x, bottom: seen.bottom - y };
 }
 
+/** Where an iframe's page starts in this window, or null when it is not this window's frame. */
+function frameOrigin(from: Window): { x: number; y: number } | null {
+  for (const f of Array.from(document.querySelectorAll('iframe'))) {
+    if (f.contentWindow !== from) continue;
+    const r = f.getBoundingClientRect();
+    const cs = getComputedStyle(f);
+    return { x: r.left + f.clientLeft + parseFloat(cs.paddingLeft || '0'), y: r.top + f.clientTop + parseFloat(cs.paddingTop || '0') };
+  }
+  return null;
+}
+
+/** A report's boxes are in the frame's viewport; the app's band is in the window's.
+ *  The viewport moves with them: clamping the shifted band against the frame's
+ *  origin would hide a subtitle that is visible in the window. */
+export function intoWindow(body: any, origin: { x: number; y: number }): any {
+  const shift = (r: any) => (r && typeof r.left === 'number' && typeof r.top === 'number' ? { ...r, left: r.left + origin.x, top: r.top + origin.y } : r);
+  const v = body.viewport;
+  const viewport = v && typeof v.width === 'number' && typeof v.height === 'number'
+    ? { ...v, left: (typeof v.left === 'number' ? v.left : 0) + origin.x, top: (typeof v.top === 'number' ? v.top : 0) + origin.y }
+    : v;
+  return { ...body, video_rect: shift(body.video_rect), subtitle_rect: shift(body.subtitle_rect), viewport };
+}
+
 /** A rectangle from a message, or nothing seen when it is not one. */
 function rectFrom(raw: any): Rect {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
@@ -153,8 +176,12 @@ export function startPage({ top, request }: PageOptions): { stop(): void } {
       if (m.kind === 'video') frames.set(from, { area: Number(m.area) || 0, at: performance.now() });
       else if (m.kind === 'request' && from === granted) {
         let body = m.body;
-        if ((m.path === '/jobs' || m.path === '/playback') && body && !isYoutube(body.page_url)) {
+        if ((m.path === '/jobs' || m.path === '/playback' || m.path === '/player/report') && body && !isYoutube(body.page_url)) {
           body = { ...body, page_url: location.href, ...(m.method === 'POST' ? { title: pageTitle() || body.title } : {}) };
+        }
+        if (m.path === '/player/report' && body) {
+          const origin = frameOrigin(from);
+          if (origin) body = intoWindow(body, origin);
         }
         const reply = await request(m.method, m.path, body);
         send(from, { kind: 'reply', id: m.id, reply });

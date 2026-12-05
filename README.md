@@ -1,6 +1,6 @@
 # 영상 번역 오버레이
 
-외국어 강연·강의 영상에 한국어 자막을 붙여 보는 Android·Windows 앱입니다. 앱에서 영상을 열고 `영상감지`를 누르면, 기기 안에서 음성을 받아쓰고 그 글을 Gemini로 번역합니다. 다 되면 알림이 오고, 재생 위치에 맞춰 한국어 자막이 뜹니다.
+외국어 강연·강의 영상에 한국어 자막을 붙여 보는 Android·Windows 앱입니다. macOS와 iPhone용 실험 버전도 제공합니다. 앱에서 영상을 열고 `영상감지`를 누르면, 기기 안에서 음성을 받아쓰고 그 글을 Gemini로 번역합니다. 다 되면 재생 위치에 맞춰 한국어 자막이 뜹니다.
 
 소리는 기기 밖으로 보내지 않고 번역할 글만 보내기 때문에 번역비가 적게 듭니다. 강연 8개를 번역해 보니 영상 1시간에 300~400원쯤 들었습니다.
 
@@ -8,14 +8,18 @@
 
 ## 설치
 
-[GitHub 최신 릴리스](https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest) 페이지 아래쪽에서 기기에 맞는 파일을 받아 설치하면 끝입니다.
+[GitHub 최신 릴리스](https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest) 페이지 아래쪽에서 기기에 맞는 파일을 받습니다.
 
 - PC(Windows): `.exe` 파일을 받아 실행합니다.
 - 휴대폰(Android): 휴대폰에서 `.apk` 파일을 받아 엽니다. 출처를 알 수 없는 앱 설치를 허용하라고 하면 허용합니다.
+- Mac(실험 버전): Apple Silicon은 `macos-arm64.dmg`, Intel은 `macos-x64.dmg`로 끝나는 파일을 받습니다. DMG를 열고 앱을 Applications로 옮깁니다. Apple 공증이 없어 첫 실행이 차단될 수 있습니다. 앱을 한 번 연 뒤 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`에서 이 앱만 허용합니다. 시스템 전체 보안 설정을 끄지 않습니다.
+- iPhone(실험 버전): `ios-unsigned.ipa`로 끝나는 파일을 받습니다. 다운로드만으로 설치되지 않습니다. Windows 또는 Mac에서 [Sideloadly](https://sideloadly.io/)나 [AltStore Classic](https://altstore.io/)으로 본인의 무료 Apple ID를 사용해 서명·설치합니다. 무료 서명은 보통 7일마다 갱신해야 합니다. App Store·TestFlight 배포는 없습니다.
 
 PC는 64비트 Windows, 휴대폰은 Android 7.0 이상의 64비트(ARM64) 기기에서 돌아갑니다. 자세한 화면은 [설치법](overview/install.html)에 있습니다.
 
-새 버전이 나오면 앱을 열 때 알려 줍니다. 받아서 지금 앱 위에 그대로 설치하면 저장된 자막과 보관함이 남습니다. 알림을 닫아도 `설정 → 업데이트 확인`에서 다시 볼 수 있습니다.
+Windows·Android·Mac은 새 버전이 나오면 앱을 열 때 알려 줍니다. Windows·Android는 지금 앱 위에 그대로 설치하고 삭제하지 않아야 저장된 자막과 보관함을 유지할 수 있습니다. 알림을 닫아도 `설정 → 업데이트 확인`에서 다시 볼 수 있습니다. iPhone은 같은 Apple ID와 앱 식별자를 유지해 다시 서명·설치해야 하며, 실제 기기에서의 업데이트 후 데이터 유지는 아직 검증하지 않았습니다.
+
+Apple 버전은 Google 로그인과 PC·휴대폰 동기화를 지원하지 않습니다. 외부 영상 사이트의 별도 자막 설명 창은 Windows에서만 지원합니다. iPhone에서 영상을 처리할 때는 앱을 화면에 열어 두어야 합니다. Mac 두 종류의 실행, Mac WebKit 검사, iPhone 시뮬레이터 실행과 기기용 패키지 검사를 수행하지만, 실제 iPhone 설치·번역 속도·발열·백그라운드 처리는 확인하지 못했습니다. 아래 동기화·성능 안내는 Windows·Android 기준입니다. 검증 범위와 설치 조건은 릴리스 설명 및 [검증 기록](docs/evidence/apple/README.md)에 적어 두었습니다.
 
 ## 사용법
 

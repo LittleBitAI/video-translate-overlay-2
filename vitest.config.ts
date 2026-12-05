@@ -17,7 +17,7 @@ export default mergeConfig(
         enabled: true,
         headless: true,
         provider: playwright(),
-        instances: [{ browser: 'chromium' }],
+        instances: [{ browser: process.env.VTO_TEST_WEBKIT === '1' ? 'webkit' : 'chromium' }],
       },
       reporters: ['default', ['junit', { addFileAttribute: true }]],
       outputFile: { junit: 'target/vitest/junit.xml' },

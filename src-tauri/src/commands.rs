@@ -13,22 +13,27 @@ use tauri::ipc::RuntimeAuthority;
 use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Resolved, APP_ACL_KEY};
 use tauri::{Runtime, State};
 
-/// Every registered command, P1 to P26.
-pub const COMMANDS: [&str; 26] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state"];
+/// Every registered command, P1 to P28 and the companion's settings request.
+pub const COMMANDS: [&str; 29] =
+    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
-/// The commands a site page (the overlay) may call.
-pub const OVERLAY_COMMANDS: [&str; 3] = ["create_job", "get_job", "get_subtitles"];
+/// The commands a site page (the overlay) may call. The last one reports the
+/// player so the app can follow it; it cannot spend, read a conversation or
+/// reach the key (P27).
+pub const OVERLAY_COMMANDS: [&str; 4] = ["create_job", "get_job", "get_subtitles", "player_report"];
 
 pub const MAIN_CAPABILITY: &str = include_str!("../capabilities/main.json");
 pub const OVERLAY_CAPABILITY: &str = include_str!("../capabilities/overlay.json");
 /// Android shows site pages in the one `main` window; resolved only on Android.
 pub const OVERLAY_ANDROID_CAPABILITY: &str = include_str!("../capabilities/overlay-android.json");
+pub const OVERLAY_IOS_CAPABILITY: &str = include_str!("../capabilities/overlay-ios.json");
+/// The app-owned companion webview over the Windows site window; resolved only on Windows.
+pub const COMPANION_CAPABILITY: &str = include_str!("../capabilities/companion.json");
 
-/// The app's ACL: one `allow-<command>` permission per command, and the two capability files.
+/// The app's ACL: one `allow-<command>` permission per command, and the capability files.
 pub fn authority() -> RuntimeAuthority {
     let acl = authority_acl();
-    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY]
+    let caps: BTreeMap<String, Capability> = [MAIN_CAPABILITY, OVERLAY_CAPABILITY, OVERLAY_ANDROID_CAPABILITY, OVERLAY_IOS_CAPABILITY, COMPANION_CAPABILITY]
         .iter()
         .map(|s| serde_json::from_str::<Capability>(s).expect("capability file"))
         .map(|c| (c.identifier.clone(), c))
@@ -170,9 +175,38 @@ pub async fn delete_api_key(core: Shared<'_>) -> ApiResult {
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn create_job(core: Shared<'_>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
+pub async fn create_job<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, page_url: String, media_url: Option<String>, title: Option<String>, duration_ms: Option<i64>, retranslate: Option<bool>, deletion_token: Option<String>, account_generation: Option<u64>) -> ApiResult {
     let core = core.inner().clone();
-    blocking(move || api::library_request(&core, account_generation, "create_job", &json!({"page_url":page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}))).await
+    // The invoking webview's own address, never a page-supplied one. The
+    // document that invoked the command is read here, before the backend work
+    // can wait: a reload during the job lookup or the dialog must not receive
+    // the answer. The generation travels with the command.
+    let caller = webview.url().ok().map(|u| u.to_string());
+    let document = caller.as_ref().map(|_| core.svc.browser.document_generation());
+    blocking(move || {
+        let result = api::library_request(&core, account_generation, "create_job", &json!({"page_url":&page_url,"media_url":media_url,"title":title,"duration_ms":duration_ms,"retranslate":retranslate,"deletion_token":deletion_token}));
+        if let (Ok(reply), Some(caller), Some(document)) = (&result, caller, document) {
+            if let Some(key) = reply["video_key"].as_str() {
+                // A YouTube player inside another page is the one cross-page
+                // pair the companion can show, and asking for its job proves
+                // nothing: any page can ask the app for any video. The person
+                // answers in app-owned UI the page cannot forge, and only then
+                // is the pair recorded. Other hosts have no one to ask.
+                if crate::companion::embedded_pair(&caller, &page_url) && !core.svc.browser.video_granted(&caller, key) {
+                    // The stored title, not the page's label, names the video.
+                    let video_title = api::library_request(&core, account_generation, "get_job", &json!({"page_url": &page_url}))
+                        .ok()
+                        .and_then(|job| job["title"].as_str().map(str::to_string))
+                        .unwrap_or_default();
+                    crate::log(format!("embedded confirmation asked by create_job for {page_url}"));
+                    if core.svc.browser.confirm_embedded(&caller, &page_url, &video_title) {
+                        core.svc.browser.grant_video_if_current(&caller, key, document);
+                    }
+                }
+            }
+        }
+        result
+    }).await
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -265,6 +299,47 @@ pub async fn save_explanation_visual_state(core: Shared<'_>, conversation_id: St
     blocking(move || api::library_request(&core, account_generation, "save_explanation_visual_state", &json!({"conversation_id":conversation_id,"state":state}))).await
 }
 
+/// P27: a video page reports its player's geometry, cue identity and playback
+/// state. The active video and its text are resolved here; the page never sends
+/// either. Available to site pages, and unable to spend or read a conversation.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn player_report<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, report: Value, account_generation: Option<u64>) -> ApiResult {
+    // The invoking page is the only page its report can be about. A page whose
+    // address cannot be read is refused, never trusted.
+    let caller = webview.url().map_err(|_| api::err(403, "unknown_caller", "이 창의 주소를 확인하지 못했습니다."))?.to_string();
+    // The document that sent the report, read before the worker is dispatched:
+    // the worker may wait behind validation and the library, and must not
+    // adopt a document that replaced this one in the meantime.
+    let document = core.svc.browser.document_generation();
+    let core = core.inner().clone();
+    blocking(move || crate::companion::report(&core, account_generation, Some(&caller), Some(document), &report)).await
+}
+
+/// P28: the app-owned companion's own lifecycle: loaded, reader covers the
+/// video, or asks the page's player to pause or play. Local screens only.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn companion_action(core: Shared<'_>, action: Value) -> ApiResult {
+    // The account, companion page document and player binding that sent this
+    // command, read before the worker is dispatched: a command that waits
+    // through a sign-out, a companion reload, an advertisement transition or
+    // the entry's deletion is discarded at the slot instead of changing the
+    // reader or resuming playback.
+    let account = core.account.status().ok().map(|status| status.generation);
+    let document = core.svc.browser.companion_document();
+    let binding = core.svc.browser.companion_binding(action["player"].as_str().unwrap_or_default());
+    let core = core.inner().clone();
+    blocking(move || crate::companion::companion_action(&core, account, document, &binding, &action)).await
+}
+
+/// A local app surface (the companion) asks for the settings screen. The
+/// screens window opens it; the caller stays on its own document and never
+/// reads settings or the key here.
+#[tauri::command(async)]
+pub async fn open_preferences<R: Runtime>(app: tauri::AppHandle<R>) -> ApiResult {
+    crate::screens::open_settings(&app).map_err(|_| api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다."))?;
+    Ok(json!({"opened": true}))
+}
+
 /// Registers the commands and their state on a builder.
 pub fn register<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::Builder<R> {
     handlers(builder.manage(core))
@@ -304,7 +379,10 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         video_explanations,
         get_explanation,
         create_explanation_turn,
-        save_explanation_visual_state
+        save_explanation_visual_state,
+        player_report,
+        companion_action,
+        open_preferences
     ])
 }
 
@@ -321,6 +399,9 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("POST", "/updates/open") => "open_update",
         ("POST", "/browser/open") => "browser_open",
         ("GET", "/browser") => "get_browser",
+        ("POST", "/player/report") => "player_report",
+        ("POST", "/companion/action") => "companion_action",
+        ("POST", "/settings/open") => "open_preferences",
         ("GET", "/library/data") => "get_library",
         ("POST", "/library/data") => { args = json!({"action":args}); "library_action" },
         ("DELETE", "/browser/site-data") => "clear_site_data",
@@ -385,7 +466,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlay_capability_grants_only_p6_to_p8() {
+    fn overlay_capability_grants_only_p6_to_p8_and_the_narrow_report() {
         let cap: Capability = serde_json::from_str(OVERLAY_CAPABILITY).unwrap();
         let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
         granted.sort();
@@ -393,7 +474,23 @@ mod tests {
         want.sort();
         assert_eq!(granted, want);
         assert!(!cap.local, "the overlay capability must not apply to the app's own screen");
-        let _ = authority(); // both files resolve
+        // The one added report must stay unable to touch explanations or settings.
+        for forbidden in ["video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
+            assert!(!granted.contains(&forbidden.to_string()), "site pages must not be granted {forbidden}");
+        }
+        let _ = authority(); // every capability file resolves
+    }
+
+    /// The companion is app content in the site window: it reads the reader's
+    /// commands and its own action, nothing else.
+    #[test]
+    fn the_companion_capability_is_local_and_reads_only_the_reader() {
+        let cap: Capability = serde_json::from_str(COMPANION_CAPABILITY).unwrap();
+        assert!(cap.local, "the companion is bundled app content");
+        let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
+        granted.sort();
+        assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "open_preferences", "save_explanation_visual_state", "video_explanations"]);
+        assert_eq!(cap.webviews, vec!["companion".to_string()]);
     }
 
     /// The property, over every operation of the design document: its
@@ -422,6 +519,129 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "repeated operationId in {ids:?}");
     }
 
+    /// The production issuer, not a manual grant: the page asking for any
+    /// stored video's job proves nothing, and create_job records a pair only
+    /// from the person's answer in app-owned UI.
+    #[test]
+    fn create_job_asks_the_person_before_granting_a_foreign_youtube_video() {
+        use std::sync::Mutex;
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+        const PAGE: &str = "https://www.youtube.com/watch?v=kCc8FmEb1nY";
+        const OTHER_VIDEO: &str = "https://www.youtube.com/watch?v=zzzzzzzzzzz";
+        const KEY: &str = "kCc8FmEb1nY";
+        const LECTURE: &str = "https://lectures.example.org/unrelated";
+
+        #[derive(Default)]
+        struct Person {
+            allow: std::sync::Arc<Mutex<bool>>,
+            prompts: std::sync::Arc<Mutex<Vec<(String, String, String)>>>,
+            grant: std::sync::Arc<Mutex<Option<(String, String)>>>,
+            reports: std::sync::Arc<Mutex<Vec<Value>>>,
+            document: std::sync::Arc<Mutex<u64>>,
+            /// Simulates the document being replaced while the dialog is open.
+            replace_on_confirm: std::sync::Arc<Mutex<bool>>,
+        }
+        impl crate::Browser for Person {
+            fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+            fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+            fn confirm_embedded(&self, caller: &str, page: &str, title: &str) -> bool {
+                self.prompts.lock().unwrap().push((caller.into(), page.into(), title.into()));
+                if *self.replace_on_confirm.lock().unwrap() {
+                    self.forget_video_grant();
+                }
+                *self.allow.lock().unwrap()
+            }
+            fn video_granted(&self, caller: &str, key: &str) -> bool {
+                self.grant.lock().unwrap().as_ref().is_some_and(|(c, k)| c == caller && k == key)
+            }
+            fn document_generation(&self) -> u64 { *self.document.lock().unwrap() }
+            fn grant_video_if_current(&self, caller: &str, key: &str, document: u64) -> bool {
+                if self.document_generation() != document { return false; }
+                *self.grant.lock().unwrap() = Some((caller.into(), key.into()));
+                true
+            }
+            fn forget_video_grant(&self) {
+                *self.document.lock().unwrap() += 1;
+                *self.grant.lock().unwrap() = None;
+            }
+            fn companion_report(&self, _owner: crate::CompanionOwner<'_>, report: &Value) -> Result<bool, String> { self.reports.lock().unwrap().push(report.clone()); Ok(false) }
+            fn companion_hide(&self, _owner: crate::CompanionOwner<'_>) -> bool { true }
+        }
+
+        // A stored ready YouTube job: the reuse path answers without a player
+        // or media probe, so a page can ask for this key for free.
+        let dir = std::env::temp_dir().join(format!("vto-issuer-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut core = crate::pipeline::worker_tests::idle_core(&dir, "");
+        core.store.create_job("j", KEY, PAGE, "youtube", "Attention", 60_000, None, "gemini").unwrap();
+        core.store.save_window("j", KEY, 0, &[crate::sentences::Cue { start_ms: 0, end_ms: 4_000, text: "Attention is all you need.".into() }], None, None).unwrap();
+        core.store.set_translations("j", &[(0, "어텐션만 있으면 됩니다.".into())]).unwrap();
+        core.store.finish("j").unwrap();
+        let digest = crate::explanation::subtitle_version_digest(&core.store.cues(KEY).unwrap());
+        let person = Person::default();
+        let (allow, prompts, grant, reports, replace) = (person.allow.clone(), person.prompts.clone(), person.grant.clone(), person.reports.clone(), person.replace_on_confirm.clone());
+        core.svc.browser = Box::new(person);
+        let core = Arc::new(core);
+        let app = mock_builder().manage(Arc::clone(&core)).build(mock_context(noop_assets())).unwrap();
+        WebviewWindowBuilder::new(&app, "site", WebviewUrl::External(LECTURE.parse().unwrap())).build().unwrap();
+        let webview = app.get_webview("site").unwrap();
+        let caller = webview.url().expect("the mock webview's own address").to_string();
+        assert_eq!(caller, LECTURE, "the command reads the webview's own address");
+        let body = json!({
+            "page_url": PAGE, "navigation": 3, "player": "player-1", "playing": true, "ad": false,
+            "cue_seq": 0, "subtitle_version_digest": digest,
+            "video_rect": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "subtitle_rect": {"left": 400, "top": 760, "width": 800, "height": 64},
+            "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900},
+            "dpr": 1.25, "font_px": 48,
+        });
+        let ask = || tauri::async_runtime::block_on(create_job(app.state::<Arc<Core>>(), app.get_webview("site").unwrap(), PAGE.into(), None, None, Some(60_000), None, None, None)).unwrap();
+        // A page report as P27 sends it: the document is read before dispatch.
+        let report_now = |caller: &str, body: &Value| crate::companion::report(&core, None, Some(caller), Some(core.svc.browser.document_generation()), body);
+
+        // Asking for the job is not the answer: declined, nothing is granted
+        // and the report is refused as a foreign page's.
+        let reply = ask();
+        assert_eq!(reply["reused"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 1, "the person is asked about the pair");
+        assert!(grant.lock().unwrap().is_none(), "a declined prompt granted the pair");
+        let denied = report_now(&caller, &body).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"));
+
+        // The person's answer is the grant: the same pair now reports and the
+        // served cue resolves; the stored title named the video in the prompt.
+        *allow.lock().unwrap() = true;
+        let _ = ask();
+        assert_eq!(*grant.lock().unwrap(), Some((caller.clone(), KEY.to_string())));
+        assert_eq!(prompts.lock().unwrap()[1].2, "Attention");
+        let ok = report_now(&caller, &body).unwrap();
+        assert_eq!(ok["active"], true);
+        let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!((payload["video_key"].as_str(), payload["cue_text"].as_str()), (Some(KEY), Some("어텐션만 있으면 됩니다.")));
+
+        // The pair is one caller and one video: neither another lecture page
+        // nor another YouTube video borrows it.
+        for (other_caller, page) in [("https://lectures.example.org/another", PAGE), (LECTURE, OTHER_VIDEO)] {
+            let borrowed = report_now(other_caller, &json!({ "page_url": page, "navigation": 3, "player": "player-1", "playing": true, "ad": false, "cue_seq": 0, "subtitle_version_digest": digest, "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900} })).unwrap_err();
+            assert_eq!(borrowed.status, 403, "{other_caller} borrowed the pair for {page}");
+        }
+
+        // An answer that arrives after the asking document was replaced grants
+        // nothing: this path answers the same dialog Yes, but the document
+        // generation moved while it was open, so create_job records no pair
+        // and the replacement document's report stays refused.
+        core.svc.browser.forget_video_grant();
+        *replace.lock().unwrap() = true;
+        let late = ask();
+        assert_eq!(late["reused"], true);
+        assert_eq!(prompts.lock().unwrap().len(), 3, "the person is asked for the new document");
+        assert!(grant.lock().unwrap().is_none(), "a late answer recorded the pair");
+        let denied = report_now(&caller, &body).unwrap_err();
+        assert_eq!((denied.status, denied.error.as_str()), (403, "wrong_page"), "a late answer granted the replacement document");
+    }
+
     #[test]
     fn routes_cover_every_command() {
         let mut seen: Vec<&str> = [
@@ -445,6 +665,9 @@ mod tests {
             ("GET", "/videos/yt-abc/subtitles"),
             ("GET", "/videos/yt-abc/summary"),
             ("GET", "/browser"),
+            ("POST", "/player/report"),
+            ("POST", "/companion/action"),
+            ("POST", "/settings/open"),
             ("GET", "/library/data"),
             ("POST", "/library/data"),
             ("POST", "/videos/yt-abc/explanations"),

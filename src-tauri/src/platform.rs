@@ -77,7 +77,7 @@ mod cred {
 
 // Where no secure store is bound (Android has its own, `android.rs`), a key is
 // refused rather than written in plain text.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_vendor = "apple")))]
 impl KeyStore for CredentialStore {
     fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(self.youtube_store())) }
     fn get(&self) -> Result<Option<String>, String> {
@@ -88,5 +88,60 @@ impl KeyStore for CredentialStore {
     }
     fn delete(&self) -> Result<(), String> {
         Ok(())
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+impl KeyStore for CredentialStore {
+    fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(self.youtube_store())) }
+
+    fn get(&self) -> Result<Option<String>, String> {
+        use security_framework::passwords::{generic_password, PasswordOptions};
+        match generic_password(PasswordOptions::new_generic_password("dev.vto.overlay", &self.target)) {
+            Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| "stored key is not UTF-8".into()),
+            Err(error) if error.code() == -25300 => Ok(None), // errSecItemNotFound
+            Err(error) => Err(format!("Keychain: {error}")),
+        }
+    }
+
+    fn set(&self, key: &str) -> Result<(), String> {
+        security_framework::passwords::set_generic_password("dev.vto.overlay", &self.target, key.as_bytes())
+            .map_err(|error| format!("Keychain: {error}"))
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        match security_framework::passwords::delete_generic_password("dev.vto.overlay", &self.target) {
+            Ok(()) => Ok(()),
+            Err(error) if error.code() == -25300 => Ok(()),
+            Err(error) => Err(format!("Keychain: {error}")),
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod apple_tests {
+    use super::*;
+
+    #[test]
+    fn keychain_roundtrip_keeps_services_and_profiles_separate() {
+        let folder = std::env::temp_dir().join(format!("vto-keychain-{}", std::process::id()));
+        let store = CredentialStore::for_folder(&folder);
+        let youtube = store.youtube().unwrap();
+        let other = CredentialStore::for_folder(&folder.join("other"));
+        store.delete().unwrap();
+        youtube.delete().unwrap();
+        assert_eq!(store.get().unwrap(), None);
+        store.set("test-gemini").unwrap();
+        youtube.set("test-youtube").unwrap();
+        assert_eq!(store.get().unwrap().as_deref(), Some("test-gemini"));
+        assert_eq!(youtube.get().unwrap().as_deref(), Some("test-youtube"));
+        assert_eq!(other.get().unwrap(), None);
+        store.set("replacement").unwrap();
+        assert_eq!(store.get().unwrap().as_deref(), Some("replacement"));
+        store.delete().unwrap();
+        store.delete().unwrap();
+        assert_eq!(store.get().unwrap(), None);
+        assert_eq!(youtube.get().unwrap().as_deref(), Some("test-youtube"));
+        youtube.delete().unwrap();
     }
 }

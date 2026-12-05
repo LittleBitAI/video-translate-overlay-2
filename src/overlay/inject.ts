@@ -23,6 +23,11 @@ export const request: Request = async (method, path, body) => {
   const subs = /^\/videos\/([^/]+)\/subtitles$/.exec(path);
   if (method === 'POST' && path === '/jobs') cmd = 'create_job';
   else if (method === 'GET' && path === '/jobs') cmd = 'get_job';
+  else if (method === 'POST' && path === '/player/report') {
+    cmd = 'player_report';
+    // The command takes the report as one value; the account ticket rides beside it.
+    args = { report: args };
+  }
   else if (path === '/playback' && (method === 'GET' || method === 'PUT')) {
     cmd = 'get_job'; args = {...args, playback_action:method === 'GET' ? 'get' : 'set'};
   }
@@ -39,10 +44,13 @@ export const request: Request = async (method, path, body) => {
     return retired ? changed : { status: 200, body: result };
   } catch (e: any) {
     if (retired) return changed;
-    if (cmd === 'get_job' && e?.error === 'account_required' && Number.isSafeInteger(e.account_generation)) {
-      if (owner === undefined) owner = e.account_generation;
-      if (owner === e.account_generation) return request(method, path, body);
-      retired = true; window.dispatchEvent(new Event('vto-account-changed')); return changed;
+    // Any narrow command can be the first to meet the account transition (a
+    // page loaded while the account was still restoring). Learn the ticket from
+    // whichever answer carries it and retry once with it; the same generation
+    // coming back again means the retry failed, not that another is needed.
+    if (e?.error === 'account_required' && Number.isSafeInteger(e.account_generation) && owner !== e.account_generation) {
+      owner = e.account_generation;
+      return request(method, path, body);
     }
     if (e?.error === 'account_changed') {
       retired = true;

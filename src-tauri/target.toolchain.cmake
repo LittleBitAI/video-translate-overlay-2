@@ -1,0 +1,5 @@
+if("$ENV{TARGET}" MATCHES "apple")
+  include("${CMAKE_CURRENT_LIST_DIR}/apple/whisper.toolchain.cmake")
+else()
+  include("${CMAKE_CURRENT_LIST_DIR}/android/whisper.toolchain.cmake")
+endif()

@@ -24,7 +24,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { inApp } from './api';
-  import Overlay, { type Job } from './Overlay.svelte';
+  import Overlay, { type EmbedPlayer, type Job } from './Overlay.svelte';
 
   let { url, job, onjob, onplaying }: { url: string; job?: Job | null; onjob?: (job: Job | null) => void; onplaying?: (playing: boolean) => void } = $props();
 
@@ -55,6 +55,16 @@
   function listen() {
     frame?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com');
   }
+  /** The embed's own player API: the reader pauses and resumes it, never speeds it up. */
+  function command(func: string) {
+    frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube-nocookie.com');
+  }
+  const embedPlayer: EmbedPlayer = {
+    pause: () => command('pauseVideo'),
+    play: () => command('playVideo'),
+    playing: () => yt.playing,
+    alive: () => !!frame?.isConnected,
+  };
   function fromYoutube(e: MessageEvent) {
     if (e.origin !== 'https://www.youtube-nocookie.com' || typeof e.data !== 'string') return;
     let m: any;
@@ -135,5 +145,5 @@
     {/if}
   </div>
 
-  <Overlay pageUrl={url} {title} mediaUrl={shown.kind === 'video' ? url : null} {timeMs} {durationMs} {video} {prepare} remote={inApp()} initial={job} {onjob} {onplaying} />
+  <Overlay pageUrl={url} {title} mediaUrl={shown.kind === 'video' ? url : null} {timeMs} {durationMs} {video} embed={shown.kind === 'youtube' ? embedPlayer : undefined} {prepare} remote={inApp()} initial={job} {onjob} {onplaying} />
 </div>

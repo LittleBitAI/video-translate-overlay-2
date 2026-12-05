@@ -15,7 +15,7 @@ export default mergeConfig(
         enabled: true,
         headless: true,
         provider: playwright(),
-        instances: [{ browser: 'chromium' }],
+        instances: [{ browser: process.env.VTO_TEST_WEBKIT === '1' ? 'webkit' : 'chromium' }],
         commands: {
           // The visual checks emulate a reading preference Playwright only
           // exposes on the page (there is no in-page API for it).

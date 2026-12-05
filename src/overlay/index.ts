@@ -24,6 +24,8 @@ export interface OverlayOptions {
 
 const POLL_MS = 1_000;
 const AD_TOLERANCE_MS = 1_000;
+/** How often a report repeats while nothing changes; a change goes at once. */
+const REPORT_MS = 1_000;
 
 const STAGE_KO: Record<string, string> = {
   downloading: '오디오 내려받는 중',
@@ -65,6 +67,9 @@ const CSS = `
 button { font: inherit; font-size: 14px; padding: 6px 12px; border: 0; border-radius: 16px; background: #e53935;
   color: #fff; cursor: pointer; flex: none; }
 button:disabled { background: #757575; cursor: default; }
+button[data-vto="explain"], button[data-vto="history"] { min-height: 44px; border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72); border: 1px solid rgba(255, 255, 255, 0.35); }
+button[data-vto="explain"]:disabled { background: rgba(0, 0, 0, 0.4); color: rgba(255, 255, 255, 0.6); }
 .status { font-size: 13px; color: #fff; background: rgba(0, 0, 0, 0.6); padding: 3px 8px; border-radius: 4px;
   overflow-wrap: anywhere; min-width: 0; }
 .status:empty { display: none; }
@@ -99,7 +104,20 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   status.dataset.vto = 'status';
   status.dataset.feature = 'job-progress';
   status.setAttribute('role', 'status');
-  bar.append(button, fullscreen, status);
+  // The app-owned companion's entries: a keyboard path to selection and history.
+  const explain = el('button') as HTMLButtonElement;
+  explain.dataset.vto = 'explain';
+  explain.dataset.feature = 'explain-selection';
+  explain.type = 'button';
+  explain.textContent = '자막 설명';
+  explain.hidden = true;
+  const history = el('button') as HTMLButtonElement;
+  history.dataset.vto = 'history';
+  history.dataset.feature = 'explain-history';
+  history.type = 'button';
+  history.textContent = '설명 기록';
+  history.hidden = true;
+  bar.append(button, fullscreen, explain, history, status);
   root.append(bar, sub);
   shadow.append(root);
 
@@ -128,7 +146,9 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     }
   };
   place();
-  const placer = setInterval(place, 250);
+  // The report rides the same cadence: a changed cue or geometry reaches the
+  // companion within 250 ms, and an unchanged one repeats once a second.
+  const placer = setInterval(() => { place(); report(); }, 250);
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   resized?.observe(video);
   const moves: [EventTarget, string][] = [
@@ -149,9 +169,27 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   let creating: number | undefined;
   let loadedJob = '';
   let videoKey: string | undefined;
+  let digest: string | null = null;
   // A deletion can arrive before the first job response identifies this video.
   const deletedKeys = new Set<string>();
   let deletionToken: string | null = null;
+
+  // ---- P27: the narrow report that lets the app-owned companion follow this player
+  let playerId = `${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+  let navigation = 0;
+  let lastHref = location.href;
+  let wasPlaying: boolean | null = null;
+  // The reading session and companion page the last pause command named. The
+  // acknowledgement travels back with both, so a delayed report from an
+  // earlier session — or from a companion document whose counter has since
+  // restarted — cannot be taken as the later session's playback state.
+  let playbackReading: number | null = null;
+  let playbackPage: string | null = null;
+  let overlaySubtitles = true;
+  let reportSeq = 0;
+  let lastSignature = '';
+  let lastReportAt = 0;
+  let reporterOff = false;
 
   const adShowing = () => !!(video.closest('.ad-showing') || document.querySelector('.html5-video-player.ad-showing'));
   const isAd = () => {
@@ -160,6 +198,88 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     return mainMs > 0 && Number.isFinite(d) && Math.abs(d * 1000 - mainMs) > AD_TOLERANCE_MS;
   };
 
+  const rectOf = (r: { left: number; top: number; width: number; height: number }) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+  // `bare` sends the player's lifecycle without a served job or cue: a video
+  // whose subtitles are not made yet still tells the companion to stand down,
+  // and reporting stays on for the job that may come later.
+  const report = (action?: string, force = false, bare = false): void => {
+    if (reporterOff || destroyed) return;
+    if (!bare && (!ready || !videoKey)) return;
+    if (location.href !== lastHref) { lastHref = location.href; navigation++; }
+    const text = sub.textContent ?? '';
+    const subRect = text ? sub.getBoundingClientRect() : null;
+    const area = videoArea(video);
+    const body = {
+      page_url: pageUrl,
+      navigation,
+      player: playerId,
+      playing: !video.paused && !video.ended,
+      ad: isAd(),
+      cue_seq: cues.length && !isAd() ? (findCue(cues, video.currentTime * 1000)?.seq ?? null) : null,
+      subtitle_version_digest: digest,
+      video_rect: rectOf(area),
+      subtitle_rect: subRect ? rectOf(subRect) : null,
+      viewport: { width: innerWidth, height: innerHeight },
+      dpr: devicePixelRatio,
+      font_px: subRect ? parseFloat(getComputedStyle(sub).fontSize) || null : null,
+      was_playing: wasPlaying,
+      reading: playbackReading,
+      page: playbackPage,
+      ...(action ? { action } : {}),
+    };
+    const signature = JSON.stringify(body);
+    if (!force && signature === lastSignature && performance.now() - lastReportAt < REPORT_MS) return;
+    lastSignature = signature;
+    lastReportAt = performance.now();
+    const mine = ++reportSeq;
+    request('POST', '/player/report', body)
+      .then((r) => {
+        if (destroyed || mine !== reportSeq) return;
+        // A refused or missing report is not the page's retirement: before the
+        // person confirms an embedded player the command answers 403, and the
+        // reports after the confirmed job must still arrive. Only the page
+        // leaving its document or the account changing ends reporting.
+        if (r.status === 403 || r.status === 404) return;
+        if (r.body?.error === 'account_changed') { retireAccount(); return; }
+        if (r.status !== 200) return;
+        // The companion owns the band once it is ready; if it cannot be made,
+        // the page keeps drawing its ordinary subtitles.
+        const keep = r.body?.overlay_subtitles !== false;
+        if (keep !== overlaySubtitles) {
+          overlaySubtitles = keep;
+          render();
+        }
+      })
+      .catch(() => {});
+  };
+  const retireReport = () => {
+    if (reporterOff) return;
+    reporterOff = true;
+    request('POST', '/player/report', { page_url: pageUrl, navigation, player: playerId, action: 'retire' }).catch(() => {});
+  };
+  const onPlayback = (e: MessageEvent) => {
+    const m = (e.data as any)?.__vtoPlayback;
+    if (!m) return;
+    // Pass it on to deeper frames; only the player this companion captured acts.
+    document.querySelectorAll('iframe').forEach((f) => f.contentWindow?.postMessage(e.data, '*'));
+    if (m.player !== playerId || m.navigation !== navigation) return;
+    if (m.action === 'pause') {
+      wasPlaying = !video.paused;
+      playbackReading = Number.isSafeInteger(m.reading) && m.reading > 0 ? m.reading : null;
+      playbackPage = typeof m.page === 'string' && m.page ? m.page : null;
+      try { video.pause(); } catch { /* gone */ }
+    } else if (m.action === 'play') {
+      wasPlaying = null;
+      playbackReading = null;
+      playbackPage = null;
+      video.play().catch(() => {});
+    }
+    report(undefined, true);
+  };
+  window.addEventListener('message', onPlayback);
+  explain.addEventListener('click', () => report('open_select', true));
+  history.addEventListener('click', () => report('open_history', true));
+
   const render = () => {
     place();
     const t = video.currentTime * 1000;
@@ -167,6 +287,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     const text = cue?.text_ko ?? '';
     if (sub.textContent !== text) sub.textContent = text;
     sub.hidden = !text;
+    // The companion draws the band itself once it is ready; the page keeps the
+    // element laid out (visibility, not display) so its reported box stays right.
+    sub.style.visibility = overlaySubtitles ? '' : 'hidden';
+    explain.hidden = !ready;
+    history.hidden = !ready;
+    explain.disabled = !cue;
     // timeupdate fires only ~4 times a second; tick faster while playing so cues land on time.
     if (!video.paused && cues.length && !ticker) ticker = setInterval(render, 100);
     if ((video.paused || !cues.length) && ticker) {
@@ -204,12 +330,14 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (r.status === 200) {
       cues = [...(r.body.cues as Cue[])].sort((a, b) => a.start_ms - b.start_ms);
       mainMs = r.body.duration_ms || 0;
+      digest = (r.body.subtitle_version_digest as string | undefined) ?? null;
       ready = true;
       button.textContent = '다시 번역';
       button.title = '저장된 원문과 시각을 유지해 다시 번역합니다. 추가 API 비용이 발생합니다.';
       say('');
       button.disabled = false;
       render();
+      report(undefined, true);
     } else {
       say(r.body?.message ?? '자막을 아직 받을 수 없습니다.');
     }
@@ -221,9 +349,11 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   };
 
   const retireAccount = () => {
-    generation++; cues = []; ready = false; loadedJob = ''; deletionToken = null;
+    generation++; cues = []; ready = false; loadedJob = ''; deletionToken = null; digest = null;
+    overlaySubtitles = true;
     stopPolling(); button.disabled = true; render();
     say('계정 상태가 바뀌었습니다. 앱에서 영상을 다시 열어 주세요.');
+    retireReport();
   };
 
   /** One look at the job: shows its progress, or loads the subtitles once ready. */
@@ -235,7 +365,10 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (destroyed || mine !== generation) return;
     if (r.body?.error === 'account_changed') { retireAccount(); return; }
     if (r.status === 404 || r.status === 410) {
-      generation++; cues = []; ready = false; loadedJob = ''; render();
+      generation++; cues = []; ready = false; loadedJob = ''; digest = null; render();
+      // No job yet is not a retired page: the missing job hides the companion
+      // through the report itself, and a job made later reports again.
+      report(undefined, true, true);
       deletionToken = r.body?.deletion_token ?? null;
       button.disabled = false; button.textContent = '영상감지';
       if (r.status === 410) say(r.body.message);
@@ -346,7 +479,9 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
     deletedKeys.add(key);
     if (!videoKey) return;
-    generation++; cues = []; ready = false; loadedJob = ''; render(); poll();
+    // A deleted video can be made again from this page, so the companion stands
+    // down through the report, not through a permanent retirement.
+    generation++; cues = []; ready = false; loadedJob = ''; digest = null; render(); report(undefined, true, true); poll();
   };
   window.addEventListener('vto-video-deleted', invalidate);
   window.addEventListener('vto-account-changed', retireAccount);
@@ -365,6 +500,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('vto-video-deleted', invalidate);
       window.removeEventListener('vto-account-changed', retireAccount);
+      window.removeEventListener('message', onPlayback);
+      retireReport();
       host.remove();
     },
   };

@@ -1,0 +1,132 @@
+// The site page's player reports are not retired by a missing job: a video
+// whose subtitles are not made yet, or whose job was deleted, still reports
+// once a job exists. Only the page going away or the account changing ends
+// reporting for good.
+import { expect, onTestFinished, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { startPage } from '../../src/overlay/page';
+
+type Reply = { status: number; body: any };
+type Report = { subtitle_version_digest: string | null; cue_seq: number | null; action?: string };
+
+const DIGEST = 'a'.repeat(64);
+const CUE = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '저장된 자막입니다.' };
+
+function lecture() {
+  document.body.innerHTML = '';
+  document.body.style.margin = '0';
+  const video = document.createElement('video');
+  video.style.cssText = 'position:absolute;left:0;top:0;width:640px;height:360px';
+  document.body.append(video);
+  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 1 });
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 60 });
+  Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
+  onTestFinished(() => (document.body.innerHTML = ''));
+}
+
+const MISSING: { form: string; status: number; denied?: boolean }[] = [
+  { form: 'a 404 answer', status: 404 },
+  { form: 'a 410 answer', status: 410 },
+  { form: 'a deletion of the served video', status: 0 },
+  { form: 'a 403 on the report before the confirmed grant', status: 404, denied: true },
+];
+
+test('a playback acknowledgement echoes the reading session and companion page its pause named', async () => {
+  await page.viewport(1280, 800);
+  lecture();
+  const video = document.querySelector('video')!;
+  let paused = false;
+  Object.defineProperty(video, 'paused', { configurable: true, get: () => paused });
+  const reports: any[] = [];
+  const overlay = startPage({
+    top: null,
+    request: async (method, path, body: any): Promise<Reply> => {
+      if (method === 'GET' && path === '/jobs') {
+        return { status: 200, body: { job_id: 'j', video_key: 'vk', stage: 'ready', title: 'Lecture', duration_ms: 60_000, cost_krw: 0 } };
+      }
+      if (method === 'GET' && path === '/videos/vk/subtitles') {
+        return { status: 200, body: { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] } };
+      }
+      if (method === 'POST' && path === '/player/report') {
+        reports.push(body);
+        return { status: 200, body: { active: true, companion: true, overlay_subtitles: false } };
+      }
+      return { status: 404, body: {} };
+    },
+  });
+  onTestFinished(() => overlay.stop());
+  await expect.poll(() => reports.some((r) => r.subtitle_version_digest === DIGEST), { timeout: 10_000 }).toBe(true);
+  const served = reports.find((r) => r.subtitle_version_digest === DIGEST);
+  const send = (action: string, reading: unknown, page: unknown) => {
+    const before = reports.length;
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { __vtoPlayback: { action, player: served.player, navigation: served.navigation, reading, page } },
+    }));
+    return before;
+  };
+  // A pause names its reading session and companion page; the acknowledgement
+  // carries both back with the playback state from just before the pause.
+  const beforePause = send('pause', 7, 'page-a');
+  await expect.poll(() => (reports.length > beforePause ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: true, reading: 7, page: 'page-a' });
+  paused = false;
+  // A play has no session to acknowledge.
+  const beforePlay = send('play', 7, 'page-a');
+  await expect.poll(() => (reports.length > beforePlay ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: null, reading: null, page: null });
+  // A pause without a usable session or page is acknowledged as having none.
+  const beforeBare = send('pause', 0, '');
+  await expect.poll(() => (reports.length > beforeBare ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: true, reading: null, page: null });
+});
+
+test.each(MISSING)('a missing job ($form) does not stop later reports to the companion', async ({ status, denied }) => {
+  await page.viewport(1280, 800);
+  lecture();
+  let jobReady = status === 0;
+  const reports: Report[] = [];
+  const overlay = startPage({
+    top: null,
+    request: async (method, path, body: any): Promise<Reply> => {
+      if (method === 'GET' && path === '/jobs') {
+        if (!jobReady) return { status, body: { error: 'no_job' } };
+        return { status: 200, body: { job_id: 'j', video_key: 'vk', stage: 'ready', title: 'Lecture', duration_ms: 60_000, cost_krw: 0 } };
+      }
+      if (method === 'GET' && path === '/videos/vk/subtitles') {
+        return { status: 200, body: { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] } };
+      }
+      if (method === 'POST' && path === '/jobs') {
+        jobReady = true;
+        return { status: 200, body: { job_id: 'j', video_key: 'vk', stage: 'ready', reused: false } };
+      }
+      if (method === 'POST' && path === '/player/report') {
+        reports.push(body);
+        // Before the person confirms an embedded player the command refuses
+        // the page's report; that refusal must not silence the reporter.
+        if (denied && !jobReady) return { status: 403, body: { error: 'wrong_page' } };
+        // P27 hides the companion when the named job does not exist, and shows
+        // it for the served cue; the page's own subtitle follows that answer.
+        return body?.subtitle_version_digest === DIGEST
+          ? { status: 200, body: { active: true, companion: true, overlay_subtitles: false } }
+          : { status: 200, body: { active: false, companion: false, overlay_subtitles: true } };
+      }
+      return { status: 404, body: {} };
+    },
+  });
+  onTestFinished(() => overlay.stop());
+
+  if (status === 0) {
+    // A served video, then its deletion: the absence is reported, not retired.
+    await expect.poll(() => reports.some((r) => r.subtitle_version_digest === DIGEST), { timeout: 10_000 }).toBe(true);
+    window.dispatchEvent(new CustomEvent('vto-video-deleted', { detail: 'vk' }));
+    await expect.poll(() => reports.some((r) => r.subtitle_version_digest === null), { timeout: 10_000 }).toBe(true);
+  } else {
+    // The initial answer carries no job: the page reports that, without the
+    // permanent retire that used to silence every later report.
+    await expect.poll(() => reports.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(reports.some((r) => r.action === 'retire')).toBe(false);
+  }
+
+  // The page makes the job from its own button; the served cue reports again.
+  const host = document.querySelector('[data-vto="overlay"]') as HTMLElement;
+  const button = host.shadowRoot!.querySelector('[data-vto="detect"]') as HTMLButtonElement;
+  button.click();
+  await expect.poll(() => reports.some((r) => r.subtitle_version_digest === DIGEST && r.cue_seq === CUE.seq), { timeout: 10_000 }).toBe(true);
+});

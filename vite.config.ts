@@ -5,6 +5,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 
 function revision() {
   try { return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
@@ -18,5 +19,15 @@ export default defineConfig({
       name: 'wiki-build-head', content: revision(),
     }, injectTo: 'head' }],
   }],
-  build: { outDir: 'dist', emptyOutDir: true },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    // The app's screens and the app-owned companion over the site window.
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        companion: resolve(import.meta.dirname, 'companion.html'),
+      },
+    },
+  },
 });
