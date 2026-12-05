@@ -715,6 +715,58 @@ the round-14 commit "설명 읽기의 모드 갱신을 페이지 순서와 온�
 문서에서도 재생 메시지를 듣게 한다", and the round-16 commit "설명 읽기의
 재로드 잠금과 광고 세대, 주장 전 일시정지를 지킨다".
 
+## Round 17
+
+The review's F22: the playback session advanced only on advertisement
+transitions, so selection A's held Return still matched after selection B
+started and closed on the same player, and `clear()` reset the counter so a
+deleted entry's held command could match a re-created entry's fresh report.
+The fix gives every press on a player a reading-session number that the press
+pause, its claim and its Return all carry; a pause may start its session
+before its claim lands, while a play only continues the session the slot
+already holds. The command's entry binding now also captures the library
+entry (key and deletion generation) in the same slot entry as the
+advertisement generation, and both the player's saved report and the capture
+must name that entry at execution. The claim records the session, a companion
+page reload drops the departed page's sessions, and `clear()` starts over at
+0 so a held command cannot match a fresh report. Tests:
+`a_playback_belongs_to_the_players_newest_reading_session` (table),
+`a_played_resume_needs_its_reading_session_and_entry` (table, including the
+re-created entry and another entry),
+`a_return_held_across_a_later_selection_on_the_same_player_is_refused` (the
+slot scenario and the `companion_action` command path), and
+`a_return_captured_from_a_deleted_entry_cannot_resume_its_replacement`; the
+companion UI suite asserts the pause, its claim and its Return share one
+number and a later selection starts the next.
+
+The review's F13: the four receipts named `78b68f3` while the branch had
+advanced. The round-17 build was made from an isolated checkout of the
+committed reader source (`179e512`) plus the acceptance-script and diagnostic
+commits up to `c514005`, and all four runs were repeated at `c514005` with a
+clean tree. The README's Source binding section records the observed head and
+tree, the reader path set whose diff to a later reviewed head must stay empty,
+and which merged Apple commits touched (only cfg-gated or non-reader paths).
+The probe and collector changes driven by the environment are on the observed
+head: the per-monitor scale probe also reads the OS's own `scale_rel` because
+PowerShell 7.7's manifest fixes the helper window's DPI awareness, and the
+collector seeds the active job immediately before Close and repeats the
+reader's own session in the account controls.
+
+Native at `c514005` (clean tree) the four runs passed:
+`collect.mjs 8285 9435 artifacts/reader-native-final42` → PASS with
+`account_pause_session` reading 3, `account_pause_control` delivered,
+`account_held_play` `{reply:{playback:"play"},seen:[],paused:true}`,
+`dpi_probe_after.scale_rel` 1, `dpi_window.dpi` 120,
+`dpi_companion.dpr` 1.25 and `restart.calls` 4 (receipt app
+`7a5580e8…e92f328c`, 94,884,864 bytes); `late-confirmation.mjs 8286 9436
+artifacts/late-final20` → PASS; `load-finished.mjs 8287 9437
+artifacts/load-finished13` → PASS; and `browser.mjs 4995
+artifacts/reader-browser-final26` → PASS (`vto-web.exe` `740503d3…ea53df80`,
+12,767,232 bytes). The failed attempts at that source
+(`final32`/`final34`/`final40`/`final41` close-step worker race, `final33`
+scale probe, `final35`–`final39` account-step reading session) are listed in
+the README; nothing is reused from them.
+
 ## Unresolved limits
 
 The ContentLoading-on-reload conclusion is from Microsoft's documentation and
@@ -744,5 +796,17 @@ exercise the UI-thread cycle, so the focused test proves the callback returns
 while the slot is held rather than reproducing WebView2's window-query wait.
 The advertisement-transition and claim-before-pause orderings are Rust-proven
 (the fake's report lands between capture and execution); the native run cannot
-suspend a worker. The external dialog driver can still occasionally miss its
+suspend a worker. The reading-session and entry binding — successive
+selections on one player, the re-created entry, the pause before its claim —
+is likewise Rust-proven at the slot and through `companion_action`; the
+native run refreshes every reader interaction at the observed head and shows
+the companion's own press pause and its session echoed by the account
+control, but it cannot hold a command across a later selection. The
+per-monitor scale probe no longer relies on a helper window's DPI (the
+process manifest fixes its awareness): it records the OS's `scale_rel` as
+the precondition and the app window and pages as the acceptance, so the
+125% observation is from the OS scale API rather than the helper's
+virtualized DPI. The evidence commit after the observed head adds only this
+page, the README and the copied receipts; the Source binding's reader-path
+diff stays empty. The external dialog driver can still occasionally miss its
 posted click; such a run is repeated from the same clean head.

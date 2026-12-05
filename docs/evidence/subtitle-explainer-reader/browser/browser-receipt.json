@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-04T23:21:50.770Z",
+  "at": "2026-12-05T03:31:40.620Z",
   "base": "http://127.0.0.1:4995",
   "youtube": "https://www.youtube.com/watch?v=kCc8FmEb1nY",
   "checks": {
@@ -25,7 +25,7 @@
     "created": {
       "status": 200,
       "body": {
-        "job_id": "5a313e37-ac5a-406f-9e10-2a6c15fef1b6",
+        "job_id": "e9958a3f-7aa6-428b-a7b4-b1d5fdef4a42",
         "reused": false,
         "stage": "downloading",
         "video_key": "kCc8FmEb1nY"
@@ -98,23 +98,23 @@
     }
   },
   "source": {
-    "head": "78b68f30ef4c585c5c3d8c6dc2ae81921fc9c29c",
-    "tree": "56d710f7c0f85ad4963756086e2e927b62c3c23e",
+    "head": "c514005ce53fdea84a9641c374d6233ca62ad264",
+    "tree": "c61344343c0b94d27c7dcd83e82a2b95b38178af",
     "dirty": []
   },
   "executable": {
     "path": "./target/debug/vto-web.exe",
-    "sha256": "50b8538a0ae5aea689dd1fb253ed0c85ebfd84d200d0e33bb65e35122d908600"
+    "sha256": "740503d30832012122f91a86714a6afd03e09f73a5e04cd32358a113ea53df80"
   },
   "build": {
-    "head": "78b68f30ef4c585c5c3d8c6dc2ae81921fc9c29c",
-    "pid": 24064
+    "head": "c514005ce53fdea84a9641c374d6233ca62ad264",
+    "pid": 19540
   },
-  "stand_in": "http://127.0.0.1:26278",
+  "stand_in": "http://127.0.0.1:16549",
   "captures": {
     "browser-1280-before.png": "1569083dacf83072553676659d5a0143ea467207524a420a7289f48ae5c9759f",
     "browser-384-before.png": "9aefe3ba405dd8ecb3a37b56d3368ff71cd97428f28b80288e6a7a992652ab03",
-    "browser-1280-after.png": "b24572975cec183df51184657ec0ad1fea89f79bea7ae353a65a945179671f4a",
+    "browser-1280-after.png": "0b10751ff3c1a7b543b53fd29a18ee97a668f62665b4b6bcc27bb8b154c17350",
     "browser-384-sheet.png": "67e9629507a8e8d83437024099512f6933e729493218181b9f9ac9e00b2a7e28",
     "browser-384-collapsed.png": "5282129a0abbde65e2354550c9a35892f84ef6043afab5bd4b91652cc85d4de8"
   }

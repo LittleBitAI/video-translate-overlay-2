@@ -11,24 +11,72 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8275 9425 artifacts/reader-native-final31` | `78b68f3` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8276 9426 artifacts/late-final19` | `78b68f3` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8277 9427 artifacts/load-finished12` | `78b68f3` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final25` | `78b68f3` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/reader-native-final42` | `c514005` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final20` | `c514005` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished13` | `c514005` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final26` | `c514005` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `aa440c5d…e8a29449`, 94,877,184 bytes;
-`vto-web.exe` `50b8538a…2d908600`, 12,766,208 bytes) and record the head the
+(`video-translate-overlay.exe` `7a5580e8…e92f328c`, 94,884,864 bytes;
+`vto-web.exe` `740503d3…ea53df80`, 12,767,232 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`78b68f3`). All scripts start their own loopback stand-ins and seed a
+`c514005`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
-profile. All four runs passed on their first attempt at this head; the failed
-attempts recorded in earlier rounds (`final27`/`final28` collector assertions,
-`final29` foreground capture, `late-final17` unprocessed dialog click) belong
-to the previous head and nothing is reused from them.
+profile. The runs were made from an isolated checkout of `c514005` so the
+branch's concurrently synchronized Apple documentation commits could not make
+the tree dirty during a run; the source and binaries are the ones above. The
+failed attempts at this source head are recorded here so none of them is
+reused: `final32`/`final34`/`final40`/`final41` failed the close step because
+the job worker resolved the seeded active row before the window was closed
+(the script now seeds it immediately before Close); `final33` failed the
+per-monitor scale probe, whose helper window reports the system DPI under
+PowerShell 7.7's manifest even after the OS scale changes (the probe now also
+reads the OS's own `scale_rel` and the app's window DPI and
+`devicePixelRatio` remain the acceptance); `final35` and `final37`/`final38`
+failed the account step because the script's raw P28 pause had no reading
+session (the playback command now names the companion's own session), and
+`final36`/`final39` were diagnostics of that step. Every script failure still
+wrote its receipt with its steps and error; none of those receipts is in
+`windows/`.
+
+## Source binding
+
+The runtime observations name the code they were made from, not a source
+range a later merge can silently diverge from:
+
+- The observed head is `c514005ce53fdea84a9641c374d6233ca62ad264` (tree
+  `c61344343c0b94d27c7dcd83e82a2b95b38178af`); the four receipts record it as
+  `source.head`, `dirty: []`, and the executable's embedded build head equals
+  it. The round-17 reader fix is `179e512` (the reading-session and
+  library-entry binding); `179e512` is an ancestor of the observed head, and
+  the commits between them change only the acceptance scripts, the
+  accepted-playback log line and their documentation.
+- The reader source paths are `src/companion/`, `src/ui/explainer/`,
+  `src/ui/api.ts`, `src/overlay/`, `src-tauri/src/app.rs`,
+  `src-tauri/src/companion.rs`, `src-tauri/src/commands.rs`,
+  `src-tauri/src/lib.rs`, `src-tauri/src/web.rs`,
+  `src-tauri/capabilities/companion.json`, `companion.html`,
+  `vite.overlay.config.ts`, and the reader and watch UI tests. The binding to
+  a later reviewed head is the empty diff over those paths:
+
+  ```
+  git diff --stat c514005..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
+  ```
+
+  The evidence commit that adds this file, and the branch's concurrently
+  synchronized Apple documentation/evidence commits, add no reader source or
+  test change after `c514005`; the command prints nothing.
+- From the previous observed head `78b68f3` to `179e512`, the merged Apple
+  commits touched `src-tauri/src/app.rs` and `commands.rs` only by
+  `#[cfg(windows)]`/`#[cfg(desktop)]` attributes and iOS capability
+  registration (which compile identically on Windows) and
+  `src/ui/Library.svelte` (not a reader path). The previous head's reusable
+  observations are therefore the geometry surfaces — the fullscreen and
+  per-monitor DPI captures and the loopback fixtures' shapes — while every
+  reader interaction was observed again at `c514005` in the four runs above.
 
 ## Browser captures
 
@@ -188,12 +236,14 @@ The receipt for the run records:
   closed the reader and left the player paused, and the companion's `ready`
   action invoked after the sign-out delivered nothing — the band and reader
   stayed absent (`account_ready_replay`), because the cached report belonged
-  to the retired account; a pause for the player the slot last showed was
-  delivered while the account was current (`account_pause_control`), and
-  after the sign-out the P28 `play` for that same player returned
-  `{"playback":"play"}` but no `__vtoPlayback` message reached the page and
-  the video stayed paused (`account_held_play`) — its captured account,
-  companion document or reading session was no longer current;
+  to the retired account; a pause for the player the slot last showed,
+  echoing the reading session that player's own press named
+  (`account_pause_session`, reading 3), was delivered while the account was
+  current (`account_pause_control`), and after the sign-out the P28 `play`
+  for that same session returned `{"playback":"play"}` but no
+  `__vtoPlayback` message reached the page and the video stayed paused
+  (`account_held_play`) — its captured account, companion document or
+  reading session was no longer current;
 - the press pause the companion sends before its mode claim is delivered for
   the player's own accepted session (the early P28 `pause`/`play` steps and
   each drag's pause act on the page). The delayed-report-before-claim race
@@ -201,6 +251,19 @@ The receipt for the run records:
   `a_claim_restores_the_owner_a_delayed_report_took_before_it_landed`, which
   sends the pause between the delayed report and the claim and requires the
   captured player to receive it;
+- the pause, its claim and the Return of one reading session name the same
+  session number, and a later press starts the next one, so a Return held
+  across a later selection on the same player is refused and the later
+  session's Return is delivered: `a_playback_belongs_to_the_players_newest_reading_session`
+  (the shared rule), `a_played_resume_needs_its_reading_session_and_entry`
+  (the slot's document/account/entry/reading table),
+  `a_return_held_across_a_later_selection_on_the_same_player_is_refused`
+  (the finding's ordering at the slot and through `companion_action`'s
+  command path), and `a_return_captured_from_a_deleted_entry_cannot_resume_its_replacement`
+  (the entry generation captured at the command's entry). The companion
+  assigns the number: `tests/ui/companion.test.ts` asserts one pause and its
+  claim and Return share it, and that two selections on the same player name
+  different sessions;
 - the advertisement-transition ordering is Rust-proven by
   `an_advertisement_transition_advances_the_players_session` and
   `a_queued_return_cannot_play_after_an_advertisement_starts_or_ends`; the
@@ -219,14 +282,21 @@ The receipt for the run records:
   `after-fullscreen-composite.png` and `after-dpi-native.png`, which are the
   desktop compositor's captures of the site window and its companion together.
 - The 125% test used the second monitor's real per-monitor scale through
-  DisplayConfig; the scale was restored to 100% and the receipt records the
-  restored probe (`dpi_probe_restored` 96).
+  DisplayConfig. The receipt records the OS's own scale beside the probe
+  window's DPI: `dpi_probe_before.scale_rel` 0, `dpi_scale.requested` 1,
+  `dpi_probe_after.scale_rel` 1 and `dpi_probe_restored.scale_rel` 0. The
+  probe's helper window reports the process DPI awareness (system under
+  PowerShell 7.7's manifest) and stays at 96 even after the scale changes, so
+  the acceptance is the OS scale plus the site window's DPI 120 and both
+  pages' `devicePixelRatio` 1.25, which the receipt also records.
 - The browser capture uses a local iframe stub in place of YouTube's embed
   page; the app's embed path (iframe, postMessage, pause/resume commands) is
   the production one.
 - The evidence commit differs from the built head only in documentation
-  (`docs/evidence` and the research page's observed result); the executable
-  hashes and embedded build head above name the code that ran.
+  (`docs/evidence` and the research page's observed result); the reader
+  source paths are identical to the ones the binaries were built from (see
+  Source binding), and the executable hashes and embedded build head above
+  name the code that ran.
 - A confirmation does not survive an app restart or a new site document: a
   reload, link, redirect or history navigation revokes it before the new
   document's scripts run, and a reloaded embedded player asks the dialog again
@@ -255,8 +325,9 @@ The receipt for the run records:
   cover the reload-with-dialog and finished-load orderings. The companion
   page reload handoff and the playback ownership are proven at the slot by
   `a_reloaded_companion_page_takes_over_while_the_departed_pages_updates_are_stale`,
-  `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads` and
-  `a_played_resume_needs_its_page_account_and_player`, and exercised natively
+  `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads`,
+  `a_played_resume_needs_its_reading_session_and_entry` and the two held
+  reading-session orderings above, and exercised natively
   after the first reader closes (`reload_band`/`reload_reader`) and after the
   sign-out (`account_held_play`). The native run cannot hold a worker across
   the retirement, so the held ordering itself is the Rust test; the native
