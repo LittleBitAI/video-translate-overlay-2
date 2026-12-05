@@ -153,13 +153,16 @@ try {
   const site = await sitePage(pages);
 
   // F11: with a job running, closing the site window only hides it; opening
-  // the video again must show the window, not just its loaded page.
-  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture)], { stdio: 'inherit' });
+  // the video again must show the window, not just its loaded page. The row
+  // goes in right before the close: the job worker polls, and a row that waits
+  // through the overlay check can be resolved (and failed) before the close
+  // looks for an active job.
   await until(() => shadow(site, '[data-vto="detect"]'), (v) => v, 'site overlay before close');
   const beforeClose = display('-Action', 'info', '-Title', '영상');
   if (beforeClose.found === false) throw new Error('the site window was not found');
   receipt.steps.window_before_close = { visible: beforeClose.visible, dpi: beforeClose.dpi, bounds: beforeClose.bounds };
   if (!beforeClose.visible) throw new Error('the site window started hidden');
+  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture)], { stdio: 'inherit' });
   display('-Action', 'close', '-Title', '영상');
   await until(async () => display('-Action', 'info', '-Title', '영상'), (w) => w.found !== false && !w.visible, 'site window hidden by Close', 15_000);
   receipt.steps.window_hidden_by_close = true;
