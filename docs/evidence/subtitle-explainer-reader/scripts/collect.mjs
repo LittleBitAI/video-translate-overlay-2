@@ -682,7 +682,14 @@ try {
   // The dialog-open-across-a-reload ordering has its own focused run:
   // late-confirmation.mjs, so this long flow never leaves a modal prompt behind.
 
-  // Account retirement closes the reader and leaves the player paused.
+  // Account retirement closes the reader and leaves the player paused. The
+  // embedded flow left its history reader open; close it first, so the page's
+  // opener starts the site player's own reading session instead of being
+  // ignored as another player's report while the reader covers the video.
+  if (await companion.evaluate(() => !!document.querySelector('[data-feature="explanation-reader"]'))) {
+    await companion.getByRole('button', { name: '설명 닫기' }).click();
+    await until(() => companion.evaluate(() => !document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader closed before the account check');
+  }
   await site.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.2; v.play(); });
   await site.locator('[data-vto="explain"]').click();
   await until(() => companion.evaluate(() => !!document.querySelector('[data-feature="explanation-reader"]')), (v) => v, 'reader before account change');
@@ -695,7 +702,7 @@ try {
   // controls below repeat that session, so the captured identity is the slot's
   // own and the refusal below can only be the retirement.
   const sessionPause = await companion.evaluate(({ player, navigation }) => {
-    return window.__actions.find((a) => a.action === 'pause' && a.player === player && (a.navigation ?? 0) === navigation && a.reading > 0) ?? null;
+    return window.__actions.filter((a) => a.action === 'pause' && a.player === player && (a.navigation ?? 0) === navigation && a.reading > 0).at(-1) ?? null;
   }, signOutPlayer);
   if (!sessionPause) throw new Error(`the reader press named no reading session: ${JSON.stringify({ signOutPlayer })}`);
   // A pause for that player is delivered while the account is current. The
