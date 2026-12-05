@@ -1,10 +1,11 @@
 # Subtitle reader: execution evidence
 
-Part 3 of the four-part subtitle explainer: right-drag selection, the shared
-reader, Windows companion playback and the app-owned watch screen. The Windows
-and app-owned surfaces were driven for real; the browser captures render the
-same built screens in Chromium. Nothing here was sent to Gemini: the only
-"model" was the loopback stand-in, so the run cost nothing from the shared
+Parts 3 and 4 of the four-part subtitle explainer: right-drag and touch
+selection, the shared reader, Windows companion playback, the app-owned watch
+screen, and the Android companion over native playback. The Windows, Android
+emulator and Galaxy surfaces were driven for real; the browser captures render
+the same built screens in Chromium. Nothing here was sent to Gemini: the only
+"model" was the loopback stand-in, so the runs cost nothing from the shared
 budget and used no personal key or profile.
 
 ## What ran
@@ -15,6 +16,8 @@ budget and used no personal key or profile.
 | Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final22` | `6c88c27` | `PASS`; `windows/late-confirmation.json` |
 | Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished15` | `6c88c27` | `PASS`; `windows/load-finished.json` |
 | Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final29` | `6c88c27` | `PASS`; `browser/browser-receipt.json` |
+| Android emulator (x86_64, Android 16, API 36) | `node docs/evidence/subtitle-explainer-reader/scripts/android.mjs emulator-5556 8790 9301 artifacts/android-acceptance-emulator-final4 src-tauri/gen/android/app/build/outputs/apk/x86_64/debug/app-x86_64-debug.apk emulator` | `6f631a3` | `PASS`; `android-emulator/receipt.json` |
+| Galaxy SM-G996N (Android 15, API 35, arm64-v8a) | `node docs/evidence/subtitle-explainer-reader/scripts/android.mjs R3CR60QPS2J 8790 9302 artifacts/android-acceptance-galaxy-final2 src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk device` | `6f631a3` | `PASS`; `android-galaxy/receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
 (`video-translate-overlay.exe` `36b500d3…33590b71`, 94,891,520 bytes;
@@ -45,6 +48,90 @@ document and counter); and `final36`/`final39` were diagnostics of that step.
 Every script failure still wrote its receipt with its steps and error; none of
 those receipts is in `windows/`.
 
+## Android
+
+The fourth part hosts the same shared reader in an app-owned bundled-content
+WebView over Android playback (`CompanionView.kt`). The activity's view
+hierarchy carries it above the normal Tauri webview and above the
+`WebChromeClient` fullscreen video view; the page's assets come only from
+`WebViewAssetLoader`, every other request and every navigation is refused, and
+Rust is reached through one `WebMessageListener` whose eight commands are
+whitelisted in `src-tauri/src/bridge.rs`. The site page and its frames have no
+such channel. The page keeps drawing its own subtitle while the reader is
+closed, so the video underneath is never replaced by a separate reading route.
+
+The Android runs drive the installed app through its own WebView debugging
+protocol over adb, with the same loopback lecture and Gemini stand-in as the
+Windows runs: no network host and no personal key, and the shared ledger stays
+at US$4.989023 remaining. Both receipts record `build_head == source.head`
+`6f631a3`, the installed APK's SHA-256 and `restored: true` (the isolated
+verification data folder is detached afterwards; the Galaxy's own library, key
+and sign-in are not touched). Their `source.dirty` names only this record's own
+files and the acceptance script (`docs/evidence/subtitle-explainer-reader/`,
+`scripts/android.mjs` and `src-tauri/README.md`); no compiled application
+source path differs from `6f631a3`.
+
+The emulator (Android 16, 1080×2400, 360×800 CSS) and the Galaxy SM-G996N
+(Android 15, 1080×2400, 384×853 CSS) ran the same steps:
+
+- a single tap on the displayed cue opened nothing and spent nothing; double
+  tap paused the video and opened the enlarged frozen cue in the bottom sheet,
+  each term its own target; one term tap made exactly one model call;
+- the process diagram stepped to `현재 단계: 2`, the Softmax slider moved the
+  temperature to `5.0` and the probabilities changed, and the gradient
+  demonstration stepped to `단계 1, x = 1.800` — the three custom programs ran
+  in the sandbox, one active at a time, and each control changed only its own
+  demonstration;
+- a non-terminating visual program showed the reader's fallback, and its
+  trusted `닫기` still worked 2.2 s after the tap (the sandbox deadline);
+- phrase mode picked the first and last term without spending, then one
+  submit spent once;
+- a real screen tap raised the system keyboard over the sheet; the typed
+  follow-up reached the field, `보내기` stayed visible (the page viewport
+  shrank from 853 to 495 CSS px on the Galaxy), and one send made one call
+  and showed the stored answer. On Android 15 the window is not resized for
+  the IME; the companion sizes the page above the keyboard (`c977cbd`), and
+  `03b-reader-keyboard-device.png` shows the sheet's send and return controls
+  above the keyboard;
+- Return resumed the same player; Back closed the reader first and left
+  playback paused; over fullscreen the first Back kept the fullscreen element
+  and the second exited it;
+- backgrounding the app kept the open reader on its frozen cue, and the paused
+  video did not resume when the activity came back (`background`);
+- replacing the page's `<video>` element retired the reader bound to the old
+  player (`old_reader_retired: true`); the replacement took the slot only once
+  the reader was closed, and a fresh double tap paused it and Return resumed
+  that player (`player-replacement`);
+- rotation kept the frozen selection: the sheet became the side panel in
+  landscape and the sheet again in portrait;
+- after an app restart the reader reopened the stored answer with no model
+  call; the overlay's history control listed five entries and reopened one
+  without spending (`restart-and-history`, `history_spent: false`);
+- a provider error showed the reader's alert; the missing key showed its
+  message and `설정으로 가기` navigated the one window to
+  `http://tauri.localhost/preferences` while the companion stayed loaded;
+- the site page's `video_explanations` was refused by the capability ACL, its
+  frame had no bridge and no IPC, the companion refused `put_api_key` and its
+  fetch to `https://example.com` failed (`blocked: Failed to fetch`; every
+  non-bundled request is answered 403);
+- signing out retired the open reader; deleting the video retired it and the
+  reopened page showed no cue.
+
+### Device and emulator observations
+
+The Galaxy receipt's `device.kind` is `device` (SM-G996N, Android 15, arm64);
+the emulator's is `emulator` (sdk_gphone64_x86_64, Android 16, x86_64). In each
+run's 24 captures, `*-device.png` is the device's own screen (`adb exec-out
+screencap`), while the other PNGs are the companion WebView's surface over CDP,
+so they show the page without the system bars and the keyboard. The Galaxy's
+own screen shows the sheet over the paused video, the keyboard over the sheet,
+and the fullscreen reader above the video. The gestures are adb-injected touch
+and key events at the screen's coordinates, not a person's hand: they exercise
+the production input paths but are not a manual usability review. The phone was
+left on its normal profile with the debug build installed (same application id
+and debug signing key, version 0.1.10); the release update path can replace it
+without losing data.
+
 ## Source binding
 
 The runtime observations name the code they were made from, not a source
@@ -62,6 +149,27 @@ range a later merge can silently diverge from:
   its observed head `c514005` are ancestors; the commits from `c514005` to
   `6c88c27` change the reader source, the acceptance script and their
   documentation, and no runtime result is reused from an earlier head.
+- The Android receipts name `6f631a310ff2d5f844a44c4beb13b1f871868f18`
+  (tree `d33605cfdda5660787b08cdd3237c22778f1fc5e`) as `source.head`, and
+  each APK's embedded build head equals it (`build.agrees: true`); their
+  `source.dirty` lists name only this record and its acceptance script. The
+  x86_64 APK is
+  `0c49e463564e702ed4555e2d4346c6dac0926191f6dbea3bd1f9fef7d8abaa27`
+  (555,525,307 bytes) and the arm64 APK is
+  `e7a86262cdeb686315978a03d9be66deecef7ef58ffd0bb5ac674f09ebd2221e`
+  (550,856,393 bytes). The Android reader paths this part changed — `src/companion/`,
+  `src/ui/explainer/`, `src/overlay/`,
+  `src-tauri/src/{android,app,bridge,lib,screens}.rs`,
+  `src-tauri/gen/android/app/src/main/java/dev/vto/overlay/`,
+  `src-tauri/gen/android/app/build.gradle.kts`,
+  `src-tauri/gen/android/app/src/main/AndroidManifest.xml`,
+  `tests/ui/companion-android.test.ts`, `tests/overlay/reporter.test.ts` —
+  reached `6f631a3` through the implementation commit `27db88f` and its three
+  follow-ups (`e8a06f4` seeds only the verification profile; `c977cbd` sizes
+  the page above the keyboard; `6f631a3` adds the background and replacement
+  acceptance steps). The evidence commit that adds this record changes only
+  `docs/evidence`, `src-tauri/README.md` and the acceptance script, so the
+  diff over those source paths from `6f631a3` to the evidence head is empty.
 - The reader source paths are `src/companion/`, `src/ui/explainer/`,
   `src/ui/api.ts`, `src/overlay/`, `src-tauri/src/app.rs`,
   `src-tauri/src/companion.rs`, `src-tauri/src/commands.rs`,
@@ -425,6 +533,23 @@ The receipt for the run records:
   native run exercises the ordinary player lifecycle and the video-deletion
   event, and its configured-embed steps alternate the lecture page's own
   overlay with the embedded player under one document (which exercises the
-  rule that losing the slot to another reporter does not close it); the
-  `<video>`-element swap between two overlay mounts itself is Rust-proven.
-- The Android task's reader integration is not covered here.
+  rule that losing the slot to another reporter does not close it). The
+  Android run swaps the `<video>` element while the reader is open
+  (`player-replacement`): the old player's own retirement closes the reader
+  bound to it, and the replacement takes the slot only after that close, then
+  a fresh selection pauses and resumes it. A retirement or report held across
+  that swap remains what the Rust tests above prove, not a timed native
+  suspension.
+- The Android model replies, usage and costs are the loopback stand-in's; they
+  show the interface, not model quality or billing. The gestures, rotation,
+  Back, the keyboard and the background/foreground step are adb-injected
+  (`input tap`, `input text`, `settings put system user_rotation`, `input
+  keyevent KEYCODE_BACK`, `input keyevent KEYCODE_HOME` and an activity
+  start), and the keyboard was raised by the injected tap on the field; the
+  player replacement is a scripted DOM `<video>` swap. The run does not
+  measure how the app feels in a person's hand. The `*-device.png` captures are the
+  device's own screen; the other Android PNGs are one WebView's surface over
+  CDP. The forced visual timeout is the sandbox's own deadline (2.2 s
+  observed), not a device thermal or memory stall. The Android run's model
+  calls went to the stand-in through the loopback address, so they cost
+  nothing and used no key; the ledger was read, not changed.

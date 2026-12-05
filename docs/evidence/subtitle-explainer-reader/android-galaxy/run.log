@@ -1,0 +1,29 @@
+Android reader fixture ready on 127.0.0.1:8790
+[ok] environment: {"device":"device","model":"SM-G996N","release":"15","sdk":35,"reverse":"tcp:8790"}
+C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\android-acceptance-galaxy-final2\profile
+C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\android-acceptance-galaxy-final2\profile\data\app.sqlite3: 1 file pushed, 0 skipped. 111.7 MB/s (53248 bytes in 0.000s)
+C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\android-acceptance-galaxy-final2\profile\data\gemini_base_url.txt: 1 file pushed, 0 skipped. 0.1 MB/s (21 bytes in 0.000s)
+[ok] build: {"build_head":"6f631a310ff2d5f844a44c4beb13b1f871868f18","source_head":"6f631a310ff2d5f844a44c4beb13b1f871868f18","agrees":true}
+[ok] account: {"state":"signed_out","generation":1,"key_set":true}
+[ok] missing-key: {"error":"설정에서 Gemini API 키를 먼저 넣어 주세요. 설정으로 가기","recovery":true,"settings":{"url":"http://tauri.localhost/preferences","settings":true},"companion_loaded":true}
+[ok] page: {"url":"http://127.0.0.1:8790/saved.mp4","viewport":{"w":384,"h":853,"dpr":2.8125}}
+[ok] single-tap: {"reader_after_single_tap":false,"calls_after_single_tap":0}
+[ok] double-tap: {"open":true,"terms":["저장된","어텐션","자막입니다."],"selection":"“저장된 어텐션 자막입니다.” 0:00","sheet":true,"panel":true,"paused":true}
+[ok] three-demonstrations: {"calls":1,"demos":{"process":{"text":"요청 처리 과정 1. 요청 수신 Uvicorn이 소켓에서 읽습니다.2. ASGI 호출 앱으로 넘깁니다.3. 라우팅 시그니처로 값을 준비합니다.4. 응답 결과를 돌려줍니다.현재 단계: 1이전다음","activate":false},"softmax":{"text":"Softmax 온도 z=2z=1z=0z=-10.6439140.2368830.0871440.032059온도 1.0","activate":false},"gradient":{"text":"경사 하강 xn+1=xn
+[ok] follow-up: {"ime_shown":true,"typed":"why","send_visible":true,"layout":{"inner_h":495,"visual_h":495.6444396972656,"send_top":371,"send_bottom":415},"calls":2}
+[ok] phrase: {"paused_after_back":true,"selection":"“저장된 어텐션 자막입니다.” 0:00","calls":3}
+[ok] visual-timeout: {"fallback":true,"elapsed_ms":2268,"trusted_close":true}
+[ok] return-and-back: {"resumed":true,"paused_after_back":true}
+Warning: Activity not started, its current task has been brought to the front
+[ok] background: {"open_before":true,"open_after":true,"paused_after_resume":true}
+[ok] player-replacement: {"old_reader_retired":true,"paused":true,"resumed":true}
+[ok] rotation: {"portrait_sheet":true,"landscape_sheet":false,"selection_kept":true,"open_after":true}
+[ok] fullscreen: {"side_panel":true,"paused":true,"reader_closed_first":true,"still_fullscreen":true,"paused_after_back":true}
+[ok] restart-and-history: {"calls":5,"entries":5,"history_spent":false,"history_button":true}
+[ok] provider-error: {"error":"Gemini에 닿지 않아 설명하지 못했습니다. 잠시 뒤에 다시 시도해 주세요. 다시 시도"}
+[ok] isolation: {"site":{"bridge":"undefined","site_spend":"video_explanations not allowed on window \"main\", webview \"main\", URL: http://127.0.0.1:8790/saved.mp4\n\nallowed on: [windows: \"main\", URL: local]\n\nreferenced by: capability: main, permission: allow-vid","frame_bridge":"undefined","frame_ipc":"unde
+[ok] account-change: {"status":{"email":null,"error":null,"generation":2,"state":"signed_out","sync_ready":false},"reader_closed":{"open":false,"terms":[],"selection":null,"sheet":null,"panel":false}}
+[ok] video-deletion: {"reader_closed":{"open":false,"terms":[],"selection":null,"sheet":null,"panel":false},"cue_after_reopen":"","video_key":"84e561c7e600b10bc4f45ab9ca05fc4a8d6784380983fb82ecb842baf634bcf3"}
+receipt: C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\android-acceptance-galaxy-final2\receipt.json
+
+[exited with code 0]

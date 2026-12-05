@@ -492,25 +492,27 @@ try {
 }
 
 try {
-  // The page swaps its <video> for a new element while the reader is open: the
-  // stale player's reader stays as it was, and after closing, a new selection
-  // binds to the replacement and its Return resumes that player.
+  // The page swaps its <video> for a new element while the reader is open.
+  // The old overlay retires with its player, and the app accepts that
+  // retirement only for the player the slot shows, so the reader bound to the
+  // replaced player is stale UI and closes; the replacement cannot inherit
+  // its pause or Return. The replacement then takes the slot while the reader
+  // is closed, and a fresh selection pauses and resumes it.
   const site = await sitePage();
   const c = await doubleTap(site);
+  const before = await reader(c);
+  if (!before.open) throw new Error('the reader did not open on the player to replace');
   await site.evaluate(() => {
     const old = document.querySelector('video');
     old.replaceWith(old.cloneNode(false));
   });
-  await sleep(1500);
-  const kept = await reader(c);
-  if (!kept.open) throw new Error('replacing the player closed the reader');
-  await closeByBack();
+  const retired = await until(() => reader(c), (r) => !r.open, 'the replaced player\'s reader retired');
   await play(site);
   const c2 = await doubleTap(site);
   const paused = await until(() => site.evaluate(() => document.querySelector('video').paused), (v) => v === true, 'paused on the replacement');
   await c2.locator('[data-feature="explanation-return"]').click();
   const resumed = await until(() => site.evaluate(() => !document.querySelector('video').paused), (v) => v === true, 'resume of the replacement player');
-  record('player-replacement', { reader_kept: kept.open, paused, resumed });
+  record('player-replacement', { old_reader_retired: !retired.open, paused, resumed });
 } catch (e) {
   fail('player-replacement', e);
 }
