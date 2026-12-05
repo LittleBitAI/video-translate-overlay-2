@@ -116,6 +116,20 @@ jobs:
           git rev-parse HEAD > artifacts/apple/source.txt
       - name: Check physical iPhone Rust target
         run: cargo check --locked -p video-translate-overlay --lib --no-default-features --features app --target aarch64-apple-ios
+      - name: Prepare unsigned iPhone sideload candidate
+        run: |
+          npm run tauri -- ios build --debug --target aarch64 --features app --ci --no-sign -- --no-default-features
+          ipa=$(find src-tauri/gen/apple -name '*.ipa' -type f -print -quit)
+          test -n "$ipa"
+          version=$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")
+          cp "$ipa" "artifacts/apple/candidate-$version-ios-unsigned.ipa"
+          shasum -a 256 "artifacts/apple/candidate-$version-ios-unsigned.ipa" > artifacts/apple/SHA256SUMS.txt
+          app=$(find src-tauri/gen/apple -path '*.xcarchive/Products/Applications/*.app' -type d -print -quit)
+          test -n "$app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -archs "$app/$binary" | grep -x arm64
+          xcrun vtool -show-build "$app/$binary" | tee artifacts/apple/device-platform.txt
+          grep -E 'platform IOS$' artifacts/apple/device-platform.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
