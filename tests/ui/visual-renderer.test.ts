@@ -150,6 +150,14 @@ test('narrow and wide layouts keep the visual inside the page', async () => {
 });
 
 test('a rejected visual shows its caption, fallback text and a trusted retry that still responds', async () => {
+  const Base = globalThis.Worker;
+  let workers = 0;
+  vi.stubGlobal('Worker', class extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      workers++;
+    }
+  });
   open = mountAnswer([visual('rejected', BAD_TAG, null, { caption: '잘못된 그림', fallback: '이 그림은 표시할 수 없습니다.' })]);
   const root = open.target;
   await wait(() => expect(textOf($(root, '[data-visual-id="rejected"]')!)).toContain('이 그림은 표시할 수 없습니다.'));
@@ -158,7 +166,8 @@ test('a rejected visual shows its caption, fallback text and a trusted retry tha
   const retry = $(root, '[data-visual-id="rejected"] button')! as HTMLButtonElement;
   expect(textOf(retry)).toBe('다시 시도');
   await userEvent.click(retry);
-  await wait(() => expect($(root, '[role="status"]')).toBeTruthy());
+  await wait(() => expect(workers).toBe(2));
+  await wait(() => expect(textOf($(root, '.vto-visual-fallback')!)).toContain('이 그림은 표시할 수 없습니다.'));
 });
 
 test('closing, switching and failure release workers, listeners and object URLs', async () => {

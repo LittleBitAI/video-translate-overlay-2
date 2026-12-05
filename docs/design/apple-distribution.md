@@ -97,7 +97,13 @@ membership. No Apple signing secrets were configured in repository Actions.
 Mac bundles explicitly use ad-hoc signing; this does not provide notarization
 or publisher verification, and users must approve the downloaded app in macOS
 Privacy & Security. No automatic removal of quarantine attributes is provided.
-iPhone general distribution is unavailable under this constraint. Simulator
-verification can continue without membership, but must not be announced as an
-installable iPhone release. Version `0.1.9` remains unchanged until a verified
+iPhone TestFlight/App Store distribution is unavailable under this constraint.
+An experimental unsigned IPA could instead be self-signed by each installer
+using a regular Apple ID and a tool such as
+[AltStore Classic](https://github.com/altstoreio/FAQ/blob/main/altstore-pal-v.-altstore-classic.md)
+or [Sideloadly](https://sideloadly.io/index.html). This requires a computer and,
+with free signing, renewal every seven days; capabilities may be limited. It
+needs explicit release-channel labeling and a real-device installation test.
+No such IPA has been prepared or verified yet. Simulator verification can
+continue without membership. Version `0.1.9` remains unchanged until a verified
 candidate is ready; no new approved tag or release is created by this workflow.

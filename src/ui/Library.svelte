@@ -344,7 +344,7 @@
             {#if video.versions && video.versions.length > 1}
               <label class="flex flex-col gap-2 text-sm">
                 저장된 자막 {video.versions.length}개 · 선택한 뒤 영상을 다시 열어 주세요
-                <select class={input} aria-label={`${video.title} 저장 자막 선택`} disabled={busy || video.active || video.deleting}
+                <select class={input} style="appearance: menulist-button" aria-label={`${video.title} 저장 자막 선택`} disabled={busy || video.active || video.deleting}
                   value={video.versions.find(v => v.selected)?.id ?? ''}
                   onchange={(event) => change({action:'select_translation',video_key:video.video_key,translation_id:event.currentTarget.value})}>
                   {#each video.versions as version, index}
