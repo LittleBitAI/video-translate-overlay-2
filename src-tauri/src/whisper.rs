@@ -15,18 +15,18 @@ use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextPar
 #[path = "voice.rs"]
 pub mod voice;
 
-pub const MODEL_FILE: &str = if cfg!(target_os = "android") { "ggml-base-q5_1.bin" } else { "ggml-large-v3-turbo-q5_0.bin" };
-pub const MODEL_URL: &str = if cfg!(target_os = "android") {
+pub const MODEL_FILE: &str = if cfg!(any(target_os = "android", target_os = "ios")) { "ggml-base-q5_1.bin" } else { "ggml-large-v3-turbo-q5_0.bin" };
+pub const MODEL_URL: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin"
 } else {
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
 };
-pub const MODEL_SHA256: &str = if cfg!(target_os = "android") {
+pub const MODEL_SHA256: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
     "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"
 } else {
     "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
 };
-pub const MODEL_BYTES: u64 = if cfg!(target_os = "android") { 59_707_625 } else { 574_041_195 };
+pub const MODEL_BYTES: u64 = if cfg!(any(target_os = "android", target_os = "ios")) { 59_707_625 } else { 574_041_195 };
 
 type ModelFetcher<'a> = dyn FnMut(&Path, &str, u64, &str, &mut dyn FnMut(f32)) -> Result<(), String> + 'a;
 
@@ -53,7 +53,7 @@ impl Whisper {
         let fetch = model_override.is_none();
         let path = model_override.unwrap_or_else(|| data_dir.join("models").join(MODEL_FILE));
         let voice = voice::Detector::new(&data_dir.join("models"));
-        Whisper { path, fetch, state: Mutex::new(None), language: Mutex::new(None), hint: Mutex::new(None), mobile: cfg!(target_os = "android"), voice }
+        Whisper { path, fetch, state: Mutex::new(None), language: Mutex::new(None), hint: Mutex::new(None), mobile: cfg!(any(target_os = "android", target_os = "ios")), voice }
     }
 
     /// The phone's decoding (greedy, no temperature retries, at most 4 threads)

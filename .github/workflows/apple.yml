@@ -1,0 +1,129 @@
+name: Apple verification
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apple.yml'
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'Cargo.lock'
+      - 'package-lock.json'
+  pull_request:
+    paths:
+      - '.github/workflows/apple.yml'
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'Cargo.lock'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare toolchain
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          rustup update stable --no-self-update
+          brew install ninja
+          echo "TARGET_CMAKE_TOOLCHAIN_FILE=$PWD/src-tauri/apple/whisper.toolchain.cmake" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
+      - name: Native Keychain roundtrip
+        run: cargo test --locked -p video-translate-overlay --lib platform::apple_tests -- --test-threads=1
+      - name: Build native application bundle
+        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri build --debug --bundles app --no-default-features --features app --ci"
+      - name: Capture native startup
+        run: |
+          mkdir -p artifacts/apple
+          export WIKI_NATIVE_PROFILE="$RUNNER_TEMP/vto-native-profile"
+          target/debug/bundle/macos/video-translate-overlay.app/Contents/MacOS/video-translate-overlay > artifacts/apple/startup.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          sleep 15
+          kill -0 "$app_pid"
+          screencapture -x artifacts/apple/startup.png
+          sw_vers > artifacts/apple/os.txt
+          uname -m >> artifacts/apple/os.txt
+          git rev-parse HEAD > artifacts/apple/source.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-${{ matrix.os }}
+          path: |
+            artifacts/apple/
+            target/debug/bundle/macos/*.app
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare iOS toolchain
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          rustup update stable --no-self-update
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          brew install ninja xcodegen
+          echo "TARGET_CMAKE_TOOLCHAIN_FILE=$PWD/src-tauri/apple/whisper.toolchain.cmake" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/tauri" @tauri-apps/cli@2.12.4
+          npm run build
+      - name: Generate Xcode project
+        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri ios init --ci"
+      - name: Build simulator application without distribution signing
+        run: "$RUNNER_TEMP/tauri/node_modules/.bin/tauri ios build --debug --target aarch64-sim --features app --ci -- CODE_SIGNING_ALLOWED=NO"
+      - name: Capture simulator startup
+        run: |
+          mkdir -p artifacts/apple
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          devices = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))['devices']
+          phones = [d for runtime, ds in devices.items() if '.iOS-' in runtime for d in ds if d['name'].startswith('iPhone')]
+          assert phones, 'No available iPhone simulator'
+          Path('artifacts/apple/simulator-id.txt').write_text(phones[0]['udid'], encoding='utf-8')
+          PY
+          device=$(cat artifacts/apple/simulator-id.txt)
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          app=$(find src-tauri/gen/apple -path '*Debug-iphonesimulator/*.app' -type d -print -quit)
+          test -n "$app"
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" dev.vto.overlay | tee artifacts/apple/launch.txt
+          sleep 15
+          xcrun simctl io "$device" screenshot artifacts/apple/ios-startup.png
+          xcrun simctl spawn "$device" launchctl list | grep dev.vto.overlay > artifacts/apple/process.txt
+          git rev-parse HEAD > artifacts/apple/source.txt
+      - name: Check physical iPhone Rust target
+        run: cargo check --locked -p video-translate-overlay --lib --no-default-features --features app --target aarch64-apple-ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-ios-simulator
+          path: |
+            artifacts/apple/
+            src-tauri/gen/apple/**/Debug-iphonesimulator/*.app

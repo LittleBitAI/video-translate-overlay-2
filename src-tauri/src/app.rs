@@ -635,7 +635,9 @@ impl Browser for TauriBrowser {
         return app(&self.0)?.state::<crate::android::Mobile>().open_download(url);
         #[cfg(windows)]
         return std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|e| e.to_string());
-        #[cfg(not(any(windows, target_os = "android")))]
+        #[cfg(target_os = "macos")]
+        return std::process::Command::new("/usr/bin/open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string());
+        #[cfg(not(any(windows, target_os = "android", target_os = "macos")))]
         Err("unsupported platform".into())
     }
     #[cfg(target_os = "android")]
