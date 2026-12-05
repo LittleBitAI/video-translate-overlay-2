@@ -20,6 +20,12 @@ jobs:
     timeout-minutes: 75
     env:
       CARGO_BUILD_JOBS: 3
+      # Ship a CPU baseline instead of instructions selected from the CI host.
+      GGML_NATIVE: 'OFF'
+      GGML_AVX2: 'OFF'
+      GGML_FMA: 'OFF'
+      GGML_F16C: 'OFF'
+      GGML_BMI2: 'OFF'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +60,10 @@ jobs:
           trap - EXIT
           codesign --verify --deep --strict "$RUNNER_TEMP/vto-installed/video-translate-overlay.app"
           codesign -dv "$RUNNER_TEMP/vto-installed/video-translate-overlay.app" 2> artifacts/apple/signature.txt
+          cache=$(find target/release/build -path '*whisper-rs-sys*' -name CMakeCache.txt -type f -print -quit)
+          test -n "$cache"
+          grep -E '^GGML_(NATIVE|AVX2|FMA|F16C|BMI2):[^=]+=OFF$' "$cache" > artifacts/apple/speech-build-flags.txt
+          test "$(wc -l < artifacts/apple/speech-build-flags.txt | tr -d ' ')" = 5
           shasum -a 256 artifacts/apple/*.dmg > artifacts/apple/SHA256SUMS.txt
           "$RUNNER_TEMP/vto-installed/video-translate-overlay.app/Contents/MacOS/video-translate-overlay" > artifacts/apple/startup.log 2>&1 &
           app_pid=$!
