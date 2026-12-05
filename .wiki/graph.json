@@ -24,6 +24,16 @@
    "kind": "link"
   },
   {
+   "a": "README.md",
+   "b": "docs/evidence/apple/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/apple-distribution.md",
+   "b": "docs/evidence/apple/README.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/design/backend.md",
    "b": "docs/evidence/sentence-cues/README.md",
    "kind": "link"
@@ -374,7 +384,6 @@
   "docs/design/library-verification.md",
   "docs/design/subtitle-reader.md",
   "docs/design/visual-runtime.md",
-  "docs/evidence/apple/README.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/library-rail/README.md",
   "docs/evidence/playlist-recommendations/README.md",
@@ -392,9 +401,9 @@
  ],
  "counts": {
   "docs": 55,
-  "linked": 33,
+  "linked": 34,
   "read": 3,
-  "orphans": 19,
+  "orphans": 18,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6
