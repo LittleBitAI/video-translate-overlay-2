@@ -55,6 +55,10 @@ pub struct PlayerReport {
     /// The reading session whose pause the page acknowledged, echoed from the
     /// playback message; absent when the pause did not name one.
     pub reading: Option<u64>,
+    /// The companion page instance whose pause the page acknowledged. Its
+    /// reading counter restarts with the page, so the number alone cannot tell
+    /// the current page's session from a departed page's report.
+    pub page: Option<String>,
     pub ad: bool,
     pub cue_seq: Option<i64>,
     pub digest: Option<String>,
@@ -102,6 +106,7 @@ impl PlayerReport {
             playing: raw["playing"] == true,
             was_playing: raw["was_playing"].as_bool(),
             reading: raw["reading"].as_u64().filter(|reading| *reading > 0),
+            page: raw["page"].as_str().filter(|page| valid_player(page)).map(str::to_string),
             ad: raw["ad"] == true,
             cue_seq,
             digest: raw["subtitle_version_digest"].as_str().filter(|d| d.len() == 64).map(str::to_string),
@@ -138,6 +143,7 @@ pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: Op
         "playing": report.playing,
         "was_playing": report.was_playing,
         "reading": report.reading,
+        "page": report.page,
         "ad": report.ad,
         "navigation": report.navigation,
         "player": report.player,
@@ -389,10 +395,13 @@ pub fn retire(core: &Core, owner: CompanionOwner<'_>) {
 /// The message the site page's overlay hears when the companion pauses or
 /// resumes the captured player. Every frame passes it on, so a nested player
 /// hears it too; only the player with this id and navigation acts.
-pub(crate) fn playback_script(action: &str, player: &str, navigation: u64, reading: u64) -> String {
+pub(crate) fn playback_script(action: &str, player: &str, navigation: u64, reading: u64, page: Option<&str>) -> String {
+    // The page echoes the page token back with its acknowledgement; only the
+    // validated token bytes are ever interpolated.
+    let page = page.map(|page| serde_json::to_string(page).expect("a string serializes")).unwrap_or_else(|| "null".to_string());
     format!(
-        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation},\"reading\":{reading}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
-        action = action, player = player, navigation = navigation, reading = reading
+        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation},\"reading\":{reading},\"page\":{page}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
+        action = action, player = player, navigation = navigation, reading = reading, page = page
     )
 }
 
@@ -459,6 +468,10 @@ pub fn companion_action(core: &Core, account: Option<u64>, document: u64, bindin
                 document,
                 session: binding.session,
                 reading: raw["reading"].as_u64().unwrap_or(0),
+                // The page instance that issued the command; its acknowledgement
+                // must name the same one, because reading numbers restart with
+                // the page.
+                page: raw["page"].as_str().filter(|page| valid_player(page)),
                 video,
             });
             Ok(json!({"playback": action}))
@@ -877,7 +890,7 @@ mod tests {
         capture.subtitle = Arc::new(Mutex::new(false));
         let reports = capture.reports.clone();
         core.svc.browser = Box::new(capture);
-        let reply = sent(&core, None, None, &raw(&digest, json!({"was_playing": true}))).unwrap();
+        let reply = sent(&core, None, None, &raw(&digest, json!({"was_playing": true, "reading": 3, "page": "page-a"}))).unwrap();
         assert_eq!(reply, json!({"companion": true, "overlay_subtitles": false, "active": true}));
         let payload = reports.lock().unwrap().pop().unwrap();
         // The page sent no text; the served Korean is resolved from the library.
@@ -885,8 +898,10 @@ mod tests {
         assert_eq!(payload["subtitle_version_digest"], digest);
         assert_eq!(payload["video_key"], KEY);
         assert_eq!(payload["active"], true);
-        // The player's state before the companion's pause travels with the report.
+        // The player's state before the companion's pause travels with the
+        // reading session and page that acknowledged it.
         assert_eq!(payload["was_playing"], true);
+        assert_eq!((payload["reading"].as_u64(), payload["page"].as_str()), (Some(3), Some("page-a")));
         assert_eq!(payload["viewport"]["width"], 1600.0);
         // No explanation conversation, turn, attempt or charge came from a report.
         assert_eq!(core.store.explanation_cost(KEY).unwrap(), (0.0, 0, 0));
@@ -991,14 +1006,18 @@ mod tests {
 
     #[test]
     fn the_playback_script_is_valid_and_names_only_its_player() {
-        let js = playback_script("play", "player-1", 4, 9);
+        let js = playback_script("play", "player-1", 4, 9, Some("page-a"));
         assert!(js.starts_with("(function(){"), "{js}");
         assert!(js.ends_with("})()"), "{js}");
         // An unbalanced brace is a script that never runs: the parser stops at the stray one.
         assert_eq!(js.matches('{').count(), js.matches('}').count(), "{js}");
-        // The message names the reading session so the page's acknowledgement
-        // can be bound to it; the player token is still the only id acted on.
-        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4,"reading":9}}"#), "{js}");
+        // The message names the reading session and the companion page that
+        // issued it, so the page's acknowledgement can be bound to both; the
+        // player token is still the only id acted on. A command without a page
+        // acknowledges no identity.
+        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4,"reading":9,"page":"page-a"}}"#), "{js}");
+        let no_page = playback_script("pause", "player-1", 4, 9, None);
+        assert!(no_page.contains(r#""reading":9,"page":null"#), "{no_page}");
     }
 
     #[test]
@@ -1014,16 +1033,20 @@ mod tests {
         });
         let report = PlayerReport::read(&base).unwrap();
         assert_eq!((report.navigation, report.cue_seq, report.playing, report.ad), (3, Some(2), true, false));
-        assert_eq!((report.was_playing, report.reading), (None, None));
+        assert_eq!((report.was_playing, report.reading, report.page.as_deref()), (None, None, None));
         let mut with_prior = base.clone();
         with_prior["was_playing"] = json!(false);
         with_prior["reading"] = json!(7);
+        with_prior["page"] = json!("page-a");
         let prior = PlayerReport::read(&with_prior).unwrap();
-        assert_eq!((prior.was_playing, prior.reading), (Some(false), Some(7)));
-        // A reading of 0 or another type is no session, not a bad report.
+        assert_eq!((prior.was_playing, prior.reading, prior.page.as_deref()), (Some(false), Some(7), Some("page-a")));
+        // A reading of 0 or another type is no session, not a bad report; a
+        // page token of another shape is no identity.
         let mut no_session = base.clone();
         no_session["reading"] = json!(0);
+        no_session["page"] = json!("a\"b");
         assert_eq!(PlayerReport::read(&no_session).unwrap().reading, None);
+        assert_eq!(PlayerReport::read(&no_session).unwrap().page, None);
         no_session["reading"] = json!("7");
         assert_eq!(PlayerReport::read(&no_session).unwrap().reading, None);
         assert_eq!(report.subtitle_rect.unwrap().width, 800.0);

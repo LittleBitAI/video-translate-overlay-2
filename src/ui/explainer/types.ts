@@ -29,12 +29,15 @@ export type PlayerSession = {
   /** Drops the session: a replaced player, an ad, a navigation or a retired account. */
   retire(): void;
   /** The host's page confirmed whether the player was playing when it paused.
-   *  The acknowledgement belongs to `reading`; a report naming another session
-   *  is not this session's. */
+   *  The acknowledgement belongs to `reading` on `page`; a report naming
+   *  another session is not this session's. */
   note?(wasPlaying: boolean): void;
   /** The session number this player's pause and Return name, when the host
    *  numbers sessions; a page acknowledgement must carry the same number. */
   reading?: number;
+  /** The host page instance those commands name, when its counter restarts
+   *  with the page; an acknowledgement must carry the same one. */
+  page?: string;
 };
 
 export type ExplainerHost = {

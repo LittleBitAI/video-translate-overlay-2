@@ -26,6 +26,7 @@
     playing?: boolean;
     was_playing?: boolean | null;
     reading?: number | null;
+    page?: string | null;
     ad?: boolean;
     navigation?: number;
     player?: string;
@@ -125,16 +126,17 @@
     const next: PlayerSession = {
       pause() {
         was = !!report?.playing;
-        action({ action: 'pause', player, navigation, reading });
+        action({ action: 'pause', player, navigation, reading, page: companionPage });
       },
       alive() { return !dead && same(); },
       wasPlaying() { return was; },
       resume() {
-        if (!dead && was && same()) action({ action: 'play', player, navigation, reading });
+        if (!dead && was && same()) action({ action: 'play', player, navigation, reading, page: companionPage });
       },
       retire() { dead = true; },
       note(playing: boolean) { was = playing; },
       reading,
+      page: companionPage,
     };
     session = next;
     return next;
@@ -236,12 +238,14 @@
         return;
       }
       // The page confirms the companion's pause: remember whether it was
-      // playing, but only for the session whose number the pause carried. A
-      // report from an earlier session on the same player may arrive after a
-      // later one started and may not speak for it.
-      if (session && session.reading != null && payload.player === (report?.player ?? '')
+      // playing, but only for the session whose page and number the pause
+      // carried. A report from an earlier session on the same player may
+      // arrive after a later one started, and a reloaded companion restarts
+      // its numbering while the site's reports survive, so the number alone
+      // does not name the session; the page does.
+      if (session && session.reading != null && session.page != null && payload.player === (report?.player ?? '')
           && payload.playing === false && typeof payload.was_playing === 'boolean'
-          && payload.reading === session.reading) {
+          && payload.reading === session.reading && payload.page === session.page) {
         session.note?.(payload.was_playing);
       }
       show(payload);

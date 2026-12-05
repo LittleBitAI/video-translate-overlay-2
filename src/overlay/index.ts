@@ -179,10 +179,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   let navigation = 0;
   let lastHref = location.href;
   let wasPlaying: boolean | null = null;
-  // The reading session the last pause command named. The acknowledgement
-  // travels back with it, so a delayed report from an earlier session cannot
-  // be taken as the later session's playback state.
+  // The reading session and companion page the last pause command named. The
+  // acknowledgement travels back with both, so a delayed report from an
+  // earlier session — or from a companion document whose counter has since
+  // restarted — cannot be taken as the later session's playback state.
   let playbackReading: number | null = null;
+  let playbackPage: string | null = null;
   let overlaySubtitles = true;
   let reportSeq = 0;
   let lastSignature = '';
@@ -222,6 +224,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       font_px: subRect ? parseFloat(getComputedStyle(sub).fontSize) || null : null,
       was_playing: wasPlaying,
       reading: playbackReading,
+      page: playbackPage,
       ...(action ? { action } : {}),
     };
     const signature = JSON.stringify(body);
@@ -263,10 +266,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (m.action === 'pause') {
       wasPlaying = !video.paused;
       playbackReading = Number.isSafeInteger(m.reading) && m.reading > 0 ? m.reading : null;
+      playbackPage = typeof m.page === 'string' && m.page ? m.page : null;
       try { video.pause(); } catch { /* gone */ }
     } else if (m.action === 'play') {
       wasPlaying = null;
       playbackReading = null;
+      playbackPage = null;
       video.play().catch(() => {});
     }
     report(undefined, true);

@@ -179,6 +179,11 @@ pub struct CompanionPlayback<'a> {
     /// the slot already holds, so a later press on the same player replaces
     /// the session an earlier Return was captured from.
     pub reading: u64,
+    /// The companion page instance that issued the command. Its number restarts
+    /// with the page, so the site's acknowledgement carries this identity too: a
+    /// report held from the previous document names the previous page, even when
+    /// it reuses the reading number the current page just started.
+    pub page: Option<&'a str>,
     /// The library entry the player's saved report belonged to at the
     /// command's entry, with its deletion generation. A deletion advances the
     /// generation, so a command captured from the deleted entry cannot act on

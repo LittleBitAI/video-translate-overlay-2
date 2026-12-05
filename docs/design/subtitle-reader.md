@@ -315,11 +315,14 @@ The site overlay receives only the two narrow commands:
   reading session for each press on a player and names the same one in the
   press pause, its claim and the Return play; a pause may arrive before its
   claim and starts the session it names, and a play closes the session it
-  names. The page's acknowledgement of a pause carries the reading number the
-  pause named with the playback state from just before it; the companion
-  applies that state to a session only when the numbers match, so a delayed
-  report from an earlier session on the same player cannot make the later
-  session's Return resume an already-paused player. The app forwards a
+  names. The pause and play also name the companion page instance that issued
+  them, because a reloaded page restarts its reading counter while the site
+  player and its reports survive. The page's acknowledgement of a pause
+  carries the reading number and page the pause named with the playback state
+  from just before it; the companion applies that state to a session only
+  when both match, so neither a delayed report from an earlier session nor a
+  departed document's report that reuses the current number can make the
+  later session's Return resume an already-paused player. The app forwards a
   pause/play to the site overlay as `__vtoPlayback` in every frame only while
   that player's own accepted reading session is still current: the same
   navigation, no advertisement showing, no advertisement transition since the
@@ -328,10 +331,13 @@ The site overlay receives only the two narrow commands:
   unchanged, and the player not retired — so a Return held behind a sign-out,
   a navigation, a companion reload, an advertisement that started or ended, a
   later press on the same player, the entry's deletion or a retirement is
-  discarded instead of starting playback. Because an accepted Return closes
-  its reading session, a pause held behind that Return is refused as well: it
-  may not stop the playback the Return started, while the next press numbers
-  and starts the next session.
+  discarded instead of starting playback. Gate, acceptance record and
+  delivery to the site page are one per-playback turn, so two workers that
+  pass the gate as a pause and its Return cannot submit their scripts in the
+  reverse order. Because an accepted Return closes its reading session, a
+  pause held behind that Return is refused as well: it may not stop the
+  playback the Return started, while the next press numbers and starts the
+  next session.
   The slot's current reporter is not
   part of that rule: a delayed report of another player may take the slot
   while the press claim for the captured player is on its way, and the claim

@@ -388,7 +388,11 @@ struct Grant {
 /// callback advances it without the slot, because that callback runs on the UI
 /// thread while a reporting worker may hold the slot and wait for a window query
 /// on the same thread; the slot observes it under its own lock.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64);
+/// The playback turn is held across a command's gate, record and dispatch, so
+/// the site page receives scripts in the order the slot accepted them. The
+/// other locks are never taken while it is held by the UI thread; only playback
+/// workers take it, and they do not hold the slot across a window query.
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64, Mutex<()>);
 
 /// Whether a companion mutation accepted for `document` may still happen: the
 /// generation is re-read at the mutation point, after any wait for the
@@ -998,48 +1002,14 @@ impl Browser for TauriBrowser {
     #[cfg(windows)]
     fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
-        {
-            let mut slot = self.slot();
-            let session = slot.playback_session(playback.player);
-            let now = PlaybackNow {
-                document: self.companion_document(),
-                account: self.current_account(),
-                site_document: self.document_generation(),
-                video: playback.video,
-                video_current: slot.video_is_current(playback.video),
-                closed: slot.player_is_closed(Some((playback.player, playback.navigation))),
-                reading: reading_allows(
-                    playback.action,
-                    playback.reading,
-                    slot.reading_generation(playback.player),
-                    slot.returned_generation(playback.player),
-                ),
-            };
-            if !playback_is_allowed(session, playback, now) {
-                vto::log("companion playback discarded: its companion page, account, reading session or library entry was replaced");
-                return;
-            }
-            // The acceptance reads the session its own press named from this
-            // line; it carries no cue text and no account detail.
-            vto::log(format!("companion playback {}:{}:{} reading {}", playback.action, playback.player, playback.navigation, playback.reading));
-            // The pause starts the reading session it names before its claim
-            // reaches the slot; recording it here makes the claim and the
-            // later Return belong to the same session. The Return closes that
-            // session, so a pause held behind it is stale.
-            if playback.action == "pause" {
-                slot.readings.insert(playback.player.to_string(), playback.reading);
-            } else {
-                slot.returned.insert(playback.player.to_string(), playback.reading);
-            }
-        }
         // The site window also holds the companion webview, so it is no longer a
         // `WebviewWindow`; the site page itself is still found by its label.
-        let Some(webview) = app.get_webview(SITE) else { vto::log("companion playback: no site"); return };
-        // Every frame's overlay hears this; only the captured player acts, and
-        // each frame passes it on to its own frames, so a nested player hears it.
-        if let Err(e) = webview.eval(crate::companion::playback_script(playback.action, playback.player, playback.navigation, playback.reading)) {
-            vto::log(format!("companion playback: {e}"));
-        }
+        self.deliver_playback(playback, |script| {
+            let webview = app.get_webview(SITE).ok_or_else(|| "no site".to_string())?;
+            // Every frame's overlay hears this; only the captured player acts, and
+            // each frame passes it on to its own frames, so a nested player hears it.
+            webview.eval(script).map_err(|e| e.to_string())
+        });
     }
 
     #[cfg(windows)]
@@ -1117,6 +1087,59 @@ impl TauriNotifier {
                 vto::log(format!("notification: {e}"));
             }
         }
+    }
+}
+
+impl TauriBrowser {
+    /// One playback command's gate, record and dispatch as one turn. Two
+    /// workers can otherwise pass the gate as a pause and a Return and submit
+    /// their scripts in the reverse order, leaving the site page's player
+    /// stopped after Return. While the turn is held the site page receives the
+    /// accepted scripts in the order the slot accepted them; the slot lock is
+    /// released before the dispatch, as a window query may wait on the UI
+    /// thread, and the dispatch does not take it again.
+    #[cfg(windows)]
+    fn deliver_playback(&self, playback: CompanionPlayback<'_>, eval: impl FnOnce(String) -> Result<(), String>) -> bool {
+        let _turn = self.4.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        {
+            let mut slot = self.slot();
+            let session = slot.playback_session(playback.player);
+            let now = PlaybackNow {
+                document: self.companion_document(),
+                account: self.current_account(),
+                site_document: self.document_generation(),
+                video: playback.video,
+                video_current: slot.video_is_current(playback.video),
+                closed: slot.player_is_closed(Some((playback.player, playback.navigation))),
+                reading: reading_allows(
+                    playback.action,
+                    playback.reading,
+                    slot.reading_generation(playback.player),
+                    slot.returned_generation(playback.player),
+                ),
+            };
+            if !playback_is_allowed(session, playback, now) {
+                vto::log("companion playback discarded: its companion page, account, reading session or library entry was replaced");
+                return false;
+            }
+            // The acceptance reads the session its own press named from this
+            // line; it carries no cue text and no account detail.
+            vto::log(format!("companion playback {}:{}:{} reading {}", playback.action, playback.player, playback.navigation, playback.reading));
+            // The pause starts the reading session it names before its claim
+            // reaches the slot; recording it here makes the claim and the
+            // later Return belong to the same session. The Return closes that
+            // session, so a pause held behind it is stale.
+            if playback.action == "pause" {
+                slot.readings.insert(playback.player.to_string(), playback.reading);
+            } else {
+                slot.returned.insert(playback.player.to_string(), playback.reading);
+            }
+        }
+        let script = crate::companion::playback_script(playback.action, playback.player, playback.navigation, playback.reading, playback.page);
+        if let Err(e) = eval(script) {
+            vto::log(format!("companion playback: {e}"));
+        }
+        true
     }
 }
 
@@ -1411,7 +1434,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),
@@ -1920,7 +1943,7 @@ mod window_tests {
     #[test]
     fn a_played_resume_needs_its_reading_session_and_entry() {
         fn play<'a>(player: &'a str, navigation: u64, document: u64, account: Option<u64>, session: u64, reading: u64, video: Option<(&'a str, u64)>) -> CompanionPlayback<'a> {
-            CompanionPlayback { action: "play", player, navigation, account, document, session, reading, video }
+            CompanionPlayback { action: "play", player, navigation, account, document, session, reading, page: Some("page-a"), video }
         }
         fn session(navigation: u64, ad: bool, document: u64, account: Option<u64>, session: u64, video: Option<(&'static str, u64)>) -> PlaybackSession<'static> {
             PlaybackSession { document: Some(document), account, video, navigation, ad, session }
@@ -1998,7 +2021,7 @@ mod window_tests {
         // A's Return is captured now.
         let held = CompanionPlayback {
             action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
-            session: 0, reading: 1, video: Some(("video", 0)),
+            session: 0, reading: 1, page: Some("page-a"), video: Some(("video", 0)),
         };
         // B presses on the same player and closes without Return.
         assert!(allows(&slot, "pause", 2));
@@ -2039,7 +2062,7 @@ mod window_tests {
         // the pause is still held; accepting it closes its reading session.
         let resume = CompanionPlayback {
             action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
-            session: 0, reading: 1, video: Some(("video", 0)),
+            session: 0, reading: 1, page: Some("page-a"), video: Some(("video", 0)),
         };
         assert!(allows(&slot, resume.action, resume.reading), "the Return of the current reading session was refused");
         slot.returned.insert("player-a".into(), 1);
@@ -2049,6 +2072,80 @@ mod window_tests {
         assert!(allows(&slot, "pause", 2), "the pause of the press after a Return was refused");
     }
 
+    /// A pause accepted before its Return cannot reach the site player after
+    /// the Return's play: the gate, record and dispatch of one playback
+    /// command are one turn. The pause's worker is held inside its dispatch;
+    /// the Return's worker may not gate or dispatch until the pause is out, so
+    /// the page receives the pause first and the play last, and the player
+    /// ends playing. Without the turn the Return records `returned` and
+    /// dispatches while the pause is held, and the pause stops the player
+    /// after Return closed the reader.
+    #[cfg(windows)]
+    #[test]
+    fn a_pause_accepted_before_its_return_cannot_be_delivered_after_it() {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
+        browser.2.lock().unwrap().document = 1;
+        {
+            let mut slot = browser.1.lock().unwrap();
+            let owner = CompanionOwner { document: Some(1), account: None, player: Some(("player-a", 0)), video: Some(("video", 0)) };
+            slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        }
+        let playback = |action: &'static str| CompanionPlayback {
+            action, player: "player-a", navigation: 0, account: None, document: 0,
+            session: 0, reading: 1, page: Some("page-a"), video: Some(("video", 0)),
+        };
+        let order = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+        let playing = Arc::new(AtomicBool::new(true));
+        let (held, hold) = channel();
+        let (release, released) = channel();
+        let pause = std::thread::spawn({
+            let browser = browser.clone();
+            let order = order.clone();
+            let playing = playing.clone();
+            move || browser.deliver_playback(playback("pause"), |script| {
+                assert!(script.contains("\"page\":\"page-a\""), "{script}");
+                // The pause's script applies only when its turn is done; the
+                // worker is held here before the page would see it.
+                held.send(()).unwrap();
+                released.recv().unwrap();
+                order.lock().unwrap().push("pause");
+                playing.store(false, Ordering::SeqCst);
+                Ok::<(), String>(())
+            })
+        });
+        hold.recv_timeout(Duration::from_secs(2)).expect("the pause reached its dispatch");
+        let (started, start) = channel();
+        let (dispatched, dispatch) = channel();
+        let resume = std::thread::spawn({
+            let browser = browser.clone();
+            let order = order.clone();
+            let playing = playing.clone();
+            move || {
+                started.send(()).unwrap();
+                browser.deliver_playback(playback("play"), |_script| {
+                    order.lock().unwrap().push("play");
+                    playing.store(true, Ordering::SeqCst);
+                    dispatched.send(()).unwrap();
+                    Ok::<(), String>(())
+                })
+            }
+        });
+        assert!(start.recv_timeout(Duration::from_secs(2)).is_ok(), "the Return never started");
+        // The held pause owns the turn: the Return's play may not be submitted.
+        assert!(dispatch.recv_timeout(Duration::from_millis(200)).is_err(), "the Return's play was submitted before the held pause");
+        assert_eq!(browser.1.lock().unwrap().returned_generation("player-a"), 0, "the Return recorded while the accepted pause was undelivered");
+        release.send(()).unwrap();
+        assert!(pause.join().unwrap());
+        assert!(resume.join().unwrap());
+        dispatch.recv_timeout(Duration::from_secs(2)).expect("the Return's play was submitted after the pause");
+        assert_eq!(*order.lock().unwrap(), ["pause", "play"]);
+        assert!(playing.load(Ordering::SeqCst), "the player was stopped after Return");
+        assert_eq!(browser.1.lock().unwrap().returned_generation("player-a"), 1);
+    }
+
     /// The companion page-load callback runs on the UI thread while a reporting
     /// worker may hold the slot and wait for a window query on that same thread.
     /// It must advance the document generation without waiting for the slot;
@@ -2056,7 +2153,7 @@ mod window_tests {
     #[cfg(windows)]
     #[test]
     fn a_companion_page_start_never_waits_for_the_slot() {
-        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default()));
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
         let mut guard = browser.1.lock().unwrap();
         guard.mode_document = 0;
         guard.mode_page = Some("page-a".into());

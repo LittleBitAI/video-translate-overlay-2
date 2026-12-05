@@ -797,6 +797,38 @@ ordering through `companion_action` is the fake gate's test of that name.
 The native acceptance is repeated at the new observed head; the README
 records its source binding, run table and binary hashes.
 
+## Round 19
+
+The review's F3: a reloaded companion page restarts its reading counter
+while the site player and its reports survive. The round-18 acknowledgement
+compared only the reading number, so a departed document's held report with
+the reused number could set the replacement page's prior playback state and
+make Return resume a player it should have left paused. The pause now names
+the companion page instance as well; the site overlay echoes both the number
+and the page, and the companion applies the acknowledgement only when both
+match its session. The cross-document ordering is
+`a reloaded companion’s reused reading number cannot accept the previous
+document’s acknowledgement`; the page echo is
+`a playback acknowledgement echoes the reading session and companion page
+its pause named`; the single-document orderings remain
+`a pause acknowledgement held from an earlier reading session cannot make
+Return resume a paused player` and
+`a pause acknowledgement from the reader’s own reading session updates the
+Return state`.
+
+The review's F25: the gate and its acceptance record ran under the slot
+lock, but delivery was a separate step after the lock, so a pause accepted
+before its Return could be descheduled and its script submitted after the
+Return's play. A per-playback turn now spans the gate, the record and the
+site dispatch, so the site page receives scripts in the order the slot
+accepted them; the slot lock is still released before the dispatch. The
+held-worker regression is
+`a_pause_accepted_before_its_return_cannot_be_delivered_after_it`
+(window tests): the pause's worker is held inside its dispatch, the Return's
+worker may not gate or submit, and the test fails without the turn. The gate
+ordering itself remains `a_pause_held_past_its_reading_sessions_return_is_refused`
+and the shared table.
+
 ## Unresolved limits
 
 The ContentLoading-on-reload conclusion is from Microsoft's documentation and
@@ -832,10 +864,14 @@ is likewise Rust-proven at the slot and through `companion_action`; the
 native run refreshes every reader interaction at the observed head and shows
 the companion's own press pause and its session echoed by the account
 control, but it cannot hold a command across a later selection. The pause
-acknowledgement's reading number and a pause held behind its session's
-Return are proven in Rust and in the browser suites; the native run cannot
-reorder a held acknowledgement, so it shows the page echoing the session it
-was given rather than the stale report itself. The
+acknowledgement's reading number, its companion-page identity and a pause
+held behind its session's Return are proven in Rust and in the browser
+suites; the native run cannot reorder a held acknowledgement, so it shows
+the page echoing the session and page it was given rather than the stale
+report itself. The playback turn that keeps delivery in acceptance order is
+proven by the held-worker test in the window suite, which also fails when
+the turn is removed; the fake command path proves the gate and record
+without the native dispatch. The
 per-monitor scale probe no longer relies on a helper window's DPI (the
 process manifest fixes its awareness): it records the OS's `scale_rel` as
 the precondition and the app window and pages as the acceptance, so the

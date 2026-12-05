@@ -278,10 +278,11 @@ test('a pause acknowledgement from the reader’s own reading session updates th
   moveTo(to, 81);
   upAt(to, 81);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  const reading = calls.find((c) => c.path === '/companion/action' && c.body?.action === 'pause')!.body.reading;
+  const paused = calls.find((c) => c.path === '/companion/action' && c.body?.action === 'pause')!.body;
   // The page answers the pause: the player was no longer playing when it
-  // arrived, so Return must leave it paused.
-  send(report({ playing: false, was_playing: false, reading }));
+  // arrived, so Return must leave it paused. The acknowledgement names the
+  // session and the companion page the pause carried.
+  send(report({ playing: false, was_playing: false, reading: paused.reading, page: paused.page }));
   button(root, '영상으로 돌아가기').click();
   flushSync();
   expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play')).toBe(false);
@@ -310,16 +311,76 @@ test('a pause acknowledgement held from an earlier reading session cannot make R
   send(report({ playing: false }));
   drag(83);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  const readings = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause').map((c) => c.body.reading);
-  expect(readings).toHaveLength(2);
+  const pauses = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause').map((c) => c.body);
+  expect(pauses).toHaveLength(2);
+  expect(pauses[1].reading).toBeGreaterThan(pauses[0].reading);
   // Reading 2's own acknowledgement says the player was already paused.
-  send(report({ playing: false, was_playing: false, reading: readings[1] }));
+  send(report({ playing: false, was_playing: false, reading: pauses[1].reading, page: pauses[1].page }));
   // Reading 1's held acknowledgement arrives last; it may not speak for 2.
-  send(report({ playing: false, was_playing: true, reading: readings[0] }));
+  send(report({ playing: false, was_playing: true, reading: pauses[0].reading, page: pauses[0].page }));
   button(root, '영상으로 돌아가기').click();
   flushSync();
   expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play')).toBe(false);
   expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+});
+
+test('a reloaded companion’s reused reading number cannot accept the previous document’s acknowledgement', async () => {
+  serve();
+  const mountOne = () => {
+    const target = document.createElement('div');
+    document.body.append(target);
+    const app = mount(Companion, { target });
+    flushSync();
+    return { target, app };
+  };
+  const drag = async (root: HTMLElement, pointer: number) => {
+    const from = pointAt(band(root)!, 0, 'start');
+    const to = pointAt(band(root)!, 2, 'end');
+    downAt(from, pointer);
+    moveTo(to, pointer);
+    upAt(to, pointer);
+    await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  };
+  const pauses = () => calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause').map((c) => c.body);
+  const first = mountOne();
+  onTestFinished(() => {
+    if (!first.target.isConnected) return;
+    unmount(first.app);
+    first.target.remove();
+  });
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(first.target)?.textContent).toBe(CUE.text_ko));
+  // The first document pauses the playing player in its reading 1 and closes.
+  await drag(first.target, 91);
+  button(first.target, '닫기').click();
+  await vi.waitFor(() => expect($(first.target, '[data-feature="explanation-reader"]')).toBeNull());
+  const firstPause = pauses()[0];
+  // The companion is reloaded while the player stays paused: the old document
+  // goes away and the replacement document's counter starts again at 1.
+  unmount(first.app);
+  first.target.remove();
+  const second = mountOne();
+  onTestFinished(() => {
+    unmount(second.app);
+    second.target.remove();
+  });
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report({ playing: false }));
+  await vi.waitFor(() => expect(band(second.target)?.textContent).toBe(CUE.text_ko));
+  await drag(second.target, 92);
+  const secondPause = pauses()[1];
+  expect(secondPause.reading).toBe(firstPause.reading);
+  expect(secondPause.page).not.toBe(firstPause.page);
+  // The replacement document's acknowledgement says the player was paused.
+  send(report({ playing: false, was_playing: false, reading: secondPause.reading, page: secondPause.page }));
+  // The departed document's held acknowledgement reuses the same reading
+  // number; it may not speak for the replacement page.
+  send(report({ playing: false, was_playing: true, reading: firstPause.reading, page: firstPause.page }));
+  button(second.target, '영상으로 돌아가기').click();
+  flushSync();
+  expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play')).toBe(false);
+  expect($(second.target, '[data-feature="explanation-reader"]')).toBeNull();
 });
 
 test('a deleted video closes its band and reader; another video leaves them alone', async () => {
