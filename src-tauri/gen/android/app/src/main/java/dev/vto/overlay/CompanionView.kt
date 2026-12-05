@@ -26,6 +26,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -93,6 +95,21 @@ class CompanionView(private val activity: AppCompatActivity, private val post: (
         android.webkit.WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val view = WebView(activity)
         view.setBackgroundColor(Color.TRANSPARENT)
+        // Android 15 draws edge to edge and no longer resizes the window for
+        // the keyboard. Size this page to the part of the window the IME
+        // leaves visible, so the sheet's own controls (send, return) stay
+        // reachable while typing; the video behind stays full size. Padding
+        // is not enough: the WebView keeps its full renderer size.
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val want = if (ime > 0) (activity.window.decorView.height - ime).coerceAtLeast(1) else ViewGroup.LayoutParams.MATCH_PARENT
+            val lp = v.layoutParams
+            if (lp != null && lp.height != want) {
+                lp.height = want
+                v.layoutParams = lp
+            }
+            insets
+        }
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = false

@@ -400,12 +400,17 @@ try {
   const ime = adb('shell', 'dumpsys', 'input_method').includes('mInputShown=true');
   adb('shell', 'input', 'text', 'why');
   const typed = await until(() => c.evaluate(() => document.querySelector('[data-feature="explanation-follow-up"]')?.value ?? ''), (v) => v.length > 0, 'typing in the follow-up', 10_000);
+  const layout = await c.evaluate(() => {
+    const b = document.querySelector('[data-feature="explanation-send"]').getBoundingClientRect();
+    return { inner_h: innerHeight, visual_h: window.visualViewport?.height ?? null, send_top: Math.round(b.top), send_bottom: Math.round(b.bottom) };
+  });
+  await shot('03b-reader-keyboard', c);
   const sendVisible = await c.locator('[data-feature="explanation-send"]').isVisible();
   if (!sendVisible) throw new Error('the keyboard hid the send control');
   await c.locator('[data-feature="explanation-send"]').click();
   await until(async () => (await state()).calls, (n) => n === before + 1, 'one follow-up call');
   const answer = await until(() => c.evaluate(() => [...document.querySelectorAll('[data-feature="explanation-answer"]')].map((n) => n.textContent).join(' ')), (t) => t.includes('가중치의 합'), 'follow-up answer', 20_000);
-  record('follow-up', { ime_shown: ime, typed, send_visible: sendVisible, calls: (await state()).calls });
+  record('follow-up', { ime_shown: ime, typed, send_visible: sendVisible, layout, calls: (await state()).calls });
   await shot('03b-reader-follow-up', c);
 } catch (e) {
   fail('follow-up', e);
