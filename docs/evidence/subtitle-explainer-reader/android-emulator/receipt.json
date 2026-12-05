@@ -1,0 +1,500 @@
+{
+  "kind": "emulator",
+  "fixture": "loopback lecture and Gemini stand-in",
+  "page_url": "http://127.0.0.1:8790/saved.mp4",
+  "at": "2026-12-05T14:31:52.272Z",
+  "source": {
+    "head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+    "tree": "5c6d933aeb7c232972d2a12d5e4cba30f812911c",
+    "dirty": []
+  },
+  "apk": {
+    "path": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\src-tauri\\gen\\android\\app\\build\\outputs\\apk\\x86_64\\debug\\app-x86_64-debug.apk",
+    "sha256": "9006989c32f7bec757d7e64e7f1d741c9b91d692b846cdc1f9d4f24d604f1c73",
+    "bytes": 555625643
+  },
+  "steps": {
+    "environment": {
+      "device": "emulator",
+      "model": "sdk_gphone64_x86_64",
+      "release": "16",
+      "sdk": 36,
+      "reverse": "tcp:8790"
+    },
+    "build": {
+      "build_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+      "source_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+      "agrees": true
+    },
+    "account": {
+      "state": "signed_out",
+      "generation": 1,
+      "key_set": true
+    },
+    "double-tap-input": {
+      "box": {
+        "x": 179.99740600585938,
+        "y": 431.45054149627686,
+        "w": 360,
+        "h": 800
+      },
+      "point": {
+        "x": 540,
+        "y": 1294
+      },
+      "hit": {
+        "tag": "DIV",
+        "vto": "overlay",
+        "cls": ""
+      },
+      "probe": {
+        "token": "1195",
+        "hook": true,
+        "taps": [
+          {
+            "t": 1709,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 1710,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 1714,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          }
+        ],
+        "now": 2350
+      },
+      "taps": [
+        {
+          "t": 2512,
+          "kind": "pointerdown",
+          "type": "touch",
+          "primary": true,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 2517,
+          "kind": "touchstart",
+          "type": "touchstart",
+          "primary": null,
+          "x": null,
+          "y": null,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 2519,
+          "kind": "click",
+          "type": "touch",
+          "primary": false,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 2571,
+          "kind": "pointerdown",
+          "type": "touch",
+          "primary": true,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 2571,
+          "kind": "touchstart",
+          "type": "touchstart",
+          "primary": null,
+          "x": null,
+          "y": null,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        },
+        {
+          "t": 2575,
+          "kind": "click",
+          "type": "touch",
+          "primary": false,
+          "x": 180,
+          "y": 431,
+          "path": [
+            "subtitle",
+            "DIV",
+            "[object ShadowRoot]",
+            "overlay",
+            "BODY"
+          ]
+        }
+      ],
+      "attempts": [
+        [
+          {
+            "t": 2512,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2517,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2519,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2571,
+            "kind": "pointerdown",
+            "type": "touch",
+            "primary": true,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2571,
+            "kind": "touchstart",
+            "type": "touchstart",
+            "primary": null,
+            "x": null,
+            "y": null,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          },
+          {
+            "t": 2575,
+            "kind": "click",
+            "type": "touch",
+            "primary": false,
+            "x": 180,
+            "y": 431,
+            "path": [
+              "subtitle",
+              "DIV",
+              "[object ShadowRoot]",
+              "overlay",
+              "BODY"
+            ]
+          }
+        ]
+      ]
+    },
+    "missing-key": {
+      "error": "설정에서 Gemini API 키를 먼저 넣어 주세요. 설정으로 가기",
+      "recovery": true,
+      "settings": {
+        "url": "http://tauri.localhost/preferences",
+        "settings": true
+      },
+      "companion_loaded": true
+    },
+    "page": {
+      "url": "http://127.0.0.1:8790/saved.mp4",
+      "viewport": {
+        "w": 360,
+        "h": 800,
+        "dpr": 3
+      }
+    },
+    "single-tap": {
+      "reader_after_single_tap": false,
+      "calls_after_single_tap": 0
+    },
+    "double-tap": {
+      "open": true,
+      "terms": [
+        "저장된",
+        "어텐션",
+        "자막입니다."
+      ],
+      "selection": "“저장된 어텐션 자막입니다.” 0:00",
+      "sheet": true,
+      "panel": true,
+      "paused": true
+    },
+    "three-demonstrations": {
+      "calls": 1,
+      "demos": {
+        "process": {
+          "text": "요청 처리 과정 1. 요청 수신 Uvicorn이 소켓에서 읽습니다.2. ASGI 호출 앱으로 넘깁니다.3. 라우팅 시그니처로 값을 준비합니다.4. 응답 결과를 돌려줍니다.현재 단계: 1이전다음",
+          "activate": false
+        },
+        "softmax": {
+          "text": "Softmax 온도 z=2z=1z=0z=-10.6439140.2368830.0871440.032059온도 1.0",
+          "activate": false
+        },
+        "gradient": {
+          "text": "경사 하강 xn+1=xn−η·2xn단계 0, x = 3.000한 걸음처음부터 모멘텀",
+          "activate": false
+        }
+      },
+      "process_after": "요청 처리 과정 1. 요청 수신 Uvicorn이 소켓에서 읽습니다.2. ASGI 호출 앱으로 넘깁니다.3. 라우팅 시그니처로 값을 준비합니다.4. 응답 결과를 돌려줍니다.현재 단계: 2이전다음",
+      "softmax_before": "Softmax 온도 z=2z=1z=0z=-10.6439140.2368830.0871440.032059온도 1.0",
+      "softmax_after": {
+        "text": "Softmax 온도 z=2z=1z=0z=-10.3291790.2695090.2206550.180657온도 5.0",
+        "activate": false
+      },
+      "gradient_after": "경사 하강 xn+1=xn−η·2xn단계 1, x = 1.800한 걸음처음부터 모멘텀"
+    },
+    "follow-up": {
+      "ime_shown": true,
+      "typed": "why",
+      "send_visible": true,
+      "layout": {
+        "inner_h": 501,
+        "visual_h": 501,
+        "send_top": 376,
+        "send_bottom": 420
+      },
+      "calls": 2
+    },
+    "phrase": {
+      "paused_after_back": true,
+      "selection": "“저장된 어텐션 자막입니다.” 0:00",
+      "calls": 3
+    },
+    "visual-timeout": {
+      "fallback": true,
+      "elapsed_ms": 2578,
+      "trusted_close": true
+    },
+    "return-and-back": {
+      "resumed": true,
+      "paused_after_back": true
+    },
+    "background": {
+      "open_before": true,
+      "open_after": true,
+      "paused_after_resume": true
+    },
+    "player-replacement": {
+      "old_reader_retired": true,
+      "paused": true,
+      "resumed": true
+    },
+    "rotation": {
+      "portrait_sheet": true,
+      "landscape_sheet": false,
+      "selection_kept": true,
+      "open_after": true
+    },
+    "fullscreen": {
+      "side_panel": true,
+      "paused": true,
+      "reader_closed_first": true,
+      "still_fullscreen": true,
+      "paused_after_back": true
+    },
+    "restart-and-history": {
+      "calls": 4,
+      "entries_before": 4,
+      "entries_after": 4,
+      "history_spent": false,
+      "followed_up": true,
+      "before_activate": {
+        "sheet_collapsed": false,
+        "button": {
+          "x": 33,
+          "y": 780.1979370117188,
+          "w": 96.859375,
+          "h": 44
+        }
+      },
+      "softmax": "Softmax 온도 z=2z=1z=0z=-10.3291790.2695090.2206550.180657온도 5.0"
+    },
+    "provider-error": {
+      "error": "Gemini에 닿지 않아 설명하지 못했습니다. 잠시 뒤에 다시 시도해 주세요. 다시 시도"
+    },
+    "isolation": {
+      "site": {
+        "bridge": "undefined",
+        "site_spend": "video_explanations not allowed on window \"main\", webview \"main\", URL: http://127.0.0.1:8790/saved.mp4\n\nallowed on: [windows: \"main\", URL: local]\n\nreferenced by: capability: main, permission: allow-vid",
+        "frame_bridge": "undefined",
+        "frame_ipc": "undefined"
+      },
+      "companion": {
+        "key_write": "동반 화면에서 쓸 수 없는 명령입니다.",
+        "network": "blocked: Failed to fetch"
+      }
+    },
+    "account-change": {
+      "status": {
+        "email": null,
+        "error": null,
+        "generation": 2,
+        "state": "signed_out",
+        "sync_ready": false
+      },
+      "reader_closed": {
+        "open": false,
+        "terms": [],
+        "selection": null,
+        "sheet": null,
+        "panel": false
+      }
+    },
+    "video-deletion": {
+      "reader_closed": {
+        "open": false,
+        "terms": [],
+        "selection": null,
+        "sheet": null,
+        "panel": false
+      },
+      "cue_after_reopen": "",
+      "video_key": "84e561c7e600b10bc4f45ab9ca05fc4a8d6784380983fb82ecb842baf634bcf3"
+    }
+  },
+  "captures": [
+    "00-settings-over-reader.png",
+    "00-settings-over-reader-device.png",
+    "01-before.png",
+    "01-before-device.png",
+    "02-reader-portrait.png",
+    "02-reader-portrait-device.png",
+    "03-reader-three-demos.png",
+    "03-reader-three-demos-device.png",
+    "03b-reader-keyboard.png",
+    "03b-reader-keyboard-device.png",
+    "03b-reader-follow-up.png",
+    "03b-reader-follow-up-device.png",
+    "04-reader-phrase.png",
+    "04-reader-phrase-device.png",
+    "05-timeout-closed.png",
+    "05-timeout-closed-device.png",
+    "06-reader-landscape.png",
+    "06-reader-landscape-device.png",
+    "07-reader-fullscreen.png",
+    "07-reader-fullscreen-device.png",
+    "08-history-after-restart.png",
+    "08-history-after-restart-device.png",
+    "10-provider-error.png",
+    "10-provider-error-device.png"
+  ],
+  "device": {
+    "serial": "emulator-5556",
+    "model": "sdk_gphone64_x86_64",
+    "release": "16",
+    "sdk": 36,
+    "abi": "x86_64",
+    "qemu": true,
+    "screen": "Physical size: 1080x2400",
+    "density": "Physical density: 480",
+    "kind": "emulator"
+  },
+  "build_head": "a722c4be567ab51a0247d2e463bf2da4116d8e8e",
+  "restored": true,
+  "finished": "2026-12-05T14:33:18.865Z",
+  "limits": [
+    "The model replies, usage and costs are the loopback stand-in’s; they show the interface, not model quality or billing.",
+    "CDP captures show one WebView’s surface; the -device.png captures are the device’s own screen.",
+    "The physical device’s gestures were not transcribed; adb KEYCODE_BACK is the system Back event."
+  ]
+}

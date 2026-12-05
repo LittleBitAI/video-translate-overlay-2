@@ -20,7 +20,13 @@ const COMPANION: &str = "companion";
 /// could not be made, and the page keeps drawing its own subtitles.
 #[derive(Default)]
 struct CompanionSlot {
+    /// The companion child webview over the Windows site window.
+    #[cfg(windows)]
     webview: Option<tauri::Webview<Wry>>,
+    /// Android: the app-owned companion WebView exists (the native side holds
+    /// it; the reader is shown by evaluating into it).
+    #[cfg(target_os = "android")]
+    surface: bool,
     ready: bool,
     failed: bool,
     panel: bool,
@@ -109,7 +115,14 @@ impl CompanionSlot {
     /// report makes a new one if there is a site window to attach it to. The
     /// next page's mode updates start over with its own identity and sequence.
     fn drop_webview(&mut self) {
-        self.webview = None;
+        #[cfg(windows)]
+        {
+            self.webview = None;
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.surface = false;
+        }
         self.ready = false;
         self.mode_page = None;
         self.mode_seq = 0;
@@ -135,6 +148,24 @@ impl CompanionSlot {
         // The companion page survives a slot clear, so its page identity and
         // sequence stay: a claim queued before the clear must not be accepted
         // as newer than what the page has since sent.
+    }
+
+    /// Gives the surface back to the page while keeping each player's playback
+    /// authorization: the page sends a Return and then the closed-mode update,
+    /// and the two messages run on independent workers. A closed-mode update
+    /// that reaches the slot first must not discard the Return it follows; the
+    /// session ends at the slot when the Return is gated, or when the account,
+    /// document, entry or player it belongs to is replaced (those paths still
+    /// clear the whole slot). The companion page survives, so its identity and
+    /// sequence stay, as after a clear.
+    fn clear_surface(&mut self) {
+        self.last = None;
+        self.panel = false;
+        self.owner = None;
+        self.account = None;
+        self.player = None;
+        self.interaction = None;
+        self.video = None;
     }
 
     fn video_generation(&self, key: &str) -> u64 {
@@ -290,6 +321,10 @@ impl CompanionSlot {
         self.interaction = None;
         self.readings.clear();
         self.returned.clear();
+        // The replacement page has not mounted its reader yet: the saved
+        // report is replayed by its own ready, not evaluated into a loading
+        // document.
+        self.ready = false;
     }
 
     /// Applies a companion mode update. The update must come from the companion
@@ -392,7 +427,12 @@ struct Grant {
 /// the site page receives scripts in the order the slot accepted them. The
 /// other locks are never taken while it is held by the UI thread; only playback
 /// workers take it, and they do not hold the slot across a window query.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64, Mutex<()>);
+/// The last field mirrors each player's accepted binding, written when the slot
+/// accepts the player's report and read when the companion page's message
+/// arrives, so a command's ownership is fixed on the UI thread without waiting
+/// for a slot a reporting worker may hold across a window query. The slot
+/// remains the authority: a stale mirror only refuses a command.
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64, Mutex<()>, Mutex<HashMap<String, CompanionBinding>>);
 
 /// Whether a companion mutation accepted for `document` may still happen: the
 /// generation is re-read at the mutation point, after any wait for the
@@ -682,10 +722,111 @@ impl TauriBrowser {
             && !slot.player_is_closed(owner.player)
     }
 
-    fn send(&self, _app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
-        let Some(view) = slot.webview.as_ref() else { return Ok(()) };
+    /// Records a player's newly accepted binding for the companion ingress,
+    /// which reads it on the UI thread without the slot. Called right after
+    /// `accept`, so the two facts are read together under the slot and stored
+    /// as one value; the slot stays the authority if a clear leaves it behind.
+    #[cfg(any(windows, target_os = "android"))]
+    fn remember_binding(&self, slot: &CompanionSlot, player: &str) {
+        let binding = CompanionBinding {
+            session: slot.session_generation(player),
+            video: slot.saved_player_video(player).map(|(key, generation)| (key.to_string(), generation)),
+        };
+        self.5.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(player.to_string(), binding);
+    }
+
+    /// Makes the companion exist if it does not yet: the Windows child webview,
+    /// or on Android the app-owned WebView the native side holds.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_attach(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            if slot.webview.is_none() {
+                slot.webview = Some(Self::make_companion(app).map_err(|e| e.to_string())?);
+                slot.ready = false;
+                // A new companion page counts its mode updates from 1.
+                slot.mode_page = None;
+                slot.mode_seq = 0;
+            }
+            Ok(())
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = app;
+            // Asked every time: a reader closed earlier left the same WebView
+            // hidden, and an activity recreated without the process left the
+            // slot's flag pointing at a view that no longer exists.
+            self.android()?.companion_show()?;
+            if !slot.surface {
+                slot.surface = true;
+                slot.ready = false;
+                slot.mode_page = None;
+                slot.mode_seq = 0;
+            }
+            Ok(())
+        }
+    }
+
+    /// Applies the last report's geometry. The Android companion is one
+    /// app-owned view over the whole activity, so it needs no placement.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_place(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            self.place(app, slot)
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = (app, slot);
+            Ok(())
+        }
+    }
+
+    /// The last accepted report, evaluated into whichever companion exists.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_deliver(&self, slot: &mut CompanionSlot) -> Result<(), String> {
         let Some(report) = slot.last.clone() else { return Ok(()) };
-        view.eval(format!("window.vtoReport && window.vtoReport({report})")).map_err(|e| e.to_string())
+        let js = format!("window.vtoReport && window.vtoReport({report})");
+        #[cfg(windows)]
+        {
+            let view = slot.webview.as_ref().ok_or("no companion")?;
+            view.eval(js).map_err(|e| e.to_string())
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = slot;
+            self.android()?.companion_eval(&js)
+        }
+    }
+
+    /// Tells the companion to drop its band and reader, then hides it.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_close_surface(&self, slot: &mut CompanionSlot) {
+        let js = "window.vtoReport && window.vtoReport({active:false})";
+        #[cfg(windows)]
+        if let Some(view) = slot.webview.as_ref() {
+            let _ = view.eval(js);
+            let _ = view.hide();
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = slot;
+            let _ = self.android().and_then(|mobile| mobile.companion_eval(js).and_then(|_| mobile.companion_hide()));
+        }
+    }
+
+    /// Evaluates into the Android companion, which `eval_all` cannot reach
+    /// because it is not a Tauri webview.
+    #[cfg(target_os = "android")]
+    fn android_eval(&self, js: &str) {
+        if let Err(e) = self.android().and_then(|mobile| mobile.companion_eval(js)) {
+            vto::log(format!("companion eval: {e}"));
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn android(&self) -> Result<crate::android::Mobile, String> {
+        Ok(app(&self.0)?.state::<crate::android::Mobile>().inner().clone())
     }
 }
 
@@ -699,13 +840,12 @@ impl Browser for TauriBrowser {
         // change, so a ready replay cannot restore its cue or reader.
         {
             let mut slot = self.slot();
-            #[cfg(windows)]
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-                let _ = view.hide();
-            }
+            #[cfg(any(windows, target_os = "android"))]
+            self.companion_close_surface(&mut slot);
             slot.clear();
         }
+        #[cfg(target_os = "android")]
+        self.android_eval("window.dispatchEvent(new Event('vto-account-changed'))");
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-account-changed',{{detail:{generation}}}))"))
     }
     fn open_download(&self, url: &str) -> Result<(), String> {
@@ -730,13 +870,12 @@ impl Browser for TauriBrowser {
         {
             let mut slot = self.slot();
             if slot.invalidate_video(key) {
-                #[cfg(windows)]
-                if let Some(view) = slot.webview.as_ref() {
-                    let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-                    let _ = view.hide();
-                }
+                #[cfg(any(windows, target_os = "android"))]
+                self.companion_close_surface(&mut slot);
             }
         }
+        #[cfg(target_os = "android")]
+        self.android_eval(&format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)));
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
     fn video_generation(&self, key: &str) -> u64 {
@@ -805,7 +944,7 @@ impl Browser for TauriBrowser {
         b.build().map(|_| ()).map_err(|e| e.to_string())
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_report(&self, owner: CompanionOwner<'_>, report: &serde_json::Value) -> Result<bool, String> {
         let app = app(&self.0)?;
         let mut slot = self.slot();
@@ -821,21 +960,32 @@ impl Browser for TauriBrowser {
         if slot.failed {
             return Ok(true);
         }
-        if slot.webview.is_none() {
-            match Self::make_companion(app) {
-                Ok(view) => {
-                    slot.webview = Some(view);
-                    slot.ready = false;
-                    // A new companion page counts its mode updates from 1.
-                    slot.mode_page = None;
-                    slot.mode_seq = 0;
-                }
-                Err(e) => {
-                    vto::log(format!("companion: {e}"));
-                    slot.failed = true;
-                    return Ok(true);
-                }
+        let action = report["action"].as_str().filter(|a| !a.is_empty());
+        let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
+        let opener = action == Some("open_history") || (action == Some("open_select") && has_cue);
+        // Windows shows a subtitle band for every report; Android opens the
+        // companion only when the person asks for the reader, and the page
+        // keeps drawing its own subtitle until then.
+        #[cfg(windows)]
+        let wanted = true;
+        #[cfg(target_os = "android")]
+        let wanted = opener;
+        if wanted {
+            if let Err(e) = self.companion_attach(app, &mut slot) {
+                vto::log(format!("companion: {e}"));
+                slot.failed = true;
+                return Ok(true);
             }
+        }
+        // A companion page that has not finished loading has not seen the
+        // opener that raised it. The page reports about once a second, so one
+        // arriving in that gap would replace the saved opener and the replay
+        // on ready would show a band with no reader (Android has no band: its
+        // first page exists only to open the reader). The opener holds the
+        // slot until it is delivered; live reports resume right after.
+        let held_opener = slot.last.as_ref().is_some_and(|r| r["action"].as_str().is_some_and(|a| !a.is_empty()));
+        if !opener && !slot.ready && held_opener {
+            return Ok(true);
         }
         // Creating the webview can wait on the UI thread: re-read the owner at
         // the write, not only on entry to the slot. The player-session facts
@@ -846,41 +996,49 @@ impl Browser for TauriBrowser {
             return Ok(true);
         }
         slot.accept(owner, report.clone());
-        let action = report["action"].as_str().filter(|a| !a.is_empty());
-        let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
-        if action == Some("open_history") || (action == Some("open_select") && has_cue) {
-            // A keyboard or history action that can open the reader needs the
-            // whole window before the page draws it.
+        if let Some((player, _)) = owner.player {
+            self.remember_binding(&slot, player);
+        }
+        if opener {
+            // A keyboard, touch or history action that can open the reader
+            // needs the whole surface before the page draws it.
             slot.panel = true;
         }
-        if let Err(e) = self.place(app, &mut slot) {
+        if let Err(e) = self.companion_place(app, &mut slot) {
             vto::log(format!("companion place: {e}"));
             slot.drop_webview();
             return Ok(true);
         }
-        if slot.ready {
+        if slot.ready && (wanted || slot.panel) {
             // Placement can wait on the window: the payload may only be sent
             // while the owner that produced it is still current.
             if !self.mutation_allowed(&slot, owner) {
                 vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
                 return Ok(true);
             }
-            if let Err(e) = self.send(app, &mut slot) {
+            if let Err(e) = self.companion_deliver(&mut slot) {
                 vto::log(format!("companion report: {e}"));
                 slot.drop_webview();
                 return Ok(true);
             }
-            if report["action"].as_str().is_some_and(|a| !a.is_empty()) {
+            #[cfg(windows)]
+            if action.is_some() {
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.set_focus();
                 }
             }
+            // Android has no band: the page's own subtitle is the only one,
+            // and it stays laid out (invisible under the reader) so it returns
+            // the moment the reader closes instead of a report later.
+            #[cfg(windows)]
             return Ok(false);
+            #[cfg(target_os = "android")]
+            return Ok(true);
         }
         Ok(true)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_hide(&self, owner: CompanionOwner<'_>) -> bool {
         let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
@@ -893,20 +1051,22 @@ impl Browser for TauriBrowser {
             vto::log("companion hide discarded: it belongs to a player the page replaced");
             return false;
         }
-        if slot.webview.is_none() || slot.failed {
+        #[cfg(windows)]
+        let up = slot.webview.is_some() && !slot.failed;
+        #[cfg(target_os = "android")]
+        let up = slot.surface && !slot.failed;
+        if !up {
             return false;
         }
         // Nothing playable is left on this page: an open reader is closed too,
         // not left over a video that is gone.
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
+        let ready = slot.ready;
         slot.clear();
-        slot.ready
+        ready
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_ready(&self) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.slot();
@@ -915,13 +1075,18 @@ impl Browser for TauriBrowser {
         // video was deleted: the saved report is none of theirs to replay.
         if !self.mutation_allowed(&slot, slot.saved_owner()) {
             vto::log("companion ready: the last report belongs to a replaced document, account or video");
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.hide();
-            }
+            self.companion_close_surface(&mut slot);
             slot.clear();
         }
         slot.ready = true;
-        if let Err(e) = self.place(&app, &mut slot) {
+        // A page that finished loading with no report to replay (the opener
+        // that raised it was refused, or its owner retired during the wait)
+        // gives the video back instead of staying as an empty surface over it.
+        if slot.last.is_none() {
+            self.companion_close_surface(&mut slot);
+            return;
+        }
+        if let Err(e) = self.companion_place(&app, &mut slot) {
             vto::log(format!("companion ready: {e}"));
             return;
         }
@@ -930,18 +1095,16 @@ impl Browser for TauriBrowser {
         // opener from the previous document, account or video.
         if !self.mutation_allowed(&slot, slot.saved_owner()) {
             vto::log("companion ready discarded: the document, account or video that reported was replaced");
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.hide();
-            }
+            self.companion_close_surface(&mut slot);
             slot.clear();
             return;
         }
-        if let Err(e) = self.send(&app, &mut slot) {
+        if let Err(e) = self.companion_deliver(&mut slot) {
             vto::log(format!("companion ready: {e}"));
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_mode(&self, mode: CompanionMode<'_>) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.slot();
@@ -952,19 +1115,37 @@ impl Browser for TauriBrowser {
             vto::log("companion mode discarded: an obsolete update or a claim whose report the slot no longer owns");
             return;
         };
-        if let Err(e) = self.place(&app, &mut slot) {
+        if let Err(e) = self.companion_place(&app, &mut slot) {
             vto::log(format!("companion mode: {e}"));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = self.android().and_then(|mobile| mobile.companion_mode(applied));
+            // Android has no band: a closed reader gives the video back to the
+            // page, whose own subtitle returns with the next report. The page
+            // sends its Return before this update and both run on their own
+            // workers, so the close keeps the playback authorization until the
+            // Return is gated; a retirement, account change, navigation or
+            // deletion still clears the whole slot.
+            if !applied {
+                self.companion_close_surface(&mut slot);
+                slot.clear_surface();
+            }
         }
         // Focus follows the reader into the companion and back to the page. A
         // press or band update leaves focus where it is: moving it would blur
         // the companion mid-drag, which the page treats as a cancelled gesture.
         match mode_focus(was_panel, applied) {
             ModeFocus::Companion => {
+                #[cfg(windows)]
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.set_focus();
                 }
             }
             ModeFocus::Page => {
+                // The page webview's focus belongs to the desktop window; on
+                // Android hiding the companion returns the activity's focus.
+                #[cfg(desktop)]
                 if let Some(site) = app.get_webview(SITE) {
                     let _ = site.set_focus();
                 }
@@ -973,7 +1154,7 @@ impl Browser for TauriBrowser {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_page_started(&self) {
         // The page-load callback runs on the UI thread. A reporting worker may
         // hold the slot and wait for a window query on this same thread, so the
@@ -983,23 +1164,22 @@ impl Browser for TauriBrowser {
         self.3.fetch_add(1, Ordering::SeqCst);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_document(&self) -> u64 {
         self.3.load(Ordering::SeqCst)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_binding(&self, player: &str) -> CompanionBinding {
-        // One slot entry for both facts: a command may not capture the
-        // advertisement generation of one report and the entry of its successor.
-        let slot = self.slot();
-        CompanionBinding {
-            session: slot.session_generation(player),
-            video: slot.saved_player_video(player).map(|(key, generation)| (key.to_string(), generation)),
-        }
+        // The binding is read when the companion page's message arrives, on the
+        // UI thread, where waiting for the slot could deadlock a reporting
+        // worker that holds it and waits for that same thread. The mirror is
+        // written after the slot accepts a report, both facts together; a
+        // mirror that lags the slot can only refuse a command.
+        self.5.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(player).cloned().unwrap_or_default()
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
         // The site window also holds the companion webview, so it is no longer a
@@ -1012,7 +1192,7 @@ impl Browser for TauriBrowser {
         });
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_retire(&self, owner: CompanionOwner<'_>) {
         let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
@@ -1029,18 +1209,18 @@ impl Browser for TauriBrowser {
             vto::log("companion retire recorded: it belongs to a player the page replaced, so the reader stays");
             return;
         }
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
         slot.clear();
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_load_finished(&self, document: u64) {
         let mut slot = self.slot();
         let current = self.document_generation();
+        #[cfg(windows)]
         let shown = slot.webview.is_some() || slot.last.is_some();
+        #[cfg(target_os = "android")]
+        let shown = slot.surface || slot.last.is_some();
         if !load_finished_retires(current, document, slot.owner) {
             if shown {
                 if current == document {
@@ -1051,10 +1231,7 @@ impl Browser for TauriBrowser {
             }
             return;
         }
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
         slot.clear();
         if shown {
             vto::log("companion retired: the previous document's companion");
@@ -1098,7 +1275,7 @@ impl TauriBrowser {
     /// accepted scripts in the order the slot accepted them; the slot lock is
     /// released before the dispatch, as a window query may wait on the UI
     /// thread, and the dispatch does not take it again.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn deliver_playback(&self, playback: CompanionPlayback<'_>, eval: impl FnOnce(String) -> Result<(), String>) -> bool {
         let _turn = self.4.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         {
@@ -1434,7 +1611,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),
@@ -1464,6 +1641,56 @@ pub fn run() {
                 };
                 if let Err(e) = app.state::<crate::android::Mobile>().watch_open(open) {
                     vto::log(e);
+                }
+                // The screens' own address, remembered before any site page
+                // replaces it, so the reader can ask for settings later.
+                if let Some(url) = app.get_webview(SITE).and_then(|view| view.url().ok()) {
+                    crate::screens::remember_app_origin(url.as_str());
+                }
+                // The app-owned companion's page reaches Rust only through
+                // this channel; a site page has none. Its messages arrive on
+                // the UI thread and are handled there before any worker
+                // starts: a page start advances the companion document at
+                // once, an atomic change that takes no slot (a reporting
+                // worker may hold the slot and wait on that same thread), and
+                // a command's ownership (account, companion page document and
+                // player binding) is read at that arrival, exactly as
+                // commands::companion_action captures it on Windows. The
+                // binding comes from the mirror the slot writes when it
+                // accepts a report, so the read never waits for the slot. A
+                // command that then waits through a sign-out, a companion
+                // reload or an advertisement transition is refused at the slot
+                // instead of adopting the state that replaced its own.
+                let mobile = app.state::<crate::android::Mobile>().inner().clone();
+                let channel_mobile = mobile.clone();
+                let ingress_core = core.clone();
+                let bridge_handle = setup_handle.clone();
+                let ingress = move |message: String| {
+                    crate::bridge::ingest(&ingress_core, &message, {
+                        let core = ingress_core.clone();
+                        let mobile = channel_mobile.clone();
+                        let handle = bridge_handle.clone();
+                        move |id, cmd, args, ownership| {
+                            let core = core.clone();
+                            let mobile = mobile.clone();
+                            let handle = handle.clone();
+                            let _ = std::thread::Builder::new().name("companion-command".into()).spawn(move || {
+                                let open = || match handle.get() {
+                                    Some(app) => crate::screens::open_settings(app)
+                                        .map(|_| serde_json::json!({"opened": true}))
+                                        .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                                    None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                                };
+                                let result = crate::bridge::call(&core, &cmd, &args, &ownership, &open);
+                                if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
+                                    vto::log(format!("companion reply: {e}"));
+                                }
+                            });
+                        }
+                    });
+                };
+                if let Err(e) = mobile.companion_bridge(ingress) {
+                    vto::log(format!("companion bridge: {e}"));
                 }
             }
             // On every start, so the handler follows the executable if it moves.
@@ -1521,6 +1748,17 @@ pub fn run() {
 /// companion an earlier document left — never a reader the finished document
 /// opened during its own load — and remembers the YouTube page it landed on.
 fn site_page_load(core: &Core, event: tauri::webview::PageLoadEvent, url: &str, document: u64) {
+    // On Android the one window is both the screens and the site page. The
+    // app's own settings screen is not another site document: it neither
+    // revokes the person's answer nor retires the companion, so the reader
+    // stays loaded over it (as the separate screens window does on Windows).
+    if crate::screens::is_app_url(url) {
+        // Remembered here, not at setup: the WebView reports about:blank
+        // until its first document is committed.
+        #[cfg(target_os = "android")]
+        crate::screens::remember_app_origin(url);
+        return;
+    }
     if event == tauri::webview::PageLoadEvent::Started {
         core.svc.browser.forget_video_grant();
         return;
@@ -2044,6 +2282,55 @@ mod window_tests {
         assert!(playback_is_allowed(slot.playback_session("player-a"), resume, now), "the current session's Return was refused");
     }
 
+    /// The Android reader closes with two messages: the Return, then the
+    /// closed-mode update on its own worker. A closed-mode update that reaches
+    /// the slot while the Return is held must not discard it: the close gives
+    /// the surface back to the page, not the playback authorization. Every
+    /// other way a session ends still clears it.
+    #[test]
+    fn a_reader_close_keeps_the_return_it_precedes() {
+        let video = Some(("video", 0));
+        let allowed = |slot: &CompanionSlot, account: Option<u64>, site_document: u64| {
+            let playback = CompanionPlayback {
+                action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
+                session: 0, reading: 1, page: Some("page-a"), video,
+            };
+            let now = PlaybackNow {
+                document: 0, account, site_document, video,
+                video_current: slot.video_is_current(video),
+                closed: slot.player_is_closed(Some(("player-a", 0))),
+                reading: reading_allows(playback.action, playback.reading, slot.reading_generation("player-a"), slot.returned_generation("player-a")),
+            };
+            playback_is_allowed(slot.playback_session("player-a"), playback, now)
+        };
+        let mut slot = CompanionSlot::default();
+        slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        slot.readings.insert("player-a".into(), 1);
+        // The closed-mode update runs while the Return worker is held.
+        slot.clear_surface();
+        assert!(slot.last.is_none() && slot.saved_player().is_none() && slot.interaction.is_none() && slot.saved_video().is_none(), "the closed reader kept its surface");
+        assert!(allowed(&slot, Some(2), 1), "the close discarded the Return it preceded");
+        // The Return is not a session either after a full clear, a sign-out, a
+        // replaced site document, a retirement or a deleted entry.
+        let ended = |change: &dyn Fn(&mut CompanionSlot)| {
+            let mut slot = CompanionSlot::default();
+            slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+            slot.readings.insert("player-a".into(), 1);
+            change(&mut slot);
+            slot
+        };
+        let cases = [
+            (ended(&|slot| slot.clear()), Some(2), 1, "a full clear"),
+            (ended(&|_| {}), Some(3), 1, "a sign-out after the Return was captured"),
+            (ended(&|_| {}), Some(2), 2, "a replaced site document"),
+            (ended(&|slot| { slot.take_retirement(Some(("player-a", 0))); }), Some(2), 1, "a retired player"),
+            (ended(&|slot| { slot.invalidate_video("video"); }), Some(2), 1, "a deleted library entry"),
+        ];
+        for (slot, account, site_document, what) in cases {
+            assert!(!allowed(&slot, account, site_document), "{what} still let the Return play");
+        }
+    }
+
     /// The round-18 ordering: selection A's press pause is held while its
     /// Return is captured and delivered. The Return closes reading 1, so the
     /// held pause that names reading 1 is refused and cannot stop the playback
@@ -2086,7 +2373,7 @@ mod window_tests {
         use std::sync::atomic::AtomicBool;
         use std::sync::mpsc::channel;
         use std::time::Duration;
-        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
         browser.2.lock().unwrap().document = 1;
         {
             let mut slot = browser.1.lock().unwrap();
@@ -2153,7 +2440,7 @@ mod window_tests {
     #[cfg(windows)]
     #[test]
     fn a_companion_page_start_never_waits_for_the_slot() {
-        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
         let mut guard = browser.1.lock().unwrap();
         guard.mode_document = 0;
         guard.mode_page = Some("page-a".into());
@@ -2177,6 +2464,48 @@ mod window_tests {
         let slot = browser.slot();
         assert_eq!(slot.mode_document, 1);
         assert!(slot.mode_page.is_none() && slot.mode_seq == 0 && !slot.panel && slot.interaction.is_none(), "the departed page kept its identity");
+    }
+
+    /// A companion command's binding is read when its message arrives, on the
+    /// UI thread, where the slot may be held by a reporting worker waiting for
+    /// that same thread. The mirror must answer without the slot and must hold
+    /// the binding the player's report was accepted with, so a command that
+    /// arrived before an advertisement transition keeps the old session after
+    /// the slot has moved on and is refused rather than adopting the
+    /// replacement.
+    #[cfg(windows)]
+    #[test]
+    fn a_companion_binding_is_read_without_the_slot_and_stays_at_the_arrival_session() {
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
+        let owner = accepted("player-a");
+        {
+            let mut slot = browser.slot();
+            slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+            browser.remember_binding(&slot, "player-a");
+        }
+        let arrived = browser.companion_binding("player-a");
+        assert_eq!(arrived, CompanionBinding { session: 0, video: Some(("video".to_string(), 0)) });
+        {
+            let mut slot = browser.slot();
+            slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": true}));
+            browser.remember_binding(&slot, "player-a");
+        }
+        assert_eq!(browser.companion_binding("player-a").session, 1, "the mirror did not follow the accepted advertisement transition");
+        assert_eq!(arrived.session, 0, "the command's stored binding adopted the replacement session");
+        // The ingress thread reads the mirror while a reporting worker holds
+        // the slot across its window query; it must not wait for the slot.
+        let (done, finished) = std::sync::mpsc::channel();
+        let held = browser.1.lock().unwrap();
+        let thread = std::thread::spawn({
+            let browser = browser.clone();
+            move || {
+                let _ = done.send(browser.companion_binding("player-a"));
+            }
+        });
+        let read = finished.recv_timeout(std::time::Duration::from_secs(2));
+        drop(held);
+        thread.join().unwrap();
+        assert!(read.is_ok(), "the binding capture waited for a slot a reporting worker may hold across a window query");
     }
 
     /// An advertisement transition is a reading-session boundary: the

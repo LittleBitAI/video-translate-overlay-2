@@ -62,6 +62,49 @@ impl Mobile {
         self.call("clearSiteData", json!({})).map(drop)
     }
 
+    /// The app-owned companion page's own channel into Rust. Kotlin installs a
+    /// `WebMessageListener` on that WebView only; a site page has no way to
+    /// send on it. Each message is the page's raw JSON command.
+    pub fn companion_bridge(&self, handler: impl Fn(String) + Send + Sync + 'static) -> Result<(), String> {
+        let channel: Channel<Value> = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(raw) = body {
+                if let Ok(value) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(message) = value["message"].as_str() {
+                        handler(message.to_string());
+                    }
+                }
+            }
+            Ok(())
+        });
+        self.call("companionBridge", json!({"channel": channel})).map(drop)
+    }
+
+    /// Makes sure the app-owned companion WebView exists and is showing.
+    pub fn companion_show(&self) -> Result<(), String> {
+        self.call("companionShow", json!({})).map(drop)
+    }
+
+    /// Evaluates into the companion page; only the app's own reports and
+    /// account/deletion events go through it.
+    pub fn companion_eval(&self, js: &str) -> Result<(), String> {
+        self.call("companionEval", json!({"js": js})).map(drop)
+    }
+
+    pub fn companion_hide(&self) -> Result<(), String> {
+        self.call("companionHide", json!({})).map(drop)
+    }
+
+    /// The reader covers the video (`panel`): Android enables its Back handler
+    /// and focuses the companion, or gives both back to the page.
+    pub fn companion_mode(&self, panel: bool) -> Result<(), String> {
+        self.call("companionMode", json!({"panel": panel})).map(drop)
+    }
+
+    /// One answer to one companion request, posted back to the page's promise.
+    pub fn companion_reply(&self, message: &str) -> Result<(), String> {
+        self.call("companionReply", json!({"message": message})).map(drop)
+    }
+
     /// `open(job id)` for every tapped ready notice, the one that started the app included.
     pub fn watch_open(&self, open: impl Fn(&str) + Send + Sync + 'static) -> Result<(), String> {
         let channel: Channel<Value> = Channel::new(move |body| {

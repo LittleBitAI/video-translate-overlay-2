@@ -61,6 +61,7 @@ async function up() {
 async function until(read, ok, label, ms = 30_000) {
   const end = Date.now() + ms;
   let last;
+  console.error(`[wait] ${label}`);
   do {
     try { last = await read(); if (ok(last)) return last; } catch (e) { last = e.message; }
     await new Promise((r) => setTimeout(r, 200));
@@ -162,8 +163,14 @@ try {
   if (beforeClose.found === false) throw new Error('the site window was not found');
   receipt.steps.window_before_close = { visible: beforeClose.visible, dpi: beforeClose.dpi, bounds: beforeClose.bounds };
   if (!beforeClose.visible) throw new Error('the site window started hidden');
-  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture)], { stdio: 'inherit' });
-  display('-Action', 'close', '-Title', '영상');
+  // Let the worker finish any wake the page's own report left pending and go
+  // back to its wait, so the seeded row cannot be resolved in the millisecond
+  // between the insert and the window's close.
+  await new Promise((r) => setTimeout(r, 2000));
+  // The row and the window's own WM_CLOSE go in from one process: the worker
+  // reads a direct database write only when its own wait expires, and a
+  // second helper's startup could stretch the seed-to-close gap past it.
+  execFileSync('python', ['docs/evidence/subtitle-explainer-reader/scripts/active_job.py', join(profile, 'data', 'app.sqlite3'), String(fixture), '--close'], { stdio: 'inherit' });
   await until(async () => display('-Action', 'info', '-Title', '영상'), (w) => w.found !== false && !w.visible, 'site window hidden by Close', 15_000);
   receipt.steps.window_hidden_by_close = true;
   await invoke(main, 'browser_open', { url: pageUrl, account_generation: status.generation });

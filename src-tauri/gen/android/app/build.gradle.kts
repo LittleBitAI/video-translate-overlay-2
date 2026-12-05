@@ -58,6 +58,14 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    sourceSets {
+        getByName("main") {
+            // The app-owned companion page is bundled content served by the
+            // native WebView's asset loader (CompanionView.kt); Rust's build
+            // script builds dist/ before Gradle packages the APK.
+            assets.srcDir("../../../../dist")
+        }
+    }
 }
 
 kotlin {

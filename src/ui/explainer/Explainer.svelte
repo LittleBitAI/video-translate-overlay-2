@@ -8,12 +8,12 @@
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
-    VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId,
+    VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId, termTokens,
     timestamp, won, type ConversationSummary, type ConversationView, type Cue, type CueSelection,
     type ExplainerHost, type PlayerSession, type Reply,
   } from './types';
 
-  let { host, onclosed = () => {} }: { host: ExplainerHost; onclosed?: () => void } = $props();
+  let { host, terms = false, onclosed = () => {} }: { host: ExplainerHost; terms?: boolean; onclosed?: () => void } = $props();
 
   type Mode = 'select' | 'history' | 'conversation';
   let open = $state(false);
@@ -43,6 +43,16 @@
   let closeButton = $state<HTMLButtonElement>();
   let sheetExpanded = $state(true);
   let selectText = $state<HTMLTextAreaElement>();
+  /** Touch selection: tapping one term explains it; phrase mode picks a range first. */
+  let phraseMode = $state(false);
+  let phraseAnchor = $state(-1);
+  let phraseStart = $state(0);
+  let phraseEnd = $state(0);
+  const tokens = $derived.by(() => termTokens(keyboardCue?.text_ko ?? ''));
+  const phrase = $derived.by(() => {
+    if (!keyboardCue || phraseEnd <= phraseStart) return null;
+    return { start: phraseStart, end: phraseEnd, text: keyboardCue.text_ko.slice(phraseStart, phraseEnd) };
+  });
 
   /** The whole-window side panel from 768 px in landscape; a bottom sheet otherwise. */
   let wide = $state(false);
@@ -84,7 +94,15 @@
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keyboardCue = cue;
     selection = null;
+    resetPhrase();
     return true;
+  }
+
+  function resetPhrase(): void {
+    phraseMode = false;
+    phraseAnchor = -1;
+    phraseStart = 0;
+    phraseEnd = 0;
   }
 
   function openReader(which: Mode): void {
@@ -97,25 +115,29 @@
     followError = null;
     follow = '';
     sheetExpanded = true;
+    resetPhrase();
     open = true;
     generation++;
     host.expanded(true);
     tick().then(() => closeButton?.focus());
   }
 
-  /** The keyboard action: the current cue, selectable inside the reader. */
-  export function selectCurrent(): void {
+  /** The keyboard or touch action: the current cue, selectable inside the
+   *  reader. False when the host has no cue or no player to capture. */
+  export function selectCurrent(): boolean {
     const cue = host.currentCue();
-    if (!cue) return;
-    if (!session && !press(cue)) return;
+    if (!cue) return false;
+    if (!session && !press(cue)) return false;
     openReader('select');
+    return true;
   }
 
-  export function history(): void {
-    if (open || retired || !host.videoKey()) return;
+  export function history(): boolean {
+    if (open || retired || !host.videoKey()) return false;
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     openReader('history');
     loadList();
+    return true;
   }
 
   /** A cancelled or empty drag: the person did not open the reader, so the player resumes. */
@@ -126,6 +148,11 @@
     session = null;
     pressedIdentity = null;
     keyboardCue = null;
+  }
+
+  /** Android Back: close the reader without resuming playback. */
+  export function back(): void {
+    if (open) close(false);
   }
 
   /** A replaced player, a navigation, or a retired account: no resume is kept. */
@@ -157,6 +184,7 @@
     followError = null;
     selection = null;
     keyboardCue = null;
+    resetPhrase();
     visualStates = {};
     visualNotice = '';
     if (wasOpen) host.expanded(false);
@@ -377,6 +405,43 @@
     if (length > 0) explain(keyboardCue, 0, length);
   }
 
+  /** Touch: a term explains itself at once, or joins the phrase being picked. */
+  function tapTerm(index: number): void {
+    const cue = keyboardCue;
+    const token = tokens[index];
+    if (!cue || !token || busy) return;
+    if (!phraseMode) {
+      explain(cue, token.start, token.end);
+      return;
+    }
+    if (phraseAnchor < 0) {
+      phraseAnchor = index;
+      phraseStart = token.start;
+      phraseEnd = token.end;
+      return;
+    }
+    const low = Math.min(phraseAnchor, index);
+    const high = Math.max(phraseAnchor, index);
+    phraseStart = tokens[low].start;
+    phraseEnd = tokens[high].end;
+  }
+
+  function togglePhrase(): void {
+    phraseMode = !phraseMode;
+    phraseAnchor = -1;
+    phraseStart = 0;
+    phraseEnd = 0;
+  }
+
+  function inPhrase(index: number): boolean {
+    const token = tokens[index];
+    return !!token && phraseEnd > phraseStart && token.start >= phraseStart && token.end <= phraseEnd;
+  }
+
+  function explainPhrase(): void {
+    if (keyboardCue && phrase) explain(keyboardCue, phrase.start, phrase.end);
+  }
+
   function escape(e: KeyboardEvent): void {
     if (!open || e.key !== 'Escape') return;
     e.preventDefault();
@@ -472,21 +537,61 @@
             </ul>
           {/if}
         {:else if mode === 'select' && !selection}
-          <!-- The keyboard path: the same cue, selectable and explained without a mouse drag. -->
-          <label class="vto-muted" for="vto-keyboard-cue">설명할 부분을 선택한 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.</label>
-          <textarea
-            id="vto-keyboard-cue"
-            bind:this={selectText}
-            class="vto-keyboard-cue"
-            data-feature="explanation-keyboard-selection"
-            readonly
-            rows={keyboardRows}
-            value={keyboardCue?.text_ko ?? ''}
-          ></textarea>
-          <div class="vto-actions">
-            <button type="button" class="vto-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
-            <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
-          </div>
+          {#if terms}
+            <!-- Touch: the frozen cue enlarged, each term a 44 px target. A tap
+                 explains that term at once; phrase mode picks a range first. -->
+            <p class="vto-muted">
+              {phraseMode
+                ? '설명할 구간의 처음 낱말과 끝 낱말을 차례로 누르세요.'
+                : '설명할 낱말을 누르면 바로 설명합니다.'}
+            </p>
+            <div class="vto-terms" data-feature="explanation-terms" role="group" aria-label="자막 낱말">
+              {#each tokens as token, index (index)}
+                <button
+                  type="button"
+                  class="vto-term"
+                  class:on={inPhrase(index)}
+                  aria-pressed={inPhrase(index)}
+                  data-feature="explanation-term"
+                  onclick={() => tapTerm(index)}
+                >{token.text}</button>
+              {/each}
+            </div>
+            {#if phraseMode && phrase}
+              <p class="vto-muted" data-feature="explanation-phrase">선택한 구간: “{phrase.text}”</p>
+            {/if}
+            <div class="vto-actions">
+              {#if phraseMode}
+                <button
+                  type="button"
+                  class="vto-primary"
+                  data-feature="explanation-explain-phrase"
+                  disabled={!phrase || busy}
+                  onclick={explainPhrase}
+                >선택한 부분 설명</button>
+                <button type="button" class="vto-secondary" aria-pressed="true" onclick={togglePhrase}>구간 선택 취소</button>
+              {:else}
+                <button type="button" class="vto-secondary" data-feature="explanation-phrase-mode" aria-pressed="false" onclick={togglePhrase}>구간 선택</button>
+                <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
+              {/if}
+            </div>
+          {:else}
+            <!-- The keyboard path: the same cue, selectable and explained without a mouse drag. -->
+            <label class="vto-muted" for="vto-keyboard-cue">설명할 부분을 선택한 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.</label>
+            <textarea
+              id="vto-keyboard-cue"
+              bind:this={selectText}
+              class="vto-keyboard-cue"
+              data-feature="explanation-keyboard-selection"
+              readonly
+              rows={keyboardRows}
+              value={keyboardCue?.text_ko ?? ''}
+            ></textarea>
+            <div class="vto-actions">
+              <button type="button" class="vto-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
+              <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
+            </div>
+          {/if}
         {:else if busy}
           <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
           {#if selection}
@@ -746,6 +851,28 @@
     border-color: var(--color-accent, #ffd24a);
     background: transparent;
     color: var(--color-accent, #ffd24a);
+  }
+  .vto-terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .vto-term {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 25%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-ink, #f2f4f7);
+    font: inherit;
+    font-size: 18px;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  .vto-term.on {
+    border-color: var(--color-primary, #4f8cff);
+    background: color-mix(in srgb, var(--color-primary, #4f8cff) 22%, transparent);
   }
   .vto-keyboard-cue {
     display: block;

@@ -62,6 +62,11 @@ const CSS = `
   background: rgba(0, 0, 0, 0.78); color: #fff; font-size: ${SUBTITLE_SIZE}; line-height: 1.4;
   text-align: center; overflow-wrap: anywhere; word-break: keep-all; white-space: pre-wrap; text-wrap: balance; }
 .loose .sub { order: -1; margin-bottom: 0; }
+/* A touch on the subtitle would otherwise land on the video's own media
+   controls, whose native handling never reaches the page, so the two taps
+   the reader needs are lost before the page sees them. A coarse pointer
+   makes the subtitle the target; a mouse keeps passing to the player. */
+@media (pointer: coarse) { .sub { pointer-events: auto; } }
 .bar { pointer-events: auto; align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .loose .bar { align-self: center; }
 button { font: inherit; font-size: 14px; padding: 6px 12px; border: 0; border-radius: 16px; background: #e53935;
@@ -122,6 +127,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   shadow.append(root);
 
   let placed = '';
+  // The first tap of a possible double-tap on the subtitle, and where it was.
+  let lastTap: { at: number; x: number; y: number } | null = null;
   /** Over the video, inside the full-screen element when the player is in full screen. */
   const place = () => {
     const d = document as Document & { webkitFullscreenElement?: Element | null };
@@ -135,6 +142,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     const key = loose ? 'loose' : `${left},${top},${w},${h}`;
     if (key === placed) return;
     placed = key;
+    // The line moved: a tap on where it used to be is no half of a double-tap.
+    lastTap = null;
     root.classList.toggle('loose', loose);
     const s = root.style;
     if (loose) {
@@ -280,12 +289,39 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   explain.addEventListener('click', () => report('open_select', true));
   history.addEventListener('click', () => report('open_history', true));
 
+  // Touch: two taps on the displayed subtitle open the app-owned reader with
+  // this cue frozen and the player paused. A single tap is left to the player,
+  // and nothing is sent while the companion draws the subtitle itself.
+  const tap = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (!ready || !overlaySubtitles || sub.hidden || !sub.textContent) { lastTap = null; return; }
+    const r = sub.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+      lastTap = null;
+      return;
+    }
+    const now = performance.now();
+    if (lastTap && now - lastTap.at <= 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= 24) {
+      lastTap = null;
+      report('open_select', true);
+      return;
+    }
+    lastTap = { at: now, x: e.clientX, y: e.clientY };
+  };
+  const tapCancelled = () => { lastTap = null; };
+  window.addEventListener('pointerdown', tap, true);
+  window.addEventListener('pointercancel', tapCancelled, true);
+
   const render = () => {
     place();
     const t = video.currentTime * 1000;
     const cue = cues.length && !isAd() ? findCue(cues, t) : undefined;
     const text = cue?.text_ko ?? '';
-    if (sub.textContent !== text) sub.textContent = text;
+    if (sub.textContent !== text) {
+      sub.textContent = text;
+      // A new line under the clock is not the line being tapped twice.
+      lastTap = null;
+    }
     sub.hidden = !text;
     // The companion draws the band itself once it is ready; the page keeps the
     // element laid out (visibility, not display) so its reported box stays right.
@@ -501,6 +537,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       window.removeEventListener('vto-video-deleted', invalidate);
       window.removeEventListener('vto-account-changed', retireAccount);
       window.removeEventListener('message', onPlayback);
+      window.removeEventListener('pointerdown', tap, true);
+      window.removeEventListener('pointercancel', tapCancelled, true);
       retireReport();
       host.remove();
     },

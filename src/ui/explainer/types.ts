@@ -176,6 +176,20 @@ export function caretOffset(node: Text, x: number, y: number): number {
   return 0;
 }
 
+/**
+ * The touch-selectable terms of one cue: each run of non-whitespace text with
+ * the UTF-16 offsets P23 expects. A tap explains exactly one term; phrase mode
+ * takes the range between two of them.
+ */
+export function termTokens(text: string): { text: string; start: number; end: number }[] {
+  const tokens: { text: string; start: number; end: number }[] = [];
+  for (const match of text.matchAll(/\S+/gu)) {
+    const start = match.index ?? 0;
+    tokens.push({ text: match[0], start, end: start + match[0].length });
+  }
+  return tokens;
+}
+
 /** A stored conversation's total, or null when any dispatched attempt's cost is unknown. */
 export function conversationCost(view: ConversationView): number | null {
   if (view.attempts.some((a) => a.cost_krw == null)) return null;

@@ -8,20 +8,29 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-class VideoChromeClient(private val activity: AppCompatActivity, private val original: WebChromeClient) : WebChromeClient() {
+class VideoChromeClient(private val activity: MainActivity, private val original: WebChromeClient) : WebChromeClient() {
     private var fullView: View? = null
     private var fullCallback: CustomViewCallback? = null
     private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var previousBars = 0
     private var previousBarsBehavior = 0
     private var wasAwake = false
+    private var readerActive = false
     val back = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = onHideCustomView()
+        override fun handleOnBackPressed() {
+            android.util.Log.i("vto-companion", "fullscreen back")
+            onHideCustomView()
+        }
+    }
+
+    /** The reader over the video owns Back while it is open. */
+    fun yieldBack(yield: Boolean) {
+        readerActive = yield
+        back.isEnabled = !readerActive && fullView != null
     }
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -41,6 +50,8 @@ class VideoChromeClient(private val activity: AppCompatActivity, private val ori
         fullCallback = callback
         view.setBackgroundColor(Color.BLACK)
         decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // The app-owned reader stays above the fullscreen video view.
+        activity.companionView?.raise()
         WindowInsetsControllerCompat(activity.window, decor).apply {
             previousBarsBehavior = systemBarsBehavior
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -48,16 +59,18 @@ class VideoChromeClient(private val activity: AppCompatActivity, private val ori
         }
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        back.isEnabled = true
+        back.isEnabled = !readerActive
     }
 
     override fun onHideCustomView() {
+        android.util.Log.i("vto-companion", "hide custom view")
         val view = fullView ?: return
         val callback = fullCallback
         fullView = null
         fullCallback = null
         back.isEnabled = false
         (view.parent as? ViewGroup)?.removeView(view)
+        activity.companionView?.raise()
         if (!wasAwake) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         activity.requestedOrientation = previousOrientation
         WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
