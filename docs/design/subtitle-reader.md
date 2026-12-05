@@ -163,7 +163,7 @@ companion cannot initialize.
 
 The site overlay receives only the two narrow commands:
 
-- **P27 `player_report`** (`src-tauri/src/companion.rs`): the page reports
+- P27 `player_report` (`src-tauri/src/companion.rs`): the page reports
   the active video's geometry, the cue identity (`cue_seq`, digest), the
   player id, navigation generation, playing/ad state, viewport, device pixel
   ratio and font size, and an optional action (`open_select`, `open_history`,
@@ -293,7 +293,7 @@ The site overlay receives only the two narrow commands:
   reports again. `invalidate_video` also drops the cached report when it was
   that entry's and hides the companion, so a ready replay after the deletion
   has nothing to restore.
-- **P28 `companion_action`** (`ready`, `mode`, `pause`, `play`): the app-owned
+- P28 `companion_action` (`ready`, `mode`, `pause`, `play`): the app-owned
   companion's own lifecycle. `mode` names the companion page instance that
   sent it and that page's sequence, whether a right-drag press is in progress,
   whether the reader covers the video, and the player that gesture or reader
