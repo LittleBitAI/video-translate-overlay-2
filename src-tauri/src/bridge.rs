@@ -26,25 +26,48 @@ pub const COMMANDS: [&str; 8] = [
 
 /// The identities a companion page's command arrived under: the served
 /// account, the companion page document and the player's reading-session
-/// binding, read together before the command's worker is dispatched. A command
-/// that waits through a sign-out, a companion reload, an advertisement
-/// transition or the entry's deletion is refused at the slot instead of
-/// adopting the state that replaced its own.
+/// binding, read together when its message arrives. A command that waits
+/// through a sign-out, a companion reload, an advertisement transition or the
+/// entry's deletion is refused at the slot instead of adopting the state that
+/// replaced its own.
 pub struct Ownership {
     pub account: Option<u64>,
     pub document: u64,
     pub binding: CompanionBinding,
 }
 
-/// Reads the ownership in the order the page sent the command, on the bridge's
-/// dispatcher rather than in the command's worker: the Windows path captures
-/// the same identities at its command entry (`commands::companion_action`).
+/// Reads the ownership when the page's message reaches the app, on the thread
+/// it arrives on (the UI thread) and before the command's worker starts: the
+/// Windows path captures the same identities at its command entry
+/// (`commands::companion_action`). The player binding comes from the slot's
+/// mirror, so this read never waits for the slot a reporting worker may hold
+/// across a window query on that thread.
 pub fn capture(core: &Core, args: &Value) -> Ownership {
     Ownership {
         account: core.account.status().ok().map(|status| status.generation),
         document: core.svc.browser.companion_document(),
         binding: core.svc.browser.companion_binding(args["action"]["player"].as_str().unwrap_or_default()),
     }
+}
+
+/// One message from the companion page, handled where it arrives. A page start
+/// advances the companion document before any command the departed page sent
+/// can be captured or run, and it is sent on the UI thread where that atomic
+/// change is safe; a command's ownership is read here, when the message
+/// arrives, before its worker is started, so a queue delay cannot let it adopt
+/// the state that replaced its own. `run` receives the command; the production
+/// caller starts the command's worker from it.
+pub fn ingest(core: &Core, message: &str, run: impl FnOnce(Value, String, Value, Ownership)) {
+    let Ok(parsed) = serde_json::from_str::<Value>(message) else { return; };
+    if parsed["cmd"] == "page_started" {
+        core.svc.browser.companion_page_started();
+        return;
+    }
+    let id = parsed.get("id").cloned().unwrap_or(Value::Null);
+    let cmd = parsed["cmd"].as_str().unwrap_or_default().to_string();
+    let args = parsed.get("args").cloned().unwrap_or(Value::Null);
+    let ownership = capture(core, &args);
+    run(id, cmd, args, ownership);
 }
 
 /// One command from the companion page. `args` are the same arguments the
@@ -80,7 +103,35 @@ pub fn message(id: &Value, result: ApiResult) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Browser;
     use serde_json::json;
+    use std::sync::{Arc, Mutex};
+
+    /// A browser whose companion document, reading-session binding and playback
+    /// sink stand in for the slot's stale-command gate: a playback is recorded
+    /// only while it still names the document and session it was captured
+    /// under.
+    #[derive(Default)]
+    struct Guarded {
+        document: Arc<Mutex<u64>>,
+        session: Arc<Mutex<u64>>,
+        plays: Arc<Mutex<Vec<u64>>>,
+    }
+
+    impl Browser for Guarded {
+        fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
+        fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
+        fn companion_page_started(&self) { *self.document.lock().unwrap() += 1; }
+        fn companion_document(&self) -> u64 { *self.document.lock().unwrap() }
+        fn companion_binding(&self, _: &str) -> CompanionBinding {
+            CompanionBinding { session: *self.session.lock().unwrap(), video: Some(("video".into(), 0)) }
+        }
+        fn companion_playback(&self, playback: crate::CompanionPlayback<'_>) {
+            if playback.document == self.companion_document() && playback.session == *self.session.lock().unwrap() {
+                self.plays.lock().unwrap().push(playback.session);
+            }
+        }
+    }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         use std::sync::atomic::{AtomicU32, Ordering};
@@ -162,38 +213,13 @@ mod tests {
         assert_eq!(call(&core, "open_preferences", &settings, &capture(&core, &settings), &open).unwrap(), json!({"opened": true}));
     }
 
-    /// A command's ownership is what the dispatcher read when the message
+    /// A command's ownership is what the ingress read when the message
     /// arrived, not what the player's world shows when its worker finally
     /// runs: a command held while the companion page reloads or the player's
     /// advertisement generation advances is discarded as stale instead of
     /// playing under the new generation.
     #[test]
     fn a_command_carries_the_ownership_it_arrived_with() {
-        use crate::Browser;
-        use std::sync::{Arc, Mutex};
-
-        #[derive(Default)]
-        struct Guarded {
-            document: Arc<Mutex<u64>>,
-            session: Arc<Mutex<u64>>,
-            plays: Arc<Mutex<Vec<u64>>>,
-        }
-        impl Browser for Guarded {
-            fn navigate(&self, _: &str, _: bool) -> Result<(), String> { Ok(()) }
-            fn clear_site_data(&self) -> Result<(), String> { Ok(()) }
-            fn companion_document(&self) -> u64 { *self.document.lock().unwrap() }
-            fn companion_binding(&self, _: &str) -> CompanionBinding {
-                CompanionBinding { session: *self.session.lock().unwrap(), video: Some(("video".into(), 0)) }
-            }
-            fn companion_playback(&self, playback: crate::CompanionPlayback<'_>) {
-                // The slot's rule: the command must still name the companion
-                // page and reading session it was captured under.
-                if playback.document == self.companion_document() && playback.session == *self.session.lock().unwrap() {
-                    self.plays.lock().unwrap().push(playback.session);
-                }
-            }
-        }
-
         let open = || Ok(json!({"opened": true}));
         for moved in ["companion page", "advertisement generation"] {
             let mut core = seeded(if moved == "companion page" { "ownership-document" } else { "ownership-session" });
@@ -201,7 +227,7 @@ mod tests {
             let (document, session, plays) = (browser.document.clone(), browser.session.clone(), browser.plays.clone());
             core.svc.browser = Box::new(browser);
             let args = json!({"action": {"action": "play", "player": "player-a", "navigation": 0, "reading": 1, "page": "page-a"}});
-            // The page sends the command; the dispatcher reads its ownership.
+            // The page sends the command; the ingress reads its ownership.
             let ownership = capture(&core, &args);
             if moved == "companion page" {
                 *document.lock().unwrap() = 5;
@@ -214,6 +240,62 @@ mod tests {
             let fresh = capture(&core, &args);
             call(&core, "companion_action", &args, &fresh, &open).unwrap();
             assert_eq!(plays.lock().unwrap().len(), 1, "{moved}: a command captured after the move was refused");
+        }
+    }
+
+    /// The ingress fixes a command's ownership when its message arrives and
+    /// advances the companion document on a page start immediately, even while
+    /// a command's worker is held. A command captured before either change
+    /// cannot play under the world that replaced it; a command captured after
+    /// the change plays. Both forms of the change share that rule, and the
+    /// page start itself never waits for the held worker.
+    #[test]
+    fn the_companion_ingress_invalidates_a_held_command_before_its_worker_runs() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        let command = json!({
+            "id": 1, "cmd": "companion_action",
+            "args": {"action": {"action": "play", "player": "player-a", "navigation": 0, "reading": 1, "page": "page-a"}},
+        });
+        for moved in ["companion page start", "advertisement transition"] {
+            let mut core = seeded(if moved == "companion page start" { "ingress-document" } else { "ingress-session" });
+            let browser = Guarded::default();
+            let (document, session, plays) = (browser.document.clone(), browser.session.clone(), browser.plays.clone());
+            core.svc.browser = Box::new(browser);
+            let core = Arc::new(core);
+            let (held, held_rx) = channel();
+            let (release, released) = channel();
+            let worker_core = core.clone();
+            let worker = std::thread::spawn({
+                let command = command.to_string();
+                move || {
+                    ingest(&worker_core, &command, |_id, cmd, args, ownership| {
+                        // The message has arrived and its ownership is fixed;
+                        // the worker is held before the command can act.
+                        held.send(()).unwrap();
+                        released.recv().unwrap();
+                        call(&worker_core, &cmd, &args, &ownership, &|| Ok(json!({"opened": true}))).unwrap();
+                    });
+                }
+            });
+            held_rx.recv_timeout(Duration::from_secs(2)).expect("the command worker was held");
+            if moved == "companion page start" {
+                // The page start reaches the ingress while the worker is held
+                // and must not wait for it.
+                ingest(&core, &json!({"cmd": "page_started"}).to_string(), |_, _, _, _| unreachable!());
+                assert_eq!(*document.lock().unwrap(), 1, "the page start did not advance the companion document at the ingress");
+            } else {
+                *session.lock().unwrap() = 1;
+            }
+            release.send(()).unwrap();
+            worker.join().unwrap();
+            assert!(plays.lock().unwrap().is_empty(), "{moved}: the held command played under the state that replaced it");
+            // A command captured after the change names the new world and acts.
+            ingest(&core, &command.to_string(), |_id, cmd, args, ownership| {
+                call(&core, &cmd, &args, &ownership, &|| Ok(json!({"opened": true}))).unwrap();
+            });
+            assert_eq!(plays.lock().unwrap().len(), 1, "{moved}: a command captured after the change was refused");
         }
     }
 

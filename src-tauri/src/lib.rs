@@ -291,8 +291,11 @@ pub trait Browser: Send + Sync {
     }
     /// The companion-player facts of `player` at the command's entry: its
     /// advertisement-transition generation and the library entry its saved
-    /// report belonged to, read together under the slot so a command cannot
-    /// capture half of one report and half of its replacement.
+    /// report belonged to, read as one pair so a command cannot capture half of
+    /// one report and half of its replacement. The app's implementation keeps
+    /// the pair beside the slot, written when the slot accepts the report and
+    /// read when the command arrives, so the capture never waits for the slot
+    /// on the UI thread.
     fn companion_binding(&self, _player: &str) -> CompanionBinding {
         CompanionBinding::default()
     }

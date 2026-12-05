@@ -258,7 +258,12 @@ The site overlay receives only the two narrow commands:
   discarded. The page-load callback runs on the UI thread while a reporting
   worker may hold the slot and wait there for a window query, so it changes
   only an atomic generation and never waits for the slot; the handoff happens
-  on the worker side. When
+  on the worker side. A command's ownership — the account, the companion
+  document and the player's advertisement-transition generation with its
+  library entry — is read when its message arrives on that same UI thread,
+  from the binding the slot records when it accepts the player's report, so a
+  message that waits behind a reload or a transition cannot adopt the state
+  that replaced it. When
   the companion page signals ready, the saved report's document, account and
   library-entry generation are re-read after placement, before the replay is
   sent, so a replacement during the placement gets neither the previous cue

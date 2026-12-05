@@ -427,7 +427,12 @@ struct Grant {
 /// the site page receives scripts in the order the slot accepted them. The
 /// other locks are never taken while it is held by the UI thread; only playback
 /// workers take it, and they do not hold the slot across a window query.
-struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64, Mutex<()>);
+/// The last field mirrors each player's accepted binding, written when the slot
+/// accepts the player's report and read when the companion page's message
+/// arrives, so a command's ownership is fixed on the UI thread without waiting
+/// for a slot a reporting worker may hold across a window query. The slot
+/// remains the authority: a stale mirror only refuses a command.
+struct TauriBrowser(Handle, Mutex<CompanionSlot>, Mutex<Grant>, AtomicU64, Mutex<()>, Mutex<HashMap<String, CompanionBinding>>);
 
 /// Whether a companion mutation accepted for `document` may still happen: the
 /// generation is re-read at the mutation point, after any wait for the
@@ -717,6 +722,19 @@ impl TauriBrowser {
             && !slot.player_is_closed(owner.player)
     }
 
+    /// Records a player's newly accepted binding for the companion ingress,
+    /// which reads it on the UI thread without the slot. Called right after
+    /// `accept`, so the two facts are read together under the slot and stored
+    /// as one value; the slot stays the authority if a clear leaves it behind.
+    #[cfg(any(windows, target_os = "android"))]
+    fn remember_binding(&self, slot: &CompanionSlot, player: &str) {
+        let binding = CompanionBinding {
+            session: slot.session_generation(player),
+            video: slot.saved_player_video(player).map(|(key, generation)| (key.to_string(), generation)),
+        };
+        self.5.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(player.to_string(), binding);
+    }
+
     /// Makes the companion exist if it does not yet: the Windows child webview,
     /// or on Android the app-owned WebView the native side holds.
     #[cfg(any(windows, target_os = "android"))]
@@ -978,6 +996,9 @@ impl Browser for TauriBrowser {
             return Ok(true);
         }
         slot.accept(owner, report.clone());
+        if let Some((player, _)) = owner.player {
+            self.remember_binding(&slot, player);
+        }
         if opener {
             // A keyboard, touch or history action that can open the reader
             // needs the whole surface before the page draws it.
@@ -1150,13 +1171,12 @@ impl Browser for TauriBrowser {
 
     #[cfg(any(windows, target_os = "android"))]
     fn companion_binding(&self, player: &str) -> CompanionBinding {
-        // One slot entry for both facts: a command may not capture the
-        // advertisement generation of one report and the entry of its successor.
-        let slot = self.slot();
-        CompanionBinding {
-            session: slot.session_generation(player),
-            video: slot.saved_player_video(player).map(|(key, generation)| (key.to_string(), generation)),
-        }
+        // The binding is read when the companion page's message arrives, on the
+        // UI thread, where waiting for the slot could deadlock a reporting
+        // worker that holds it and waits for that same thread. The mirror is
+        // written after the slot accepts a report, both facts together; a
+        // mirror that lags the slot can only refuse a command.
+        self.5.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(player).cloned().unwrap_or_default()
     }
 
     #[cfg(any(windows, target_os = "android"))]
@@ -1591,7 +1611,7 @@ pub fn run() {
                 Config { data_dir, gemini_base_url, allow_loopback_media: false },
                 Services {
                     keystore,
-                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default())),
+                    browser: Box::new(TauriBrowser(setup_handle.clone(), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default())),
                     notifier: Box::new(TauriNotifier(setup_handle.clone())),
                     transcriber: Box::new(whisper),
                     extractor: Box::new(youtube::InnertubeExtractor),
@@ -1628,61 +1648,49 @@ pub fn run() {
                     crate::screens::remember_app_origin(url.as_str());
                 }
                 // The app-owned companion's page reaches Rust only through
-                // this channel; a site page has none. A page-load control is
-                // answered synchronously (the slot must not be taken on the UI
-                // thread); every command runs on its own worker.
+                // this channel; a site page has none. Its messages arrive on
+                // the UI thread and are handled there before any worker
+                // starts: a page start advances the companion document at
+                // once, an atomic change that takes no slot (a reporting
+                // worker may hold the slot and wait on that same thread), and
+                // a command's ownership (account, companion page document and
+                // player binding) is read at that arrival, exactly as
+                // commands::companion_action captures it on Windows. The
+                // binding comes from the mirror the slot writes when it
+                // accepts a report, so the read never waits for the slot. A
+                // command that then waits through a sign-out, a companion
+                // reload or an advertisement transition is refused at the slot
+                // instead of adopting the state that replaced its own.
                 let mobile = app.state::<crate::android::Mobile>().inner().clone();
                 let channel_mobile = mobile.clone();
-                let bridge_core = core.clone();
+                let ingress_core = core.clone();
                 let bridge_handle = setup_handle.clone();
-                // The page's messages are read in the order it sent them. A
-                // command's ownership (account, companion page document and
-                // player binding) is captured on this dispatcher, before its
-                // worker runs, exactly as commands::companion_action captures
-                // it on Windows: a command that waits through a sign-out, a
-                // companion reload or an advertisement transition is refused
-                // at the slot instead of adopting the state that replaced its
-                // own. The slot is never taken on the UI thread.
-                let (messages, inbox) = std::sync::mpsc::channel::<String>();
-                let dispatcher = std::thread::Builder::new().name("companion-dispatch".into()).spawn(move || {
-                    while let Ok(message) = inbox.recv() {
-                        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&message) else { continue; };
-                        if parsed["cmd"] == "page_started" {
-                            // The page-load callback has already advanced the
-                            // generation; the new page's commands follow here.
-                            bridge_core.svc.browser.companion_page_started();
-                            continue;
-                        }
-                        let id = parsed["id"].clone();
-                        let cmd = parsed["cmd"].as_str().unwrap_or_default().to_string();
-                        let args = parsed.get("args").cloned().unwrap_or(serde_json::Value::Null);
-                        let ownership = crate::bridge::capture(&bridge_core, &args);
-                        let core = bridge_core.clone();
+                let ingress = move |message: String| {
+                    crate::bridge::ingest(&ingress_core, &message, {
+                        let core = ingress_core.clone();
                         let mobile = channel_mobile.clone();
                         let handle = bridge_handle.clone();
-                        let _ = std::thread::Builder::new().name("companion-command".into()).spawn(move || {
-                            let open = || match handle.get() {
-                                Some(app) => crate::screens::open_settings(app)
-                                    .map(|_| serde_json::json!({"opened": true}))
-                                    .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
-                                None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
-                            };
-                            let result = crate::bridge::call(&core, &cmd, &args, &ownership, &open);
-                            if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
-                                vto::log(format!("companion reply: {e}"));
-                            }
-                        });
-                    }
-                });
-                if dispatcher.is_err() {
-                    vto::log("companion dispatch thread could not start");
-                } else {
-                    let messages = std::sync::Mutex::new(messages);
-                    if let Err(e) = mobile.companion_bridge(move |message| {
-                        let _ = messages.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).send(message);
-                    }) {
-                        vto::log(format!("companion bridge: {e}"));
-                    }
+                        move |id, cmd, args, ownership| {
+                            let core = core.clone();
+                            let mobile = mobile.clone();
+                            let handle = handle.clone();
+                            let _ = std::thread::Builder::new().name("companion-command".into()).spawn(move || {
+                                let open = || match handle.get() {
+                                    Some(app) => crate::screens::open_settings(app)
+                                        .map(|_| serde_json::json!({"opened": true}))
+                                        .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                                    None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                                };
+                                let result = crate::bridge::call(&core, &cmd, &args, &ownership, &open);
+                                if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
+                                    vto::log(format!("companion reply: {e}"));
+                                }
+                            });
+                        }
+                    });
+                };
+                if let Err(e) = mobile.companion_bridge(ingress) {
+                    vto::log(format!("companion bridge: {e}"));
                 }
             }
             // On every start, so the handler follows the executable if it moves.
@@ -2365,7 +2373,7 @@ mod window_tests {
         use std::sync::atomic::AtomicBool;
         use std::sync::mpsc::channel;
         use std::time::Duration;
-        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
         browser.2.lock().unwrap().document = 1;
         {
             let mut slot = browser.1.lock().unwrap();
@@ -2432,7 +2440,7 @@ mod window_tests {
     #[cfg(windows)]
     #[test]
     fn a_companion_page_start_never_waits_for_the_slot() {
-        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default()));
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
         let mut guard = browser.1.lock().unwrap();
         guard.mode_document = 0;
         guard.mode_page = Some("page-a".into());
@@ -2456,6 +2464,48 @@ mod window_tests {
         let slot = browser.slot();
         assert_eq!(slot.mode_document, 1);
         assert!(slot.mode_page.is_none() && slot.mode_seq == 0 && !slot.panel && slot.interaction.is_none(), "the departed page kept its identity");
+    }
+
+    /// A companion command's binding is read when its message arrives, on the
+    /// UI thread, where the slot may be held by a reporting worker waiting for
+    /// that same thread. The mirror must answer without the slot and must hold
+    /// the binding the player's report was accepted with, so a command that
+    /// arrived before an advertisement transition keeps the old session after
+    /// the slot has moved on and is refused rather than adopting the
+    /// replacement.
+    #[cfg(windows)]
+    #[test]
+    fn a_companion_binding_is_read_without_the_slot_and_stays_at_the_arrival_session() {
+        let browser = Arc::new(TauriBrowser(Arc::new(OnceLock::new()), Mutex::default(), Mutex::default(), AtomicU64::default(), Mutex::default(), Mutex::default()));
+        let owner = accepted("player-a");
+        {
+            let mut slot = browser.slot();
+            slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+            browser.remember_binding(&slot, "player-a");
+        }
+        let arrived = browser.companion_binding("player-a");
+        assert_eq!(arrived, CompanionBinding { session: 0, video: Some(("video".to_string(), 0)) });
+        {
+            let mut slot = browser.slot();
+            slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": true}));
+            browser.remember_binding(&slot, "player-a");
+        }
+        assert_eq!(browser.companion_binding("player-a").session, 1, "the mirror did not follow the accepted advertisement transition");
+        assert_eq!(arrived.session, 0, "the command's stored binding adopted the replacement session");
+        // The ingress thread reads the mirror while a reporting worker holds
+        // the slot across its window query; it must not wait for the slot.
+        let (done, finished) = std::sync::mpsc::channel();
+        let held = browser.1.lock().unwrap();
+        let thread = std::thread::spawn({
+            let browser = browser.clone();
+            move || {
+                let _ = done.send(browser.companion_binding("player-a"));
+            }
+        });
+        let read = finished.recv_timeout(std::time::Duration::from_secs(2));
+        drop(held);
+        thread.join().unwrap();
+        assert!(read.is_ok(), "the binding capture waited for a slot a reporting worker may hold across a window query");
     }
 
     /// An advertisement transition is a reading-session boundary: the
