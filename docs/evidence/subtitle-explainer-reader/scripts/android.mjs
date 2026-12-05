@@ -56,6 +56,7 @@ const receipt = {
 const save = () => writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 2));
 const record = (name, detail) => { receipt.steps[name] = detail; save(); console.log(`[ok] ${name}: ${JSON.stringify(detail).slice(0, 300)}`); };
 function fail(name, error) {
+  restoreProfile();
   receipt.steps[name] = { ...(receipt.steps[name] ?? {}), error: String(error?.message ?? error).slice(0, 1200) };
   save();
   console.error(`[fail] ${name}: ${error?.message ?? error}`);
@@ -98,13 +99,26 @@ function seedProfile() {
 
 function installAndSeed() {
   adb('install', '-r', apk);
-  adb('shell', 'pm', 'clear', packageName);
-  // pm clear forgets the runtime grant; the notice's dialog would take focus.
+  // An actual phone keeps the person's own library, key and sign-in: only the
+  // isolated verification profile is replaced. The runtime notice grant is
+  // re-granted explicitly instead of clearing the package's data.
+  adb('shell', `run-as ${packageName} sh -c 'rm -rf native-verification && mkdir -p native-verification && touch native-verification.enabled'`);
   if (device.sdk >= 33) adb('shell', 'pm', 'grant', packageName, 'android.permission.POST_NOTIFICATIONS');
-  adb('shell', `run-as ${packageName} sh -c 'touch native-verification.enabled && mkdir -p native-verification'`);
   execFileSync('adb', ['-s', serial, 'push', join(profileDir, 'data', 'app.sqlite3'), '/data/local/tmp/vto-app.sqlite3']);
   execFileSync('adb', ['-s', serial, 'push', join(profileDir, 'data', 'gemini_base_url.txt'), '/data/local/tmp/vto-gemini.txt']);
-  adb('shell', `run-as ${packageName} sh -c 'rm -f native-verification/app.sqlite3 native-verification/app.sqlite3-wal native-verification/app.sqlite3-shm; cp /data/local/tmp/vto-app.sqlite3 native-verification/app.sqlite3; cp /data/local/tmp/vto-gemini.txt native-verification/gemini_base_url.txt'`);
+  adb('shell', `run-as ${packageName} sh -c 'cp /data/local/tmp/vto-app.sqlite3 native-verification/app.sqlite3; cp /data/local/tmp/vto-gemini.txt native-verification/gemini_base_url.txt'`);
+}
+
+/** Leaves the phone on its normal profile: the next launch shows the person's
+ *  own library and key again, not the fixture. */
+function restoreProfile() {
+  if (receipt.restored) return;
+  try {
+    adb('shell', `run-as ${packageName} sh -c 'rm -f native-verification.enabled'`);
+    adb('shell', 'am', 'force-stop', packageName);
+    receipt.restored = true;
+    save();
+  } catch { /* the device may already be gone */ }
 }
 
 function startApp() {
@@ -609,6 +623,7 @@ try {
   fail('video-deletion', e);
 }
 
+restoreProfile();
 receipt.finished = new Date().toISOString();
 receipt.limits = [
   'The model replies, usage and costs are the loopback stand-in’s; they show the interface, not model quality or billing.',
