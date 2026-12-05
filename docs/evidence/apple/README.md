@@ -43,8 +43,12 @@ the native select's 23-pixel height and a test that expected a fleeting loading
 message after retrying a rejected visual. The select now uses the styled
 menu-list appearance, retaining its dropdown affordance while honoring its
 44-pixel minimum. The retry test now observes a second actual worker and the
-final fallback. The affected 18 screen tests passed in Windows WebKit after
-these fixes; Mac confirmation remains separate.
+final fallback. The first appearance adjustment was insufficient on Mac; the
+select now disables the fixed native appearance and retains its semantic
+select behavior with an app-drawn chevron. A separate asynchronous history
+test now allows the same ten-second visual initialization wait as the other
+visual tests. The affected 22 library/history tests passed in Windows WebKit;
+Mac confirmation remains separate.
 
 ## iPhone boundary
 

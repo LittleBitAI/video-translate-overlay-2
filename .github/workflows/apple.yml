@@ -1,16 +1,6 @@
 name: Apple verification
 
 on:
-  push:
-    paths:
-      - '.github/workflows/apple.yml'
-      - 'src-tauri/**'
-      - 'src/**'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - '.cargo/**'
-      - 'package.json'
-      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -114,8 +104,6 @@ jobs:
           xcrun simctl io "$device" screenshot artifacts/apple/ios-startup.png
           xcrun simctl spawn "$device" launchctl list | grep dev.vto.overlay > artifacts/apple/process.txt
           git rev-parse HEAD > artifacts/apple/source.txt
-      - name: Check physical iPhone Rust target
-        run: cargo check --locked -p video-translate-overlay --lib --no-default-features --features app --target aarch64-apple-ios
       - name: Prepare unsigned iPhone sideload candidate
         run: |
           npm run tauri -- ios build --debug --target aarch64 --features app --ci --no-sign -- --no-default-features

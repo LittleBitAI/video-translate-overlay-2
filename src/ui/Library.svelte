@@ -344,13 +344,16 @@
             {#if video.versions && video.versions.length > 1}
               <label class="flex flex-col gap-2 text-sm">
                 저장된 자막 {video.versions.length}개 · 선택한 뒤 영상을 다시 열어 주세요
-                <select class={input} style="appearance: menulist-button" aria-label={`${video.title} 저장 자막 선택`} disabled={busy || video.active || video.deleting}
+                <span class="relative block min-w-0">
+                <select class="{input} w-full appearance-none pr-10" aria-label={`${video.title} 저장 자막 선택`} disabled={busy || video.active || video.deleting}
                   value={video.versions.find(v => v.selected)?.id ?? ''}
                   onchange={(event) => change({action:'select_translation',video_key:video.video_key,translation_id:event.currentTarget.value})}>
                   {#each video.versions as version, index}
                     <option value={version.id}>저장본 {index + 1}{index === 0 ? ' · 최근 선택 또는 완료' : ''}{version.selected ? ' · 사용 중' : ''}</option>
                   {/each}
                 </select>
+                <svg class="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4" /></svg>
+                </span>
               </label>
             {/if}
             <div class="flex flex-wrap items-center gap-2">

@@ -27,4 +27,4 @@ jobs:
           node-version: 24
       - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npx playwright install webkit
-      - run: npm test && npm run test:ui
+      - run: npm test -- --maxWorkers 1 && npm run test:ui -- --maxWorkers 1

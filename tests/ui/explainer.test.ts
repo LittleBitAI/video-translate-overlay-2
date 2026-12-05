@@ -205,7 +205,7 @@ test('history reads a stored conversation and its visual state with no model cal
   expect(text($(root, '[data-feature="explanation-history-entry"]')!)).toContain('0:12');
   $(root, '[data-feature="explanation-history-entry"]')!.click();
   await vi.waitFor(() => expect(text(root)).toContain('그래프를 봅니다.'));
-  await vi.waitFor(() => expect(text(root)).toContain('값 7'));
+  await vi.waitFor(() => expect(text(root)).toContain('값 7'), { timeout: 10_000 });
   expect(creates()).toHaveLength(0);
   const modelCalls = calls.slice(before).filter((c) => c.method === 'POST' && (c.path === '/videos/vk/explanations' || c.path.endsWith('/turns')));
   expect(modelCalls).toHaveLength(0);

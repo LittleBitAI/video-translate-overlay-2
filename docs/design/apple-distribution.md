@@ -43,6 +43,12 @@ on hosted Macs are isolated using `WIKI_NATIVE_PROFILE`; CI never touches the
 publisher's installed library or production API keys. Artifacts are CI debug
 outputs, not approved release downloads.
 
+Run `Apple verification` explicitly with `workflow_dispatch` for native
+platform repairs and the final release candidate; it does not rebuild every
+native target for each frontend-only repair. Ordinary frontend pushes retain
+the existing repository gate and the automatic Mac WebKit checks. The unsigned
+device IPA archive replaces the weaker standalone physical-target Rust check.
+
 Startup screenshots require visual inspection. A surviving process does not
 prove a correctly rendered page. The initial workflow does not automate
 translation, playback, touch gestures, or a real Google sign-in. Native Keychain
