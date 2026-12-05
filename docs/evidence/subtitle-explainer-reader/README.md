@@ -11,24 +11,24 @@ budget and used no personal key or profile.
 
 | Surface | Command | Built head | Result |
 | --- | --- | --- | --- |
-| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/reader-native-final42` | `c514005` | `PASS`; `windows/receipt.json` |
-| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final20` | `c514005` | `PASS`; `windows/late-confirmation.json` |
-| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished13` | `c514005` | `PASS`; `windows/load-finished.json` |
-| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final26` | `c514005` | `PASS`; `browser/browser-receipt.json` |
+| Windows app (WebView2, debug build) | `node docs/evidence/subtitle-explainer-reader/scripts/collect.mjs 8285 9435 artifacts/reader-native-final44` | `167f87a` | `PASS`; `windows/receipt.json` |
+| Windows app, late confirmation across a reload | `node docs/evidence/subtitle-explainer-reader/scripts/late-confirmation.mjs 8286 9436 artifacts/late-final21` | `167f87a` | `PASS`; `windows/late-confirmation.json` |
+| Windows app, finished load after DOM readiness | `node docs/evidence/subtitle-explainer-reader/scripts/load-finished.mjs 8287 9437 artifacts/load-finished14` | `167f87a` | `PASS`; `windows/load-finished.json` |
+| Browser screens (vto-web, headless Chromium) | `node docs/evidence/subtitle-explainer-reader/scripts/browser.mjs 4995 artifacts/reader-browser-final28` | `167f87a` | `PASS`; `browser/browser-receipt.json` |
 
 The Windows and browser receipts hash the executable they ran
-(`video-translate-overlay.exe` `7a5580e8…e92f328c`, 94,884,864 bytes;
-`vto-web.exe` `740503d3…ea53df80`, 12,767,232 bytes) and record the head the
+(`video-translate-overlay.exe` `1361427e…2892543c`, 94,886,912 bytes;
+`vto-web.exe` `52617029…5ad8e56c2`, 12,768,768 bytes) and record the head the
 binary reports it was built from; it equals the source head in all four, and
 all started from a clean working tree (`dirty: []`). The two focused runs have
 their own receipts (`windows/late-confirmation.json`,
 `windows/load-finished.json`, same head and executable hash, `build`
-`c514005`). All scripts start their own loopback stand-ins and seed a
+`167f87a`). All scripts start their own loopback stand-ins and seed a
 disposable data folder; nothing touches the network, a real key or the user's
-profile. The runs were made from an isolated checkout of `c514005` so the
+profile. The runs were made from an isolated checkout of `167f87a` so the
 branch's concurrently synchronized Apple documentation commits could not make
 the tree dirty during a run; the source and binaries are the ones above. The
-failed attempts at this source head are recorded here so none of them is
+failed attempts around this source are recorded here so none of them is
 reused: `final32`/`final34`/`final40`/`final41` failed the close step because
 the job worker resolved the seeded active row before the window was closed
 (the script now seeds it immediately before Close); `final33` failed the
@@ -37,23 +37,31 @@ PowerShell 7.7's manifest even after the OS scale changes (the probe now also
 reads the OS's own `scale_rel` and the app's window DPI and
 `devicePixelRatio` remain the acceptance); `final35` and `final37`/`final38`
 failed the account step because the script's raw P28 pause had no reading
-session (the playback command now names the companion's own session), and
-`final36`/`final39` were diagnostics of that step. Every script failure still
-wrote its receipt with its steps and error; none of those receipts is in
-`windows/`.
+session (the playback command now names the companion's own session);
+`final43` failed the first right-drag at the round-18 rule because the raw P28
+check and the companion's first press both named reading session 1 (the
+collector now reloads the companion after the direct check, which starts a new
+document and counter); and `final36`/`final39` were diagnostics of that step.
+Every script failure still wrote its receipt with its steps and error; none of
+those receipts is in `windows/`.
 
 ## Source binding
 
 The runtime observations name the code they were made from, not a source
 range a later merge can silently diverge from:
 
-- The observed head is `c514005ce53fdea84a9641c374d6233ca62ad264` (tree
-  `c61344343c0b94d27c7dcd83e82a2b95b38178af`); the four receipts record it as
+- The observed head is `167f87a0cbec5274d57bdc4c671402bc2eca2cbf` (tree
+  `0b92858e78ffd3b0d9b66eb9902485c57ba51e72`); the four receipts record it as
   `source.head`, `dirty: []`, and the executable's embedded build head equals
-  it. The round-17 reader fix is `179e512` (the reading-session and
-  library-entry binding); `179e512` is an ancestor of the observed head, and
-  the commits between them change only the acceptance scripts, the
-  accepted-playback log line and their documentation.
+  it. The round-18 reader fix is `a66f811` (the pause acknowledgement bound to
+  its reading session, and an accepted Return closing it); `167f87a` adds only
+  the collector's companion reload after the direct P28 check, which gives the
+  page's own counter a fresh document before its first press. The round-17
+  fix `179e512` (the reading-session and library-entry binding) and its
+  observed head `c514005` are ancestors; the commits from `c514005` to
+  `167f87a` change the reader source, the acceptance script and their
+  documentation, and the round-17 runtime observations are not reused except
+  where this file names them.
 - The reader source paths are `src/companion/`, `src/ui/explainer/`,
   `src/ui/api.ts`, `src/overlay/`, `src-tauri/src/app.rs`,
   `src-tauri/src/companion.rs`, `src-tauri/src/commands.rs`,
@@ -63,20 +71,19 @@ range a later merge can silently diverge from:
   a later reviewed head is the empty diff over those paths:
 
   ```
-  git diff --stat c514005..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
+  git diff --stat 167f87a..HEAD -- src/companion src/ui/explainer src/ui/api.ts src/overlay src-tauri/src/app.rs src-tauri/src/companion.rs src-tauri/src/commands.rs src-tauri/src/lib.rs src-tauri/src/web.rs src-tauri/capabilities/companion.json companion.html vite.overlay.config.ts tests/ui/companion.test.ts tests/ui/explainer.test.ts tests/ui/watch.test.ts
   ```
 
   The evidence commit that adds this file, and the branch's concurrently
   synchronized Apple documentation/evidence commits, add no reader source or
-  test change after `c514005`; the command prints nothing.
+  test change after `167f87a`; the command prints nothing.
 - From the previous observed head `78b68f3` to `179e512`, the merged Apple
   commits touched `src-tauri/src/app.rs` and `commands.rs` only by
   `#[cfg(windows)]`/`#[cfg(desktop)]` attributes and iOS capability
   registration (which compile identically on Windows) and
-  `src/ui/Library.svelte` (not a reader path). The previous head's reusable
-  observations are therefore the geometry surfaces — the fullscreen and
-  per-monitor DPI captures and the loopback fixtures' shapes — while every
-  reader interaction was observed again at `c514005` in the four runs above.
+  `src/ui/Library.svelte` (not a reader path). Every reader interaction,
+  geometry capture and browser screen was observed again at `167f87a` in the
+  four runs above; no runtime result is reused from an earlier head.
 
 ## Browser captures
 
@@ -134,9 +141,12 @@ path, both through the one `Explainer` component.
   of 125% on the second display, with the same foreground check
   (`foreground: true`, window DPI 120). The page's `devicePixelRatio` is 1.25
   without emulation; the band's CSS box (479.2×62.4) equals the page's
-  subtitle CSS box (478.5×61.8, within the 1 px tolerance already asserted);
-  and the child `WRY_WEBVIEW` is 598×77 physical pixels against 599×78 wanted
-  at 1.25. An earlier attempt failed exactly here when another
+  subtitle CSS box (478.5×61.8, within the 1 px tolerance already asserted).
+  `dpi_band_physical.want` is 599×78 at that scale, but the helper's child
+  enumeration returned `child: null` (it listed the band's 478×62 box, the
+  same value the round-17 receipt records); the acceptance is the CSS box
+  equality, the window DPI 120 and both pages' `devicePixelRatio` 1.25. An
+  earlier attempt failed exactly here when another
   application held the foreground: the helper threw instead of writing a
   receipt, and the collector exited non-zero. The first full run of round 14
   (`artifacts/reader-native-final25`) failed the same way at the fullscreen
@@ -255,15 +265,26 @@ The receipt for the run records:
   session number, and a later press starts the next one, so a Return held
   across a later selection on the same player is refused and the later
   session's Return is delivered: `a_playback_belongs_to_the_players_newest_reading_session`
-  (the shared rule), `a_played_resume_needs_its_reading_session_and_entry`
+  (the shared rule, including a pause held past its own session's Return and
+  the next press after it), `a_played_resume_needs_its_reading_session_and_entry`
   (the slot's document/account/entry/reading table),
   `a_return_held_across_a_later_selection_on_the_same_player_is_refused`
   (the finding's ordering at the slot and through `companion_action`'s
-  command path), and `a_return_captured_from_a_deleted_entry_cannot_resume_its_replacement`
+  command path), `a_pause_held_past_its_reading_sessions_return_is_refused`
+  (the round-18 ordering at the slot and through the same command path), and
+  `a_return_captured_from_a_deleted_entry_cannot_resume_its_replacement`
   (the entry generation captured at the command's entry). The companion
   assigns the number: `tests/ui/companion.test.ts` asserts one pause and its
   claim and Return share it, and that two selections on the same player name
-  different sessions;
+  different sessions. The page's pause acknowledgement carries that number
+  back (`a playback acknowledgement echoes the reading session its pause
+  named` in the site overlay), and the companion applies it only to the
+  session it names: a held report from an earlier session cannot make the
+  later session's Return resume an already-paused player
+  (`a pause acknowledgement held from an earlier reading session cannot make
+  Return resume a paused player`, with the matching-number path in
+  `a pause acknowledgement from the reader’s own reading session updates the
+  Return state`);
 - the advertisement-transition ordering is Rust-proven by
   `an_advertisement_transition_advances_the_players_session` and
   `a_queued_return_cannot_play_after_an_advertisement_starts_or_ends`; the
@@ -326,8 +347,13 @@ The receipt for the run records:
   page reload handoff and the playback ownership are proven at the slot by
   `a_reloaded_companion_page_takes_over_while_the_departed_pages_updates_are_stale`,
   `a_held_resume_cannot_play_after_its_account_retires_or_page_reloads`,
-  `a_played_resume_needs_its_reading_session_and_entry` and the two held
-  reading-session orderings above, and exercised natively
+  `a_played_resume_needs_its_reading_session_and_entry`, the two held
+  reading-session orderings, and the round-18 pause acknowledgement and
+  returned-session orderings (`a pause acknowledgement held from an earlier
+  reading session cannot make Return resume a paused player`, the overlay's
+  `a playback acknowledgement echoes the reading session its pause named`,
+  and `a_pause_held_past_its_reading_sessions_return_is_refused`), and
+  exercised natively
   after the first reader closes (`reload_band`/`reload_reader`) and after the
   sign-out (`account_held_play`). The native run cannot hold a worker across
   the retirement, so the held ordering itself is the Rust test; the native
@@ -340,7 +366,11 @@ The receipt for the run records:
   suspension. The companion page-start callback's freedom from the slot lock
   is proven by `a_companion_page_start_never_waits_for_the_slot` (the slot is
   held while the callback runs on another thread with a timeout); the native
-  run cannot deterministically provoke the UI-thread cycle.
+  run cannot deterministically provoke the UI-thread cycle. The native run
+  also cannot reorder a held pause acknowledgement or a pause behind its
+  Return; those orderings are the Rust and browser tests above, while the
+  native receipts show the page receiving the reading number each playback
+  command named (`p28_pause_result.seen`, `account_pause_control`).
 - A same-document player replacement is proven by the Rust tests, not by a
   timed native suspension: the old overlay's delayed retirement and the
   replacement's open reader
