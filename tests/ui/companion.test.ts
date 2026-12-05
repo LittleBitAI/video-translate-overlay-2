@@ -266,6 +266,62 @@ test('an account change closes the reader and the next account opens a new one',
   expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('어텐');
 });
 
+test('a pause acknowledgement from the reader’s own reading session updates the Return state', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const from = pointAt(band(root)!, 0, 'start');
+  const to = pointAt(band(root)!, 2, 'end');
+  downAt(from, 81);
+  moveTo(to, 81);
+  upAt(to, 81);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  const reading = calls.find((c) => c.path === '/companion/action' && c.body?.action === 'pause')!.body.reading;
+  // The page answers the pause: the player was no longer playing when it
+  // arrived, so Return must leave it paused.
+  send(report({ playing: false, was_playing: false, reading }));
+  button(root, '영상으로 돌아가기').click();
+  flushSync();
+  expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play')).toBe(false);
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+});
+
+test('a pause acknowledgement held from an earlier reading session cannot make Return resume a paused player', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const drag = (pointer: number) => {
+    const from = pointAt(band(root)!, 0, 'start');
+    const to = pointAt(band(root)!, 2, 'end');
+    downAt(from, pointer);
+    moveTo(to, pointer);
+    upAt(to, pointer);
+  };
+  // Reading 1 pauses the playing player; its acknowledgement is delayed.
+  drag(82);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  button(root, '닫기').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  // The player stays paused, and reading 2 starts on that paused player.
+  send(report({ playing: false }));
+  drag(83);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  const readings = calls.filter((c) => c.path === '/companion/action' && c.body?.action === 'pause').map((c) => c.body.reading);
+  expect(readings).toHaveLength(2);
+  // Reading 2's own acknowledgement says the player was already paused.
+  send(report({ playing: false, was_playing: false, reading: readings[1] }));
+  // Reading 1's held acknowledgement arrives last; it may not speak for 2.
+  send(report({ playing: false, was_playing: true, reading: readings[0] }));
+  button(root, '영상으로 돌아가기').click();
+  flushSync();
+  expect(calls.some((c) => c.path === '/companion/action' && c.body?.action === 'play')).toBe(false);
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+});
+
 test('a deleted video closes its band and reader; another video leaves them alone', async () => {
   serve();
   const root = openCompanion();

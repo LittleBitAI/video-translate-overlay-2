@@ -767,6 +767,36 @@ artifacts/reader-browser-final26` → PASS (`vto-web.exe` `740503d3…ea53df80`,
 scale probe, `final35`–`final39` account-step reading session) are listed in
 the README; nothing is reused from them.
 
+## Round 18
+
+The review's F3: the companion accepted a P27 pause acknowledgement (the
+page's `was_playing` for the pause it just applied) for the player id alone.
+A report held from reading session 1 could arrive after session 2 started on
+an already-paused player, set session 2's prior state to playing, and make
+Return resume a player it should have left paused. The pause command already
+named a reading session; the site overlay now echoes that number with its
+next report, and the companion applies the acknowledgement only when it
+equals its active session's number. The delayed ordering is
+`a pause acknowledgement held from an earlier reading session cannot make
+Return resume a paused player`; the matching-number path is
+`a pause acknowledgement from the reader’s own reading session updates the
+Return state`; the overlay's echo is
+`a playback acknowledgement echoes the reading session its pause named`.
+
+The review's F25: in the app's slot, a pause and a Return for one reading
+session travel through independent workers. The rule `reading >= current`
+let a pause held behind its own session's accepted Return stop the playback
+the Return started. An accepted play now records the session it closed; a
+pause must be newer than that record, while the next press numbers a new
+session and is delivered. The rule is
+`a_playback_belongs_to_the_players_newest_reading_session` (table, with the
+returned column), the slot scenario is
+`a_pause_held_past_its_reading_sessions_return_is_refused`, and the same
+ordering through `companion_action` is the fake gate's test of that name.
+
+The native acceptance is repeated at the new observed head; the README
+records its source binding, run table and binary hashes.
+
 ## Unresolved limits
 
 The ContentLoading-on-reload conclusion is from Microsoft's documentation and
@@ -801,7 +831,11 @@ selections on one player, the re-created entry, the pause before its claim —
 is likewise Rust-proven at the slot and through `companion_action`; the
 native run refreshes every reader interaction at the observed head and shows
 the companion's own press pause and its session echoed by the account
-control, but it cannot hold a command across a later selection. The
+control, but it cannot hold a command across a later selection. The pause
+acknowledgement's reading number and a pause held behind its session's
+Return are proven in Rust and in the browser suites; the native run cannot
+reorder a held acknowledgement, so it shows the page echoing the session it
+was given rather than the stale report itself. The
 per-monitor scale probe no longer relies on a helper window's DPI (the
 process manifest fixes its awareness): it records the OS's `scale_rel` as
 the precondition and the app window and pages as the acceptance, so the

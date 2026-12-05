@@ -28,8 +28,13 @@ export type PlayerSession = {
   resume(): void;
   /** Drops the session: a replaced player, an ad, a navigation or a retired account. */
   retire(): void;
-  /** The host's page confirmed whether the player was playing when it paused. */
+  /** The host's page confirmed whether the player was playing when it paused.
+   *  The acknowledgement belongs to `reading`; a report naming another session
+   *  is not this session's. */
   note?(wasPlaying: boolean): void;
+  /** The session number this player's pause and Return name, when the host
+   *  numbers sessions; a page acknowledgement must carry the same number. */
+  reading?: number;
 };
 
 export type ExplainerHost = {

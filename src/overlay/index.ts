@@ -179,6 +179,10 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   let navigation = 0;
   let lastHref = location.href;
   let wasPlaying: boolean | null = null;
+  // The reading session the last pause command named. The acknowledgement
+  // travels back with it, so a delayed report from an earlier session cannot
+  // be taken as the later session's playback state.
+  let playbackReading: number | null = null;
   let overlaySubtitles = true;
   let reportSeq = 0;
   let lastSignature = '';
@@ -217,6 +221,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       dpr: devicePixelRatio,
       font_px: subRect ? parseFloat(getComputedStyle(sub).fontSize) || null : null,
       was_playing: wasPlaying,
+      reading: playbackReading,
       ...(action ? { action } : {}),
     };
     const signature = JSON.stringify(body);
@@ -257,9 +262,11 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (m.player !== playerId || m.navigation !== navigation) return;
     if (m.action === 'pause') {
       wasPlaying = !video.paused;
+      playbackReading = Number.isSafeInteger(m.reading) && m.reading > 0 ? m.reading : null;
       try { video.pause(); } catch { /* gone */ }
     } else if (m.action === 'play') {
       wasPlaying = null;
+      playbackReading = null;
       video.play().catch(() => {});
     }
     report(undefined, true);

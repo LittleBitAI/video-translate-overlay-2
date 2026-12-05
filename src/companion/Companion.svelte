@@ -25,6 +25,7 @@
     cue_text?: string;
     playing?: boolean;
     was_playing?: boolean | null;
+    reading?: number | null;
     ad?: boolean;
     navigation?: number;
     player?: string;
@@ -133,6 +134,7 @@
       },
       retire() { dead = true; },
       note(playing: boolean) { was = playing; },
+      reading,
     };
     session = next;
     return next;
@@ -233,8 +235,13 @@
         show(null);
         return;
       }
-      // The page confirms the companion's pause: remember whether it was playing.
-      if (session && payload.player === (report?.player ?? '') && payload.playing === false && typeof payload.was_playing === 'boolean') {
+      // The page confirms the companion's pause: remember whether it was
+      // playing, but only for the session whose number the pause carried. A
+      // report from an earlier session on the same player may arrive after a
+      // later one started and may not speak for it.
+      if (session && session.reading != null && payload.player === (report?.player ?? '')
+          && payload.playing === false && typeof payload.was_playing === 'boolean'
+          && payload.reading === session.reading) {
         session.note?.(payload.was_playing);
       }
       show(payload);

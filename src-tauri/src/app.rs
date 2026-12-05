@@ -62,6 +62,12 @@ struct CompanionSlot {
     /// continues the session the slot already holds, so a Return held across a
     /// later press on the same player is stale.
     readings: HashMap<String, u64>,
+    /// The reading session each player's last accepted Return closed. Pause
+    /// and Return travel through independent workers, so a held press pause can
+    /// arrive after its reading session has already returned; it may not stop
+    /// the playback that Return started. The next press numbers its own
+    /// session and is not affected.
+    returned: HashMap<String, u64>,
     /// The companion page instance and the last sequence number applied. P28
     /// workers run independently; a held press, release or panel update must
     /// not resurrect a released claim, shrink an open reader back to the band
@@ -124,6 +130,7 @@ impl CompanionSlot {
         self.reports.clear();
         self.sessions.clear();
         self.readings.clear();
+        self.returned.clear();
         self.video = None;
         // The companion page survives a slot clear, so its page identity and
         // sequence stay: a claim queued before the clear must not be accepted
@@ -232,6 +239,12 @@ impl CompanionSlot {
         self.readings.get(player).copied().unwrap_or(0)
     }
 
+    /// The reading session a player's last accepted Return closed: 0 until one
+    /// has.
+    fn returned_generation(&self, player: &str) -> u64 {
+        self.returned.get(player).copied().unwrap_or(0)
+    }
+
     /// The library entry a player's saved report belonged to, with its
     /// deletion generation: the same binding a queued pause/play captures.
     fn saved_player_video(&self, player: &str) -> Option<(&str, u64)> {
@@ -276,6 +289,7 @@ impl CompanionSlot {
         self.panel = false;
         self.interaction = None;
         self.readings.clear();
+        self.returned.clear();
     }
 
     /// Applies a companion mode update. The update must come from the companion
@@ -488,9 +502,14 @@ struct PlaybackSession<'a> {
 /// message of its session — the claim that names it can arrive later — so it
 /// starts the session it names. A play only continues the session the slot
 /// already holds: a later press on the same player has replaced it, and a
-/// session the slot never saw begin cannot resume. Reading 0 is no session.
-fn reading_allows(action: &str, reading: u64, current: u64) -> bool {
-    reading != 0 && reading >= current && (action == "pause" || reading == current)
+/// session the slot never saw begin cannot resume. A play closes its session:
+/// a pause from a session that already returned may not stop the playback its
+/// Return started, while the next press numbers the next session. Reading 0 is
+/// no session.
+fn reading_allows(action: &str, reading: u64, current: u64, returned: u64) -> bool {
+    reading != 0
+        && reading >= current
+        && if action == "pause" { reading > returned } else { reading == current }
 }
 
 /// The identities that must still match when a queued pause/play runs: the
@@ -989,7 +1008,12 @@ impl Browser for TauriBrowser {
                 video: playback.video,
                 video_current: slot.video_is_current(playback.video),
                 closed: slot.player_is_closed(Some((playback.player, playback.navigation))),
-                reading: reading_allows(playback.action, playback.reading, slot.reading_generation(playback.player)),
+                reading: reading_allows(
+                    playback.action,
+                    playback.reading,
+                    slot.reading_generation(playback.player),
+                    slot.returned_generation(playback.player),
+                ),
             };
             if !playback_is_allowed(session, playback, now) {
                 vto::log("companion playback discarded: its companion page, account, reading session or library entry was replaced");
@@ -1000,9 +1024,12 @@ impl Browser for TauriBrowser {
             vto::log(format!("companion playback {}:{}:{} reading {}", playback.action, playback.player, playback.navigation, playback.reading));
             // The pause starts the reading session it names before its claim
             // reaches the slot; recording it here makes the claim and the
-            // later Return belong to the same session.
+            // later Return belong to the same session. The Return closes that
+            // session, so a pause held behind it is stale.
             if playback.action == "pause" {
                 slot.readings.insert(playback.player.to_string(), playback.reading);
+            } else {
+                slot.returned.insert(playback.player.to_string(), playback.reading);
             }
         }
         // The site window also holds the companion webview, so it is no longer a
@@ -1010,7 +1037,7 @@ impl Browser for TauriBrowser {
         let Some(webview) = app.get_webview(SITE) else { vto::log("companion playback: no site"); return };
         // Every frame's overlay hears this; only the captured player acts, and
         // each frame passes it on to its own frames, so a nested player hears it.
-        if let Err(e) = webview.eval(crate::companion::playback_script(playback.action, playback.player, playback.navigation)) {
+        if let Err(e) = webview.eval(crate::companion::playback_script(playback.action, playback.player, playback.navigation, playback.reading)) {
             vto::log(format!("companion playback: {e}"));
         }
     }
@@ -1927,23 +1954,26 @@ mod window_tests {
     /// A pause/play belongs to the newest reading session the companion page
     /// has started on its player. The press pause is sent before its claim, so
     /// it may be the first message of its session and starts it; a play only
-    /// continues the session the slot holds. A later press replaces the
-    /// session, so an earlier session's held pause or Return is stale.
+    /// continues the session the slot holds, and closes it, so a pause held
+    /// behind its Return is stale. A later press replaces the session, so an
+    /// earlier session's held pause or Return is stale too.
     #[test]
     fn a_playback_belongs_to_the_players_newest_reading_session() {
         let cases = [
-            ("pause", 1, 0, true, "a press before the slot saw any session"),
-            ("pause", 1, 1, true, "a repeated pause in its own session"),
-            ("pause", 2, 1, true, "a press whose claim has not reached the slot"),
-            ("pause", 1, 2, false, "a pause held past a later press"),
-            ("play", 1, 1, true, "a Return in the session the slot holds"),
-            ("play", 1, 2, false, "a Return held past a later press on the same player"),
-            ("play", 2, 1, false, "a Return for a session the slot never saw begin"),
-            ("pause", 0, 0, false, "no session"),
-            ("play", 0, 0, false, "no session"),
+            ("pause", 1, 0, 0, true, "a press before the slot saw any session"),
+            ("pause", 1, 1, 0, true, "a repeated pause in its own session"),
+            ("pause", 2, 1, 0, true, "a press whose claim has not reached the slot"),
+            ("pause", 1, 2, 0, false, "a pause held past a later press"),
+            ("pause", 1, 1, 1, false, "a pause held past the Return of its own session"),
+            ("pause", 2, 1, 1, true, "the next press after a Return"),
+            ("play", 1, 1, 0, true, "a Return in the session the slot holds"),
+            ("play", 1, 2, 0, false, "a Return held past a later press on the same player"),
+            ("play", 2, 1, 0, false, "a Return for a session the slot never saw begin"),
+            ("pause", 0, 0, 0, false, "no session"),
+            ("play", 0, 0, 0, false, "no session"),
         ];
-        for (action, reading, current, allowed, what) in cases {
-            assert_eq!(reading_allows(action, reading, current), allowed, "{what}");
+        for (action, reading, current, returned, allowed, what) in cases {
+            assert_eq!(reading_allows(action, reading, current, returned), allowed, "{what}");
         }
     }
 
@@ -1958,8 +1988,11 @@ mod window_tests {
         let mut slot = CompanionSlot::default();
         let owner = accepted("player-a");
         slot.accept(owner, serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        let allows = |slot: &CompanionSlot, action: &str, reading: u64| {
+            reading_allows(action, reading, slot.reading_generation("player-a"), slot.returned_generation("player-a"))
+        };
         // A presses: the pause starts reading 1; its claim follows.
-        assert!(reading_allows("pause", 1, slot.reading_generation("player-a")));
+        assert!(allows(&slot, "pause", 1));
         slot.readings.insert("player-a".into(), 1);
         assert_eq!(slot.apply_mode(mode_reading(0, 1, false, true, Some(("player-a", 0)), 1), 1, Some(2)), Some(false));
         // A's Return is captured now.
@@ -1968,14 +2001,14 @@ mod window_tests {
             session: 0, reading: 1, video: Some(("video", 0)),
         };
         // B presses on the same player and closes without Return.
-        assert!(reading_allows("pause", 2, slot.reading_generation("player-a")));
+        assert!(allows(&slot, "pause", 2));
         slot.readings.insert("player-a".into(), 2);
         assert_eq!(slot.apply_mode(mode_reading(0, 2, false, true, Some(("player-a", 0)), 2), 1, Some(2)), Some(false));
         assert_eq!(slot.apply_mode(mode(0, 3, false, false, None), 1, Some(2)), Some(false));
         let now = PlaybackNow {
             document: 0, account: Some(2), site_document: 1, video: Some(("video", 0)),
             video_current: slot.video_is_current(Some(("video", 0))), closed: false,
-            reading: reading_allows(held.action, held.reading, slot.reading_generation("player-a")),
+            reading: allows(&slot, held.action, held.reading),
         };
         assert!(!playback_is_allowed(slot.playback_session("player-a"), held, now), "A's Return resumed B's paused reading session");
         // B's own Return names the session the slot holds.
@@ -1983,9 +2016,37 @@ mod window_tests {
         let now = PlaybackNow {
             document: 0, account: Some(2), site_document: 1, video: Some(("video", 0)),
             video_current: slot.video_is_current(Some(("video", 0))), closed: false,
-            reading: reading_allows(resume.action, resume.reading, slot.reading_generation("player-a")),
+            reading: allows(&slot, resume.action, resume.reading),
         };
         assert!(playback_is_allowed(slot.playback_session("player-a"), resume, now), "the current session's Return was refused");
+    }
+
+    /// The round-18 ordering: selection A's press pause is held while its
+    /// Return is captured and delivered. The Return closes reading 1, so the
+    /// held pause that names reading 1 is refused and cannot stop the playback
+    /// the Return started; the next press numbers reading 2 and is delivered.
+    #[test]
+    fn a_pause_held_past_its_reading_sessions_return_is_refused() {
+        let mut slot = CompanionSlot::default();
+        slot.accept(accepted("player-a"), serde_json::json!({"player": "player-a", "navigation": 0, "ad": false}));
+        let allows = |slot: &CompanionSlot, action: &str, reading: u64| {
+            reading_allows(action, reading, slot.reading_generation("player-a"), slot.returned_generation("player-a"))
+        };
+        // The claim establishes reading 1 before the pause worker runs.
+        assert_eq!(slot.apply_mode(mode_reading(0, 1, false, true, Some(("player-a", 0)), 1), 1, Some(2)), Some(false));
+        assert!(allows(&slot, "pause", 1), "the pause of the reading session just started was refused");
+        // The Return for reading 1 is captured and accepted by the gate while
+        // the pause is still held; accepting it closes its reading session.
+        let resume = CompanionPlayback {
+            action: "play", player: "player-a", navigation: 0, account: Some(2), document: 0,
+            session: 0, reading: 1, video: Some(("video", 0)),
+        };
+        assert!(allows(&slot, resume.action, resume.reading), "the Return of the current reading session was refused");
+        slot.returned.insert("player-a".into(), 1);
+        assert!(!allows(&slot, "pause", 1), "a pause held past its reading session's Return stopped the resumed player");
+        // The next press numbers the next session; its pause is delivered.
+        slot.readings.insert("player-a".into(), 2);
+        assert!(allows(&slot, "pause", 2), "the pause of the press after a Return was refused");
     }
 
     /// The companion page-load callback runs on the UI thread while a reporting

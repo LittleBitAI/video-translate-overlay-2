@@ -31,6 +31,52 @@ const MISSING: { form: string; status: number; denied?: boolean }[] = [
   { form: 'a 403 on the report before the confirmed grant', status: 404, denied: true },
 ];
 
+test('a playback acknowledgement echoes the reading session its pause named', async () => {
+  await page.viewport(1280, 800);
+  lecture();
+  const video = document.querySelector('video')!;
+  let paused = false;
+  Object.defineProperty(video, 'paused', { configurable: true, get: () => paused });
+  const reports: any[] = [];
+  const overlay = startPage({
+    top: null,
+    request: async (method, path, body: any): Promise<Reply> => {
+      if (method === 'GET' && path === '/jobs') {
+        return { status: 200, body: { job_id: 'j', video_key: 'vk', stage: 'ready', title: 'Lecture', duration_ms: 60_000, cost_krw: 0 } };
+      }
+      if (method === 'GET' && path === '/videos/vk/subtitles') {
+        return { status: 200, body: { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] } };
+      }
+      if (method === 'POST' && path === '/player/report') {
+        reports.push(body);
+        return { status: 200, body: { active: true, companion: true, overlay_subtitles: false } };
+      }
+      return { status: 404, body: {} };
+    },
+  });
+  onTestFinished(() => overlay.stop());
+  await expect.poll(() => reports.some((r) => r.subtitle_version_digest === DIGEST), { timeout: 10_000 }).toBe(true);
+  const served = reports.find((r) => r.subtitle_version_digest === DIGEST);
+  const send = (action: string, reading: unknown) => {
+    const before = reports.length;
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { __vtoPlayback: { action, player: served.player, navigation: served.navigation, reading } },
+    }));
+    return before;
+  };
+  // A pause names its reading session; the acknowledgement carries it back
+  // with the playback state from just before the pause.
+  const beforePause = send('pause', 7);
+  await expect.poll(() => (reports.length > beforePause ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: true, reading: 7 });
+  paused = false;
+  // A play has no reading session to acknowledge.
+  const beforePlay = send('play', 7);
+  await expect.poll(() => (reports.length > beforePlay ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: null, reading: null });
+  // A pause without a usable reading is acknowledged as having none.
+  const beforeBare = send('pause', 0);
+  await expect.poll(() => (reports.length > beforeBare ? reports.at(-1) : null), { timeout: 5_000 }).toMatchObject({ was_playing: true, reading: null });
+});
+
 test.each(MISSING)('a missing job ($form) does not stop later reports to the companion', async ({ status, denied }) => {
   await page.viewport(1280, 800);
   lecture();

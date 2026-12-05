@@ -49,7 +49,12 @@ pub struct PlayerReport {
     pub playing: bool,
     /// What the player was doing before the companion paused it: the page says
     /// so on the report its pause produces, and Return restores exactly that.
+    /// It is the acknowledgement of one reading session's pause, so the
+    /// playback message's reading number travels with it.
     pub was_playing: Option<bool>,
+    /// The reading session whose pause the page acknowledged, echoed from the
+    /// playback message; absent when the pause did not name one.
+    pub reading: Option<u64>,
     pub ad: bool,
     pub cue_seq: Option<i64>,
     pub digest: Option<String>,
@@ -96,6 +101,7 @@ impl PlayerReport {
             player,
             playing: raw["playing"] == true,
             was_playing: raw["was_playing"].as_bool(),
+            reading: raw["reading"].as_u64().filter(|reading| *reading > 0),
             ad: raw["ad"] == true,
             cue_seq,
             digest: raw["subtitle_version_digest"].as_str().filter(|d| d.len() == 64).map(str::to_string),
@@ -131,6 +137,7 @@ pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: Op
         "cue_text": cue.and_then(|c| c["text_ko"].as_str()).unwrap_or_default(),
         "playing": report.playing,
         "was_playing": report.was_playing,
+        "reading": report.reading,
         "ad": report.ad,
         "navigation": report.navigation,
         "player": report.player,
@@ -382,10 +389,10 @@ pub fn retire(core: &Core, owner: CompanionOwner<'_>) {
 /// The message the site page's overlay hears when the companion pauses or
 /// resumes the captured player. Every frame passes it on, so a nested player
 /// hears it too; only the player with this id and navigation acts.
-pub(crate) fn playback_script(action: &str, player: &str, navigation: u64) -> String {
+pub(crate) fn playback_script(action: &str, player: &str, navigation: u64, reading: u64) -> String {
     format!(
-        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
-        action = action, player = player, navigation = navigation
+        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation},\"reading\":{reading}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
+        action = action, player = player, navigation = navigation, reading = reading
     )
 }
 
@@ -585,6 +592,9 @@ mod tests {
         /// a command captured from a deleted entry cannot act on a re-created
         /// one.
         readings: Arc<Mutex<HashMap<String, u64>>>,
+        /// The reading session each player's last accepted Return closed: a
+        /// pause held behind its Return may not stop that playback.
+        returned: Arc<Mutex<HashMap<String, u64>>>,
         saved_video: Arc<Mutex<HashMap<String, Option<(String, u64)>>>>,
         /// Simulates the account retiring while a queued pause/play waits: the
         /// playback is then checked against the new account.
@@ -740,6 +750,7 @@ mod tests {
             *self.panel.lock().unwrap() = false;
             // The new page counts its reading sessions from the start.
             self.readings.lock().unwrap().clear();
+            self.returned.lock().unwrap().clear();
         }
         fn companion_document(&self) -> u64 {
             *self.mode_document.lock().unwrap()
@@ -806,9 +817,11 @@ mod tests {
             let binding = self.companion_binding(playback.player);
             let closed = self.closed.lock().unwrap().contains(playback.player);
             let reading = self.readings.lock().unwrap().get(playback.player).copied().unwrap_or(0);
+            let returned = self.returned.lock().unwrap().get(playback.player).copied().unwrap_or(0);
             // The player's own accepted report is the reading session; another
             // reporter taking the slot does not invalidate it, so the press
             // claim's pause is still delivered before the claim restores it.
+            // A Return closes its session; a pause held behind it is stale.
             let allowed = playback.document == *self.mode_document.lock().unwrap()
                 && playback.account.is_none_or(|account| current_account == Some(account))
                 && saved.is_some_and(|report| {
@@ -819,10 +832,12 @@ mod tests {
                 && playback.video == binding.video.as_ref().map(|(key, generation)| (key.as_str(), *generation))
                 && playback.reading != 0
                 && playback.reading >= reading
-                && (playback.action == "pause" || playback.reading == reading);
+                && (if playback.action == "pause" { playback.reading > returned } else { playback.reading == reading });
             if allowed {
                 if playback.action == "pause" {
                     self.readings.lock().unwrap().insert(playback.player.to_string(), playback.reading);
+                } else {
+                    self.returned.lock().unwrap().insert(playback.player.to_string(), playback.reading);
                 }
                 self.calls.lock().unwrap().push(format!("{}:{}:{}", playback.action, playback.player, playback.navigation));
             }
@@ -976,12 +991,14 @@ mod tests {
 
     #[test]
     fn the_playback_script_is_valid_and_names_only_its_player() {
-        let js = playback_script("play", "player-1", 4);
+        let js = playback_script("play", "player-1", 4, 9);
         assert!(js.starts_with("(function(){"), "{js}");
         assert!(js.ends_with("})()"), "{js}");
         // An unbalanced brace is a script that never runs: the parser stops at the stray one.
         assert_eq!(js.matches('{').count(), js.matches('}').count(), "{js}");
-        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4}}"#), "{js}");
+        // The message names the reading session so the page's acknowledgement
+        // can be bound to it; the player token is still the only id acted on.
+        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4,"reading":9}}"#), "{js}");
     }
 
     #[test]
@@ -997,10 +1014,18 @@ mod tests {
         });
         let report = PlayerReport::read(&base).unwrap();
         assert_eq!((report.navigation, report.cue_seq, report.playing, report.ad), (3, Some(2), true, false));
-        assert_eq!(report.was_playing, None);
+        assert_eq!((report.was_playing, report.reading), (None, None));
         let mut with_prior = base.clone();
         with_prior["was_playing"] = json!(false);
-        assert_eq!(PlayerReport::read(&with_prior).unwrap().was_playing, Some(false));
+        with_prior["reading"] = json!(7);
+        let prior = PlayerReport::read(&with_prior).unwrap();
+        assert_eq!((prior.was_playing, prior.reading), (Some(false), Some(7)));
+        // A reading of 0 or another type is no session, not a bad report.
+        let mut no_session = base.clone();
+        no_session["reading"] = json!(0);
+        assert_eq!(PlayerReport::read(&no_session).unwrap().reading, None);
+        no_session["reading"] = json!("7");
+        assert_eq!(PlayerReport::read(&no_session).unwrap().reading, None);
         assert_eq!(report.subtitle_rect.unwrap().width, 800.0);
         assert_eq!(report.viewport.unwrap().width, 1600.0);
         assert_eq!(report.dpr, Some(1.25));
@@ -1753,6 +1778,38 @@ mod tests {
         let current = core.svc.browser.companion_binding("player-2");
         companion_action(&core, None, 0, &current, &json!({"action": "play", "player": "player-2", "navigation": 4, "reading": 2})).unwrap();
         assert!(calls.lock().unwrap().iter().any(|call| call == "play:player-2:4"), "the current session's Return was discarded");
+    }
+
+    /// The round-18 ordering through the command path: the press pause for
+    /// reading 1 is held while the Return for the same reading is delivered.
+    /// Delivering the Return closes reading 1, so the held pause may not stop
+    /// the playback it started; the next press numbers reading 2 and its pause
+    /// is delivered.
+    #[test]
+    fn a_pause_held_past_its_reading_sessions_return_is_refused() {
+        let (mut core, digest) = seeded("held-pause");
+        let mut capture = Capture::default();
+        capture.subtitle = Arc::new(Mutex::new(false));
+        let calls = capture.calls.clone();
+        core.svc.browser = Box::new(capture);
+        sent(&core, None, Some(PAGE), &raw(&digest, json!({"player": "player-2", "navigation": 4}))).unwrap();
+        // The press pause and the claim establish reading 1.
+        act(&core, None, 0, &json!({"action": "pause", "player": "player-2", "navigation": 4, "reading": 1})).unwrap();
+        act(&core, None, 0, &json!({"action": "mode", "page": "page-a", "seq": 1, "panel": true, "player": "player-2", "navigation": 4, "reading": 1})).unwrap();
+        // The pause's worker is held here; its binding is captured now.
+        let held = core.svc.browser.companion_binding("player-2");
+        // The Return for reading 1 is captured and delivered; it closes 1.
+        let resume = core.svc.browser.companion_binding("player-2");
+        companion_action(&core, None, 0, &resume, &json!({"action": "play", "player": "player-2", "navigation": 4, "reading": 1})).unwrap();
+        assert!(calls.lock().unwrap().iter().any(|call| call == "play:player-2:4"), "the current session's Return was discarded");
+        // The held pause names the session that returned.
+        let pauses = |calls: &Arc<Mutex<Vec<String>>>| calls.lock().unwrap().iter().filter(|call| *call == "pause:player-2:4").count();
+        let delivered = pauses(&calls);
+        companion_action(&core, None, 0, &held, &json!({"action": "pause", "player": "player-2", "navigation": 4, "reading": 1})).unwrap();
+        assert_eq!(pauses(&calls), delivered, "a pause held past its reading session's Return was delivered");
+        // The next press numbers reading 2; its pause is delivered.
+        act(&core, None, 0, &json!({"action": "pause", "player": "player-2", "navigation": 4, "reading": 2})).unwrap();
+        assert_eq!(pauses(&calls), delivered + 1, "the next press's pause was refused");
     }
 
     /// The library entry, not only the player, bounds a Return: the entry is
