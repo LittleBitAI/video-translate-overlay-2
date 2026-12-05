@@ -504,8 +504,13 @@ fn reveal_site<R: Runtime, M: Manager<R>>(app: &M, page: &tauri::Webview<R>) -> 
         let _ = window.show();
         let _ = window.set_focus();
     }
-    page.show().map_err(|e| e.to_string())?;
-    let _ = page.set_focus();
+    #[cfg(not(target_os = "ios"))]
+    {
+        page.show().map_err(|e| e.to_string())?;
+        let _ = page.set_focus();
+    }
+    #[cfg(target_os = "ios")]
+    let _ = page;
     Ok(())
 }
 
@@ -554,6 +559,7 @@ impl TauriBrowser {
 
     /// Applies the last report's geometry: the whole site window while the
     /// reader is open, otherwise the subtitle band the page reported.
+    #[cfg(windows)]
     fn place(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
         let Some(view) = slot.webview.as_ref() else { return Ok(()) };
         let Some(report) = slot.last.clone() else { return Ok(()) };
@@ -623,6 +629,7 @@ impl Browser for TauriBrowser {
         // change, so a ready replay cannot restore its cue or reader.
         {
             let mut slot = self.slot();
+            #[cfg(windows)]
             if let Some(view) = slot.webview.as_ref() {
                 let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
                 let _ = view.hide();
@@ -653,6 +660,7 @@ impl Browser for TauriBrowser {
         {
             let mut slot = self.slot();
             if slot.invalidate_video(key) {
+                #[cfg(windows)]
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
                     let _ = view.hide();
