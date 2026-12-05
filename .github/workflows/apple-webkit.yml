@@ -1,0 +1,30 @@
+name: Apple WebKit verification
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apple-webkit.yml'
+      - 'src/**'
+      - 'tests/**'
+      - 'vitest*.ts'
+      - 'vite*.ts'
+      - 'package*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      VTO_TEST_WEBKIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: npm test && npm run test:ui
