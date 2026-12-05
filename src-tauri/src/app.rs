@@ -995,6 +995,9 @@ impl Browser for TauriBrowser {
                 vto::log("companion playback discarded: its companion page, account, reading session or library entry was replaced");
                 return;
             }
+            // The acceptance reads the session its own press named from this
+            // line; it carries no cue text and no account detail.
+            vto::log(format!("companion playback {}:{}:{} reading {}", playback.action, playback.player, playback.navigation, playback.reading));
             // The pause starts the reading session it names before its claim
             // reaches the slot; recording it here makes the claim and the
             // later Return belong to the same session.

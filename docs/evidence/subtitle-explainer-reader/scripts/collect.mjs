@@ -227,15 +227,6 @@ try {
     window.__reports = [];
     const orig = window.vtoReport;
     window.vtoReport = (p) => { window.__reports.push(p); return orig(p); };
-    // Record the companion's own P28 actions. The account controls below repeat
-    // the reading session the reader's press named instead of inventing one,
-    // so their refusal can only be the account change.
-    window.__actions = [];
-    const invoke = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = (cmd, args, ...rest) => {
-      if (cmd === 'companion_action' && args?.action) window.__actions.push(args.action);
-      return invoke.call(window.__TAURI_INTERNALS__, cmd, args, ...rest);
-    };
     return true;
   });
   receipt.steps.companion_after_ready = await companion.evaluate(() => ({ text: document.body.innerText.slice(0, 160), band: !!document.querySelector('[data-feature="companion-subtitle"]') }));
@@ -575,14 +566,6 @@ try {
     window.__reports = [];
     const orig = window.vtoReport;
     window.vtoReport = (p) => { window.__reports.push(p); return orig(p); };
-    // The reloaded page's P28 actions too: the account controls below repeat
-    // the reading session its reader press named.
-    window.__actions = [];
-    const invoke = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = (cmd, args, ...rest) => {
-      if (cmd === 'companion_action' && args?.action) window.__actions.push(args.action);
-      return invoke.call(window.__TAURI_INTERNALS__, cmd, args, ...rest);
-    };
   });
   const askEmbed = () => site.evaluate(({ url, generation }) => {
     window.__vtoPrompt = null;
@@ -699,12 +682,23 @@ try {
   }, sha(pageUrl));
   if (!signOutPlayer) throw new Error('no accepted report to hold a Return for');
   // The reader's own press named the reading session this player is in; the
-  // controls below repeat that session, so the captured identity is the slot's
-  // own and the refusal below can only be the retirement.
-  const sessionPause = await companion.evaluate(({ player, navigation }) => {
-    return window.__actions.filter((a) => a.action === 'pause' && a.player === player && (a.navigation ?? 0) === navigation && a.reading > 0).at(-1) ?? null;
-  }, signOutPlayer);
-  if (!sessionPause) throw new Error(`the reader press named no reading session: ${JSON.stringify({ signOutPlayer })}`);
+  // app logs every accepted playback with that session, and the controls below
+  // repeat it, so the captured identity is the slot's own and the refusal
+  // below can only be the retirement.
+  const acceptedPause = () => {
+    const path = join(out, 'app.err.log');
+    if (!existsSync(path)) return null;
+    const lines = readFileSync(path, 'utf8').split('\n').filter((line) => line.includes('companion playback '));
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const found = /companion playback pause:([^:]+):(\d+) reading (\d+)/.exec(lines[i]);
+      if (found && found[1] === signOutPlayer.player && Number(found[2]) === signOutPlayer.navigation && Number(found[3]) > 0) {
+        return { player: found[1], navigation: Number(found[2]), reading: Number(found[3]) };
+      }
+    }
+    return null;
+  };
+  const sessionPause = await until(acceptedPause, (v) => !!v, 'reader press pause accepted');
+  receipt.steps.account_pause_session = sessionPause;
   // A pause for that player is delivered while the account is current. The
   // site document was reloaded, so the listener goes in again.
   await site.evaluate(() => {
