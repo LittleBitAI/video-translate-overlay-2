@@ -130,3 +130,57 @@ test.each(MISSING)('a missing job ($form) does not stop later reports to the com
   button.click();
   await expect.poll(() => reports.some((r) => r.subtitle_version_digest === DIGEST && r.cue_seq === CUE.seq), { timeout: 10_000 }).toBe(true);
 });
+
+test('two taps on the displayed subtitle open the reader once; a single tap sends nothing', async () => {
+  await page.viewport(1280, 800);
+  // The page (and a previous test's overlay handle) outlives this test's DOM.
+  delete (window as any).__vtoPage;
+  lecture();
+  const reports: any[] = [];
+  const overlay = startPage({
+    top: null,
+    request: async (method, path, body): Promise<Reply> => {
+      if (method === 'GET' && path === '/jobs') {
+        return { status: 200, body: { job_id: 'j', video_key: 'vk', stage: 'ready', title: 'Lecture', duration_ms: 60_000, cost_krw: 0 } };
+      }
+      if (method === 'GET' && path === '/videos/vk/subtitles') {
+        return { status: 200, body: { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] } };
+      }
+      if (method === 'POST' && path === '/player/report') {
+        reports.push(body);
+        // Android has no band: the page keeps drawing its subtitle until the
+        // reader's opener asks for the companion.
+        const opened = body?.action === 'open_select';
+        return { status: 200, body: { active: true, companion: opened, overlay_subtitles: !opened } };
+      }
+      return { status: 404, body: {} };
+    },
+  });
+  onTestFinished(() => overlay.stop());
+  await expect.poll(() => reports.some((r) => r.cue_seq === CUE.seq), { timeout: 10_000 }).toBe(true);
+  const host = document.querySelector('[data-vto="overlay"]') as HTMLElement;
+  const sub = host.shadowRoot!.querySelector('[data-vto="subtitle"]') as HTMLElement;
+  const box = sub.getBoundingClientRect();
+  const tap = (x = box.left + box.width / 2, y = box.top + box.height / 2) => {
+    window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+  };
+
+  // One tap is the player's: no report names an action.
+  tap();
+  expect(reports.some((r) => r.action === 'open_select')).toBe(false);
+  // The second tap within the same gesture completes it exactly once.
+  tap();
+  await expect.poll(() => reports.filter((r) => r.action === 'open_select').length, { timeout: 5_000 }).toBe(1);
+  // A cancelled first tap is not half of a double tap.
+  const before = reports.filter((r) => r.action === 'open_select').length;
+  tap();
+  window.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', isPrimary: true, bubbles: true }));
+  tap();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(reports.filter((r) => r.action === 'open_select').length).toBe(before);
+  // Two taps far apart on the line are two separate taps.
+  tap(box.left + 4, box.top + 4);
+  tap(box.right - 4, box.bottom - 4);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(reports.filter((r) => r.action === 'open_select').length).toBe(before);
+});

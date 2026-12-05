@@ -9,7 +9,7 @@
      itself calls P23-P26; the site page never sees or spends anything. -->
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { request } from '../ui/api';
+  import { androidCompanion, request } from './transport';
   import Explainer from '../ui/explainer/Explainer.svelte';
   import SelectionBand from '../ui/explainer/SelectionBand.svelte';
   import type { ExplainerHost, PlayerSession, Cue } from '../ui/explainer/types';
@@ -47,9 +47,10 @@
     press(cue: Cue): boolean;
     explain(cue: Cue, start: number, end: number): void;
     abort(): void;
+    back(): void;
     dismiss(): void;
-    selectCurrent(): void;
-    history(): void;
+    selectCurrent(): boolean;
+    history(): boolean;
   } | null>(null);
   let cues = $state<Cue[]>([]);
   let loadedFor = '';
@@ -199,8 +200,11 @@
     }
     if (readerOpen && session && !session.alive()) session.retire();
     const action = next.action;
-    if (action === 'open_select') explainer?.selectCurrent();
-    else if (action === 'open_history') explainer?.history();
+    // An opener that cannot show the reader (no cue to freeze, a retired
+    // account) gives the companion back to the app instead of leaving an
+    // invisible page over the player.
+    if (action === 'open_select' && !(explainer?.selectCurrent() ?? false)) announce();
+    else if (action === 'open_history' && !(explainer?.history() ?? false)) announce();
     if (next.video_key) loadCues();
   }
 
@@ -232,6 +236,9 @@
   }
 
   onMount(() => {
+    // Android Back closes the reader before fullscreen or history navigation;
+    // the reader closes without resuming, so playback stays paused.
+    (window as any).vtoCompanionBack = () => explainer?.back();
     (window as any).vtoReport = (payload: Report) => {
       if (payload?.active === false) {
         show(null);
@@ -257,6 +264,7 @@
 
   onDestroy(() => {
     delete (window as any).vtoReport;
+    delete (window as any).vtoCompanionBack;
     window.removeEventListener('vto-account-changed', onAccount);
     window.removeEventListener('vto-video-deleted', onVideoDeleted);
     session?.retire();
@@ -291,7 +299,7 @@
 </script>
 
 <div class="vto-companion" class:panel={readerOpen}>
-  {#if !readerOpen && bandCue}
+  {#if !androidCompanion && !readerOpen && bandCue}
     <SelectionBand
       cue={bandCue}
       interactive
@@ -308,7 +316,7 @@
     />
   {/if}
   {#key readerKey}
-    <Explainer bind:this={explainer} {host} onclosed={closed} />
+    <Explainer bind:this={explainer} {host} terms={androidCompanion} onclosed={closed} />
   {/key}
 </div>
 

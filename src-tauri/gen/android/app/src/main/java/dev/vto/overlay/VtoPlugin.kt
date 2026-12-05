@@ -19,6 +19,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.webkit.CookieManager
 import android.util.Base64
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -73,6 +74,26 @@ class ReadyArgs {
 @InvokeArg
 class WatchArgs {
     lateinit var channel: Channel
+}
+
+@InvokeArg
+class CompanionBridgeArgs {
+    lateinit var channel: Channel
+}
+
+@InvokeArg
+class CompanionEvalArgs {
+    var js: String = ""
+}
+
+@InvokeArg
+class CompanionReplyArgs {
+    var message: String = ""
+}
+
+@InvokeArg
+class CompanionModeArgs {
+    var panel: Boolean = false
 }
 
 @TauriPlugin
@@ -241,6 +262,90 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         opener = invoke.parseArgs(WatchArgs::class.java).channel
         deliver(activity.intent)
         invoke.resolve()
+    }
+
+    // The app-owned companion over the video. Its WebView is bundled content
+    // outside Tauri's IPC; the page reaches Rust only through the one channel
+    // installed here, after which the app serves P23-P26, P8, P28 and the
+    // settings request (src-tauri/src/bridge.rs). A site page has no channel.
+
+    @Volatile private var bridge: Channel? = null
+    @Volatile private var companionView: CompanionView? = null
+
+    private fun onUi(f: () -> Unit) = activity.runOnUiThread(f)
+
+    /** The WebView is made on the UI thread and only by `companionShow`. */
+    private fun companion(): CompanionView {
+        companionView?.let { return it }
+        val view = CompanionView(activity as AppCompatActivity) { message ->
+            bridge?.send(JSObject().put("message", message))
+        }
+        companionView = view
+        (activity as? MainActivity)?.companionView = view
+        return view
+    }
+
+    @Command
+    fun companionBridge(invoke: Invoke) = guard(invoke) {
+        bridge = invoke.parseArgs(CompanionBridgeArgs::class.java).channel
+        invoke.resolve()
+    }
+
+    @Command
+    fun companionShow(invoke: Invoke) {
+        // Made on the UI thread; a WebView this device cannot run leaves the
+        // page's own subtitle in place instead of taking the app down.
+        onUi {
+            try {
+                companion().show()
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject(e.javaClass.simpleName + ": " + (e.message ?: ""))
+            }
+        }
+    }
+
+    @Command
+    fun companionEval(invoke: Invoke) = guard(invoke) {
+        // Before the companion exists there is nothing to evaluate into; a
+        // site page's account or deletion event must not create one.
+        companionView?.eval(invoke.parseArgs(CompanionEvalArgs::class.java).js)
+        invoke.resolve()
+    }
+
+    @Command
+    fun companionHide(invoke: Invoke) = guard(invoke) {
+        onUi { companionView?.hide() }
+        invoke.resolve()
+    }
+
+    @Command
+    fun companionMode(invoke: Invoke) = guard(invoke) {
+        val panel = invoke.parseArgs(CompanionModeArgs::class.java).panel
+        onUi { companionView?.mode(panel) }
+        invoke.resolve()
+    }
+
+    @Command
+    fun companionReply(invoke: Invoke) = guard(invoke) {
+        companionView?.reply(invoke.parseArgs(CompanionReplyArgs::class.java).message)
+        invoke.resolve()
+    }
+
+    override fun onPause() {
+        companionView?.pause()
+    }
+
+    override fun onResume() {
+        companionView?.resume()
+    }
+
+    override fun onDestroy(activity: AppCompatActivity) {
+        onUi {
+            companionView?.destroy()
+            companionView = null
+            (activity as? MainActivity)?.companionView = null
+        }
     }
 
     override fun onNewIntent(intent: Intent) = deliver(intent)

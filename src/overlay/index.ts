@@ -122,6 +122,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   shadow.append(root);
 
   let placed = '';
+  // The first tap of a possible double-tap on the subtitle, and where it was.
+  let lastTap: { at: number; x: number; y: number } | null = null;
   /** Over the video, inside the full-screen element when the player is in full screen. */
   const place = () => {
     const d = document as Document & { webkitFullscreenElement?: Element | null };
@@ -135,6 +137,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     const key = loose ? 'loose' : `${left},${top},${w},${h}`;
     if (key === placed) return;
     placed = key;
+    // The line moved: a tap on where it used to be is no half of a double-tap.
+    lastTap = null;
     root.classList.toggle('loose', loose);
     const s = root.style;
     if (loose) {
@@ -280,12 +284,39 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   explain.addEventListener('click', () => report('open_select', true));
   history.addEventListener('click', () => report('open_history', true));
 
+  // Touch: two taps on the displayed subtitle open the app-owned reader with
+  // this cue frozen and the player paused. A single tap is left to the player,
+  // and nothing is sent while the companion draws the subtitle itself.
+  const tap = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (!ready || !overlaySubtitles || sub.hidden || !sub.textContent) { lastTap = null; return; }
+    const r = sub.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+      lastTap = null;
+      return;
+    }
+    const now = performance.now();
+    if (lastTap && now - lastTap.at <= 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= 24) {
+      lastTap = null;
+      report('open_select', true);
+      return;
+    }
+    lastTap = { at: now, x: e.clientX, y: e.clientY };
+  };
+  const tapCancelled = () => { lastTap = null; };
+  window.addEventListener('pointerdown', tap, true);
+  window.addEventListener('pointercancel', tapCancelled, true);
+
   const render = () => {
     place();
     const t = video.currentTime * 1000;
     const cue = cues.length && !isAd() ? findCue(cues, t) : undefined;
     const text = cue?.text_ko ?? '';
-    if (sub.textContent !== text) sub.textContent = text;
+    if (sub.textContent !== text) {
+      sub.textContent = text;
+      // A new line under the clock is not the line being tapped twice.
+      lastTap = null;
+    }
     sub.hidden = !text;
     // The companion draws the band itself once it is ready; the page keeps the
     // element laid out (visibility, not display) so its reported box stays right.
@@ -501,6 +532,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       window.removeEventListener('vto-video-deleted', invalidate);
       window.removeEventListener('vto-account-changed', retireAccount);
       window.removeEventListener('message', onPlayback);
+      window.removeEventListener('pointerdown', tap, true);
+      window.removeEventListener('pointercancel', tapCancelled, true);
       retireReport();
       host.remove();
     },

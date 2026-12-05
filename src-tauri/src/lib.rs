@@ -11,6 +11,7 @@ pub mod android;
 #[cfg(feature = "app")]
 pub mod app;
 pub mod audio;
+pub mod bridge;
 pub mod commands;
 pub mod companion;
 pub mod db;

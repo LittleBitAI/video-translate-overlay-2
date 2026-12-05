@@ -20,7 +20,13 @@ const COMPANION: &str = "companion";
 /// could not be made, and the page keeps drawing its own subtitles.
 #[derive(Default)]
 struct CompanionSlot {
+    /// The companion child webview over the Windows site window.
+    #[cfg(windows)]
     webview: Option<tauri::Webview<Wry>>,
+    /// Android: the app-owned companion WebView exists (the native side holds
+    /// it; the reader is shown by evaluating into it).
+    #[cfg(target_os = "android")]
+    surface: bool,
     ready: bool,
     failed: bool,
     panel: bool,
@@ -109,7 +115,14 @@ impl CompanionSlot {
     /// report makes a new one if there is a site window to attach it to. The
     /// next page's mode updates start over with its own identity and sequence.
     fn drop_webview(&mut self) {
-        self.webview = None;
+        #[cfg(windows)]
+        {
+            self.webview = None;
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.surface = false;
+        }
         self.ready = false;
         self.mode_page = None;
         self.mode_seq = 0;
@@ -290,6 +303,10 @@ impl CompanionSlot {
         self.interaction = None;
         self.readings.clear();
         self.returned.clear();
+        // The replacement page has not mounted its reader yet: the saved
+        // report is replayed by its own ready, not evaluated into a loading
+        // document.
+        self.ready = false;
     }
 
     /// Applies a companion mode update. The update must come from the companion
@@ -682,10 +699,98 @@ impl TauriBrowser {
             && !slot.player_is_closed(owner.player)
     }
 
-    fn send(&self, _app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
-        let Some(view) = slot.webview.as_ref() else { return Ok(()) };
+    /// Makes the companion exist if it does not yet: the Windows child webview,
+    /// or on Android the app-owned WebView the native side holds.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_attach(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            if slot.webview.is_none() {
+                slot.webview = Some(Self::make_companion(app)?);
+                slot.ready = false;
+                // A new companion page counts its mode updates from 1.
+                slot.mode_page = None;
+                slot.mode_seq = 0;
+            }
+            Ok(())
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = app;
+            // Asked every time: a reader closed earlier left the same WebView
+            // hidden, and an activity recreated without the process left the
+            // slot's flag pointing at a view that no longer exists.
+            self.android()?.companion_show()?;
+            if !slot.surface {
+                slot.surface = true;
+                slot.ready = false;
+                slot.mode_page = None;
+                slot.mode_seq = 0;
+            }
+            Ok(())
+        }
+    }
+
+    /// Applies the last report's geometry. The Android companion is one
+    /// app-owned view over the whole activity, so it needs no placement.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_place(&self, app: &AppHandle<Wry>, slot: &mut CompanionSlot) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            self.place(app, slot)
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = (app, slot);
+            Ok(())
+        }
+    }
+
+    /// The last accepted report, evaluated into whichever companion exists.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_deliver(&self, slot: &mut CompanionSlot) -> Result<(), String> {
         let Some(report) = slot.last.clone() else { return Ok(()) };
-        view.eval(format!("window.vtoReport && window.vtoReport({report})")).map_err(|e| e.to_string())
+        let js = format!("window.vtoReport && window.vtoReport({report})");
+        #[cfg(windows)]
+        {
+            let view = slot.webview.as_ref().ok_or("no companion")?;
+            view.eval(js).map_err(|e| e.to_string())
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = slot;
+            self.android()?.companion_eval(&js)
+        }
+    }
+
+    /// Tells the companion to drop its band and reader, then hides it.
+    #[cfg(any(windows, target_os = "android"))]
+    fn companion_close_surface(&self, slot: &mut CompanionSlot) {
+        let js = "window.vtoReport && window.vtoReport({active:false})";
+        #[cfg(windows)]
+        if let Some(view) = slot.webview.as_ref() {
+            let _ = view.eval(js);
+            let _ = view.hide();
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = slot;
+            let _ = self.android().and_then(|mobile| mobile.companion_eval(js).and_then(|_| mobile.companion_hide()));
+        }
+    }
+
+    /// Evaluates into the Android companion, which `eval_all` cannot reach
+    /// because it is not a Tauri webview.
+    #[cfg(target_os = "android")]
+    fn android_eval(&self, js: &str) {
+        if let Err(e) = self.android().and_then(|mobile| mobile.companion_eval(js)) {
+            vto::log(format!("companion eval: {e}"));
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn android(&self) -> Result<crate::android::Mobile, String> {
+        Ok(app(&self.0)?.state::<crate::android::Mobile>().inner().clone())
     }
 }
 
@@ -699,13 +804,12 @@ impl Browser for TauriBrowser {
         // change, so a ready replay cannot restore its cue or reader.
         {
             let mut slot = self.slot();
-            #[cfg(windows)]
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-                let _ = view.hide();
-            }
+            #[cfg(any(windows, target_os = "android"))]
+            self.companion_close_surface(&mut slot);
             slot.clear();
         }
+        #[cfg(target_os = "android")]
+        self.android_eval("window.dispatchEvent(new Event('vto-account-changed'))");
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-account-changed',{{detail:{generation}}}))"))
     }
     fn open_download(&self, url: &str) -> Result<(), String> {
@@ -730,13 +834,12 @@ impl Browser for TauriBrowser {
         {
             let mut slot = self.slot();
             if slot.invalidate_video(key) {
-                #[cfg(windows)]
-                if let Some(view) = slot.webview.as_ref() {
-                    let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-                    let _ = view.hide();
-                }
+                #[cfg(any(windows, target_os = "android"))]
+                self.companion_close_surface(&mut slot);
             }
         }
+        #[cfg(target_os = "android")]
+        self.android_eval(&format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)));
         eval_all(app(&self.0)?, &format!("window.dispatchEvent(new CustomEvent('vto-video-deleted',{{detail:{}}}))", serde_json::json!(key)))
     }
     fn video_generation(&self, key: &str) -> u64 {
@@ -805,7 +908,7 @@ impl Browser for TauriBrowser {
         b.build().map(|_| ()).map_err(|e| e.to_string())
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_report(&self, owner: CompanionOwner<'_>, report: &serde_json::Value) -> Result<bool, String> {
         let app = app(&self.0)?;
         let mut slot = self.slot();
@@ -821,21 +924,32 @@ impl Browser for TauriBrowser {
         if slot.failed {
             return Ok(true);
         }
-        if slot.webview.is_none() {
-            match Self::make_companion(app) {
-                Ok(view) => {
-                    slot.webview = Some(view);
-                    slot.ready = false;
-                    // A new companion page counts its mode updates from 1.
-                    slot.mode_page = None;
-                    slot.mode_seq = 0;
-                }
-                Err(e) => {
-                    vto::log(format!("companion: {e}"));
-                    slot.failed = true;
-                    return Ok(true);
-                }
+        let action = report["action"].as_str().filter(|a| !a.is_empty());
+        let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
+        let opener = action == Some("open_history") || (action == Some("open_select") && has_cue);
+        // Windows shows a subtitle band for every report; Android opens the
+        // companion only when the person asks for the reader, and the page
+        // keeps drawing its own subtitle until then.
+        #[cfg(windows)]
+        let wanted = true;
+        #[cfg(target_os = "android")]
+        let wanted = opener;
+        if wanted {
+            if let Err(e) = self.companion_attach(app, &mut slot) {
+                vto::log(format!("companion: {e}"));
+                slot.failed = true;
+                return Ok(true);
             }
+        }
+        // A companion page that has not finished loading has not seen the
+        // opener that raised it. The page reports about once a second, so one
+        // arriving in that gap would replace the saved opener and the replay
+        // on ready would show a band with no reader (Android has no band: its
+        // first page exists only to open the reader). The opener holds the
+        // slot until it is delivered; live reports resume right after.
+        let held_opener = slot.last.as_ref().is_some_and(|r| r["action"].as_str().is_some_and(|a| !a.is_empty()));
+        if !opener && !slot.ready && held_opener {
+            return Ok(true);
         }
         // Creating the webview can wait on the UI thread: re-read the owner at
         // the write, not only on entry to the slot. The player-session facts
@@ -846,41 +960,46 @@ impl Browser for TauriBrowser {
             return Ok(true);
         }
         slot.accept(owner, report.clone());
-        let action = report["action"].as_str().filter(|a| !a.is_empty());
-        let has_cue = report["cue_text"].as_str().is_some_and(|t| !t.is_empty());
-        if action == Some("open_history") || (action == Some("open_select") && has_cue) {
-            // A keyboard or history action that can open the reader needs the
-            // whole window before the page draws it.
+        if opener {
+            // A keyboard, touch or history action that can open the reader
+            // needs the whole surface before the page draws it.
             slot.panel = true;
         }
-        if let Err(e) = self.place(app, &mut slot) {
+        if let Err(e) = self.companion_place(app, &mut slot) {
             vto::log(format!("companion place: {e}"));
             slot.drop_webview();
             return Ok(true);
         }
-        if slot.ready {
+        if slot.ready && (wanted || slot.panel) {
             // Placement can wait on the window: the payload may only be sent
             // while the owner that produced it is still current.
             if !self.mutation_allowed(&slot, owner) {
                 vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
                 return Ok(true);
             }
-            if let Err(e) = self.send(app, &mut slot) {
+            if let Err(e) = self.companion_deliver(&mut slot) {
                 vto::log(format!("companion report: {e}"));
                 slot.drop_webview();
                 return Ok(true);
             }
-            if report["action"].as_str().is_some_and(|a| !a.is_empty()) {
+            #[cfg(windows)]
+            if action.is_some() {
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.set_focus();
                 }
             }
+            // Android has no band: the page's own subtitle is the only one,
+            // and it stays laid out (invisible under the reader) so it returns
+            // the moment the reader closes instead of a report later.
+            #[cfg(windows)]
             return Ok(false);
+            #[cfg(target_os = "android")]
+            return Ok(true);
         }
         Ok(true)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_hide(&self, owner: CompanionOwner<'_>) -> bool {
         let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
@@ -893,20 +1012,22 @@ impl Browser for TauriBrowser {
             vto::log("companion hide discarded: it belongs to a player the page replaced");
             return false;
         }
-        if slot.webview.is_none() || slot.failed {
+        #[cfg(windows)]
+        let up = slot.webview.is_some() && !slot.failed;
+        #[cfg(target_os = "android")]
+        let up = slot.surface && !slot.failed;
+        if !up {
             return false;
         }
         // Nothing playable is left on this page: an open reader is closed too,
         // not left over a video that is gone.
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
+        let ready = slot.ready;
         slot.clear();
-        slot.ready
+        ready
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_ready(&self) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.slot();
@@ -915,13 +1036,18 @@ impl Browser for TauriBrowser {
         // video was deleted: the saved report is none of theirs to replay.
         if !self.mutation_allowed(&slot, slot.saved_owner()) {
             vto::log("companion ready: the last report belongs to a replaced document, account or video");
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.hide();
-            }
+            self.companion_close_surface(&mut slot);
             slot.clear();
         }
         slot.ready = true;
-        if let Err(e) = self.place(&app, &mut slot) {
+        // A page that finished loading with no report to replay (the opener
+        // that raised it was refused, or its owner retired during the wait)
+        // gives the video back instead of staying as an empty surface over it.
+        if slot.last.is_none() {
+            self.companion_close_surface(&mut slot);
+            return;
+        }
+        if let Err(e) = self.companion_place(&app, &mut slot) {
             vto::log(format!("companion ready: {e}"));
             return;
         }
@@ -930,18 +1056,16 @@ impl Browser for TauriBrowser {
         // opener from the previous document, account or video.
         if !self.mutation_allowed(&slot, slot.saved_owner()) {
             vto::log("companion ready discarded: the document, account or video that reported was replaced");
-            if let Some(view) = slot.webview.as_ref() {
-                let _ = view.hide();
-            }
+            self.companion_close_surface(&mut slot);
             slot.clear();
             return;
         }
-        if let Err(e) = self.send(&app, &mut slot) {
+        if let Err(e) = self.companion_deliver(&mut slot) {
             vto::log(format!("companion ready: {e}"));
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_mode(&self, mode: CompanionMode<'_>) {
         let Ok(app) = app(&self.0) else { return };
         let mut slot = self.slot();
@@ -952,19 +1076,33 @@ impl Browser for TauriBrowser {
             vto::log("companion mode discarded: an obsolete update or a claim whose report the slot no longer owns");
             return;
         };
-        if let Err(e) = self.place(&app, &mut slot) {
+        if let Err(e) = self.companion_place(&app, &mut slot) {
             vto::log(format!("companion mode: {e}"));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = self.android().and_then(|mobile| mobile.companion_mode(applied));
+            // Android has no band: a closed reader gives the video back to the
+            // page, whose own subtitle returns with the next report.
+            if !applied {
+                self.companion_close_surface(&mut slot);
+                slot.clear();
+            }
         }
         // Focus follows the reader into the companion and back to the page. A
         // press or band update leaves focus where it is: moving it would blur
         // the companion mid-drag, which the page treats as a cancelled gesture.
         match mode_focus(was_panel, applied) {
             ModeFocus::Companion => {
+                #[cfg(windows)]
                 if let Some(view) = slot.webview.as_ref() {
                     let _ = view.set_focus();
                 }
             }
             ModeFocus::Page => {
+                // The page webview's focus belongs to the desktop window; on
+                // Android hiding the companion returns the activity's focus.
+                #[cfg(desktop)]
                 if let Some(site) = app.get_webview(SITE) {
                     let _ = site.set_focus();
                 }
@@ -973,7 +1111,7 @@ impl Browser for TauriBrowser {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_page_started(&self) {
         // The page-load callback runs on the UI thread. A reporting worker may
         // hold the slot and wait for a window query on this same thread, so the
@@ -983,12 +1121,12 @@ impl Browser for TauriBrowser {
         self.3.fetch_add(1, Ordering::SeqCst);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_document(&self) -> u64 {
         self.3.load(Ordering::SeqCst)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_binding(&self, player: &str) -> CompanionBinding {
         // One slot entry for both facts: a command may not capture the
         // advertisement generation of one report and the entry of its successor.
@@ -999,7 +1137,7 @@ impl Browser for TauriBrowser {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_playback(&self, playback: CompanionPlayback<'_>) {
         let Ok(app) = app(&self.0) else { vto::log("companion playback: no app"); return };
         // The site window also holds the companion webview, so it is no longer a
@@ -1012,7 +1150,7 @@ impl Browser for TauriBrowser {
         });
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_retire(&self, owner: CompanionOwner<'_>) {
         let mut slot = self.slot();
         if !self.mutation_allowed(&slot, owner) {
@@ -1029,18 +1167,18 @@ impl Browser for TauriBrowser {
             vto::log("companion retire recorded: it belongs to a player the page replaced, so the reader stays");
             return;
         }
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
         slot.clear();
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn companion_load_finished(&self, document: u64) {
         let mut slot = self.slot();
         let current = self.document_generation();
+        #[cfg(windows)]
         let shown = slot.webview.is_some() || slot.last.is_some();
+        #[cfg(target_os = "android")]
+        let shown = slot.surface || slot.last.is_some();
         if !load_finished_retires(current, document, slot.owner) {
             if shown {
                 if current == document {
@@ -1051,10 +1189,7 @@ impl Browser for TauriBrowser {
             }
             return;
         }
-        if let Some(view) = slot.webview.as_ref() {
-            let _ = view.eval("window.vtoReport && window.vtoReport({active:false})");
-            let _ = view.hide();
-        }
+        self.companion_close_surface(&mut slot);
         slot.clear();
         if shown {
             vto::log("companion retired: the previous document's companion");
@@ -1098,7 +1233,7 @@ impl TauriBrowser {
     /// accepted scripts in the order the slot accepted them; the slot lock is
     /// released before the dispatch, as a window query may wait on the UI
     /// thread, and the dispatch does not take it again.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "android"))]
     fn deliver_playback(&self, playback: CompanionPlayback<'_>, eval: impl FnOnce(String) -> Result<(), String>) -> bool {
         let _turn = self.4.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         {
@@ -1465,6 +1600,46 @@ pub fn run() {
                 if let Err(e) = app.state::<crate::android::Mobile>().watch_open(open) {
                     vto::log(e);
                 }
+                // The screens' own address, remembered before any site page
+                // replaces it, so the reader can ask for settings later.
+                if let Some(url) = app.get_webview(SITE).and_then(|view| view.url().ok()) {
+                    crate::screens::remember_app_origin(url.as_str());
+                }
+                // The app-owned companion's page reaches Rust only through
+                // this channel; a site page has none. A page-load control is
+                // answered synchronously (the slot must not be taken on the UI
+                // thread); every command runs on its own worker.
+                let mobile = app.state::<crate::android::Mobile>().inner().clone();
+                let channel_mobile = mobile.clone();
+                let bridge_core = core.clone();
+                let bridge_handle = setup_handle.clone();
+                if let Err(e) = mobile.companion_bridge(move |message| {
+                    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&message) else { return; };
+                    if parsed["cmd"] == "page_started" {
+                        bridge_core.svc.browser.companion_page_started();
+                        return;
+                    }
+                    let core = bridge_core.clone();
+                    let mobile = channel_mobile.clone();
+                    let handle = bridge_handle.clone();
+                    std::thread::spawn(move || {
+                        let id = parsed["id"].clone();
+                        let cmd = parsed["cmd"].as_str().unwrap_or_default().to_string();
+                        let args = parsed.get("args").cloned().unwrap_or(serde_json::Value::Null);
+                        let open = || match handle.get() {
+                            Some(app) => crate::screens::open_settings(app)
+                                .map(|_| serde_json::json!({"opened": true}))
+                                .map_err(|_| crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                            None => Err(crate::api::err(503, "settings_unavailable", "설정 화면을 열지 못했습니다.")),
+                        };
+                        let result = crate::bridge::call(&core, &cmd, &args, &open);
+                        if let Err(e) = mobile.companion_reply(&crate::bridge::message(&id, result)) {
+                            vto::log(format!("companion reply: {e}"));
+                        }
+                    });
+                }) {
+                    vto::log(format!("companion bridge: {e}"));
+                }
             }
             // On every start, so the handler follows the executable if it moves.
             #[cfg(windows)]
@@ -1521,6 +1696,17 @@ pub fn run() {
 /// companion an earlier document left — never a reader the finished document
 /// opened during its own load — and remembers the YouTube page it landed on.
 fn site_page_load(core: &Core, event: tauri::webview::PageLoadEvent, url: &str, document: u64) {
+    // On Android the one window is both the screens and the site page. The
+    // app's own settings screen is not another site document: it neither
+    // revokes the person's answer nor retires the companion, so the reader
+    // stays loaded over it (as the separate screens window does on Windows).
+    if crate::screens::is_app_url(url) {
+        // Remembered here, not at setup: the WebView reports about:blank
+        // until its first document is committed.
+        #[cfg(target_os = "android")]
+        crate::screens::remember_app_origin(url);
+        return;
+    }
     if event == tauri::webview::PageLoadEvent::Started {
         core.svc.browser.forget_video_grant();
         return;

@@ -5,6 +5,7 @@ import android.webkit.WebView
 import android.os.Build
 import android.os.Bundle
 import android.content.Context
+import android.view.KeyEvent
 import java.io.File
 
 internal const val NATIVE_VERIFICATION_PROFILE = "native-verification"
@@ -16,6 +17,13 @@ internal fun Context.nativeVerificationProfile() =
 // and earlier; later versions use the page's safe-area padding.
 class MainActivity : TauriActivity() {
     private var videoChrome: VideoChromeClient? = null
+    /** The app-owned companion (VtoPlugin owns it); raised over fullscreen video. */
+    internal var companionView: CompanionView? = null
+
+    /** While the reader covers the video, Back belongs to the reader first. */
+    internal fun readerBackActive(active: Boolean) {
+        videoChrome?.yieldBack(active)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (Build.VERSION.SDK_INT >= 28 && nativeVerificationProfile() && !verificationWebView) {
