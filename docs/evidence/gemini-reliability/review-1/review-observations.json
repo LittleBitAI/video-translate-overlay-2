@@ -1,0 +1,69 @@
+{
+  "tested_head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+  "inputs_sha256": "e44c8e74c6e9025be7ce7a6ce15991a46981c751aa6ae699141acd2acc344ae4",
+  "owner": "implementation session; raw local command output retained",
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "isolation": "temporary data folders, fake keys, loopback provider fixtures, Chromium viewports; no paid provider or physical device calls"
+  },
+  "observations": [
+    {
+      "name": "review_one_concurrent_wave_steps_down_once",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::review_one_concurrent_wave_steps_down_once ... ok"
+    },
+    {
+      "name": "review_consecutive_429_budget_is_shared_by_workers",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::review_consecutive_429_budget_is_shared_by_workers ... ok"
+    },
+    {
+      "name": "outstanding_requests_reserve_the_remaining_shared_429_budget",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::outstanding_requests_reserve_the_remaining_shared_429_budget ... ok"
+    },
+    {
+      "name": "sentence_workers_share_the_eight_reply_budget_after_cached_glossary",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::sentence_workers_share_the_eight_reply_budget_after_cached_glossary ... ok"
+    },
+    {
+      "name": "review_unwinding_releases_the_slot_and_stops_siblings",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::review_unwinding_releases_the_slot_and_stops_siblings ... ok"
+    },
+    {
+      "name": "cancellation_wakes_admission_and_backoff_waiters_for_every_exit",
+      "expected": "ok",
+      "observed": "ok",
+      "output": "offline-rust.log",
+      "excerpt": "test pipeline::translate_tests::cancellation_wakes_admission_and_backoff_waiters_for_every_exit ... ok"
+    }
+  ],
+  "scope": {
+    "F1": "Two callers: glossary and sentence workers; concurrent-wave and outstanding-request budget properties",
+    "F2": "Three fallible storage sites: usage write, translation write, progress read; two waiter modes: admission and retry backoff",
+    "F3": "Two host build identities, served HTML and asset identities, five binding refusals, real backend API assertions, and browser rendering fixtures"
+  },
+  "reused_initial_owner_report": false,
+  "skipped": [
+    "Paid Gemini calls",
+    "Physical second-PC or Android tests",
+    "Server-owned repository gate and final verification"
+  ]
+}

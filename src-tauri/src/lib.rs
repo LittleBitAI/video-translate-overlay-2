@@ -418,8 +418,65 @@ impl Core {
     }
 }
 
+const DIAGNOSTIC_LIMIT: u64 = 512 << 10;
+static DIAGNOSTICS: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub fn init_diagnostics(data_dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    std::fs::OpenOptions::new().create(true).append(true).open(data_dir.join("diagnostics.log")).map_err(|e| e.to_string())?;
+    *DIAGNOSTICS.lock().unwrap_or_else(|p| p.into_inner()) = Some(data_dir.join("diagnostics.log"));
+    log("diagnostics initialized");
+    Ok(())
+}
+
+pub(crate) fn redact(msg: &str) -> String {
+    let mut out = msg.to_string();
+    let mut at = 0;
+    while let Some(i) = out[at..].find("AIza").map(|i| at + i) {
+        let end = i + out[i..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')).count();
+        if end - i >= 14 {
+            out.replace_range(i..end, "[redacted]");
+            at = i + 10;
+        } else { at = end; }
+    }
+    let mut at = 0;
+    while let Some(i) = out[at..].to_ascii_lowercase().find("x-goog-api-key").map(|i| at + i) {
+        let start = i + "x-goog-api-key".len();
+        // Drop the rest of the line too: debug/JSON escaping must not hide a value.
+        let end = start + out[start..].find(['\r', '\n']).unwrap_or(out.len() - start);
+        out.replace_range(start..end, ": [redacted]");
+        at = start + ": [redacted]".len();
+    }
+    out
+}
+
+fn append_diagnostic(path: &std::path::Path, line: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if std::fs::metadata(path).map_or(0, |m| m.len()) + line.len() as u64 > DIAGNOSTIC_LIMIT {
+        let backup = path.with_extension("log.1");
+        match std::fs::remove_file(&backup) {
+            Ok(()) => {},
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+            Err(e) => return Err(e),
+        }
+        if path.is_file() { std::fs::rename(path, backup)?; }
+    }
+    std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(line.as_bytes())
+}
+
 pub fn log(msg: impl AsRef<str>) {
-    eprintln!("[vto] {}", msg.as_ref());
+    let mut msg = redact(msg.as_ref());
+    // Redact before truncation, so cutting a key cannot leave its prefix exposed.
+    if msg.len() > 16 << 10 {
+        let mut end = 16 << 10;
+        while !msg.is_char_boundary(end) { end -= 1; }
+        msg.truncate(end);
+    }
+    let line = format!("[{}] [vto] {}\n", time::OffsetDateTime::now_utc(), msg.replace(['\r', '\n'], " "));
+    eprint!("{line}");
+    if let Some(path) = DIAGNOSTICS.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        let _ = append_diagnostic(path, &line);
+    }
     // An app's stderr goes nowhere on Android; logcat (tag `vto`) is where its log is read.
     #[cfg(target_os = "android")]
     {
@@ -427,9 +484,13 @@ pub fn log(msg: impl AsRef<str>) {
         extern "C" {
             fn __android_log_write(prio: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
         }
-        if let Ok(text) = std::ffi::CString::new(msg.as_ref().replace('\0', " ")) {
+        if let Ok(text) = std::ffi::CString::new(msg.replace('\0', " ")) {
             // 4 = ANDROID_LOG_INFO.
             unsafe { __android_log_write(4, c"vto".as_ptr(), text.as_ptr()) };
         }
     }
 }
+
+#[cfg(test)]
+#[path = "diagnostics_tests.rs"]
+mod diagnostics_tests;

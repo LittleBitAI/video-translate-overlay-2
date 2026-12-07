@@ -1,0 +1,38 @@
+
+running 9 tests
+test test_detect_button_starts_downloading_job ... ok
+test test_job_without_key_asks_for_key ... ok
+test test_other_site_media_follows_same_stages ... ok
+test test_repeat_detect_reuses_saved_subtitles ... ok
+test test_subtitles_refused_until_ready ... ok
+test test_undownloadable_video_shows_reason ... ok
+test test_job_advances_in_background_and_resumes ... ok
+test test_write_finishes_offline_on_device ... ok
+test test_write_percent_and_ongoing_notice ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.10s
+
+
+running 5 tests
+test pasted_keys_are_sanitized_before_verification_and_storage ... ok
+test test_favorite_voice_is_not_offered ... ok
+test test_key_is_masked_and_deletable ... ok
+test test_site_page_cannot_call_key_commands ... ok
+test save_surfaces_provider_causes_without_storing_or_logging_the_key ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.87s
+
+
+running 5 tests
+test retranslation_keeps_saved_source_times_and_the_cost_already_spent ... ok
+test test_cost_never_stops_translation ... ok
+test test_terms_stay_consistent_across_batches ... ok
+test test_translation_makes_korean_cues ... ok
+test test_one_hour_lecture_costs_under_budget ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.66s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running tests\jobs.rs (target\debug\deps\jobs-d2b4b95d967b4622.exe)
+     Running tests\settings.rs (target\debug\deps\settings-eb40f55f92bb2a3f.exe)
+     Running tests\translation.rs (target\debug\deps\translation-a6f8ad5c5002aaef.exe)

@@ -225,20 +225,25 @@ pub fn get_google_account(core: &Core) -> ApiResult {
 }
 
 pub fn put_api_key(core: &Core, api_key: &str) -> ApiResult {
-    let key = api_key.trim();
+    let cleaned: String = api_key.chars().filter(|c| !matches!(c, '\u{feff}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{ad}')).collect();
+    let key = cleaned.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\"' | '\'' | '“' | '”' | '‘' | '’'));
     if !(20..=200).contains(&key.len()) || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return Err(err(400, "bad_key", "Gemini API 키 모양이 아닙니다."));
     }
     let client = gemini::Client { base_url: core.cfg.gemini_base_url.clone(), key: key.into(), model: MODEL.into() };
     match client.check_key() {
         Ok(()) => {}
-        Err(gemini::Error::Key(e)) => {
-            log(format!("key check refused: {e}"));
-            return Err(err(401, "key_rejected", "Gemini가 이 키를 받아 주지 않았습니다."));
-        }
         Err(e) => {
-            log(format!("key check failed: {e:?}"));
-            return Err(err(503, "gemini_unreachable", "Gemini에 닿지 않아 키를 확인하지 못했습니다."));
+            log(format!("key check failed: {}", e.detail));
+            let message = match e.code {
+                "bad_key" => "Gemini API 키 모양이나 요청을 확인해 주세요.",
+                "key_rejected" => "Gemini가 이 키를 받아 주지 않았습니다.",
+                "key_restricted" => "개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요.",
+                "model_unavailable" => "이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다.",
+                "rate_limited" => "Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요.",
+                _ => "Gemini에 닿지 않아 키를 확인하지 못했습니다.",
+            };
+            return Err(err(e.status, e.code, message));
         }
     }
     core.svc.keystore.set(key)?;

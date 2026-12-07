@@ -52,10 +52,62 @@ glossary, {\"segments\":[{\"id\":1,\"ko\":\"…\"}]} for a translation.";
 pub enum Error {
     /// The key was refused (401/403): retrying will not help.
     Key(String),
-    /// Network trouble, rate limits or server errors: worth retrying later.
+    RateLimit { retry_after_secs: Option<u64>, exhausted: bool, detail: String },
+    Rejected(String),
+    /// Network trouble or server errors: worth retrying later.
     Transient(String),
     /// A reply that cannot be used, with whatever usage it billed.
     Reply(String, Usage),
+}
+
+#[derive(Debug)]
+pub struct CheckError {
+    pub status: u16,
+    pub code: &'static str,
+    pub detail: String,
+}
+
+const ERROR_BODY_LIMIT: usize = 64 << 10;
+
+fn error_body(response: http::Response, key: &str) -> Vec<u8> {
+    use std::io::Read;
+    let status = response.status;
+    let mut bytes = Vec::new();
+    if let Err(e) = response.take(ERROR_BODY_LIMIT as u64).read_to_end(&mut bytes) {
+        crate::log(format!("Gemini HTTP {status} error body read: {:?}", transport_error(http::HttpError(e.to_string()), key)));
+    }
+    bytes
+}
+
+fn provider_detail(status: u16, bytes: &[u8], key: &str) -> String {
+    let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let e = &v["error"];
+    let reasons = e["details"].as_array().into_iter().flatten().filter_map(|d| d["reason"].as_str()).collect::<Vec<_>>().join(",");
+    let detail = format!("HTTP {status} status={} reason={reasons} message={}", e["status"].as_str().unwrap_or("unknown"), e["message"].as_str().unwrap_or("unreadable error body"));
+    crate::redact(&detail.replace(key, "[redacted]"))
+}
+
+fn transport_error(e: http::HttpError, key: &str) -> Error {
+    let detail = crate::redact(&e.0.replace(key, "[redacted]"));
+    crate::log(format!("Gemini transport: {detail}"));
+    Error::Transient(detail)
+}
+
+fn retry_after(value: Option<&str>) -> Option<u64> {
+    let value = value?.trim();
+    if let Ok(seconds) = value.parse() { return Some(seconds); }
+    let date = time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc2822).ok()?;
+    Some((date - time::OffsetDateTime::now_utc()).whole_seconds().max(0) as u64)
+}
+
+fn exhausted_quota(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+    ["perday", "per_day", "per day", "daily", "limit: 0", "limit:0"].iter().any(|s| text.contains(s))
+        || serde_json::from_slice::<Value>(bytes).ok().is_some_and(|v| {
+            v["error"]["details"].as_array().into_iter().flatten()
+                .flat_map(|d| d["violations"].as_array().into_iter().flatten())
+                .any(|v| v["quotaValue"] == 0 || v["quotaValue"] == "0")
+        })
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -76,13 +128,32 @@ impl Client {
     }
 
     /// Checks that the key works without spending tokens (a model lookup).
-    pub fn check_key(&self) -> Result<(), Error> {
-        let r = http::send(Request::get(&self.url("")).header("x-goog-api-key", &self.key)).map_err(|e| Error::Transient(e.0))?;
-        match r.status {
-            200..=299 => Ok(()),
-            400 | 401 | 403 => Err(Error::Key(format!("HTTP {}", r.status))),
-            s => Err(Error::Transient(format!("HTTP {s}"))),
-        }
+    pub fn check_key(&self) -> Result<(), CheckError> {
+        let unreachable = |e| {
+            let detail = format!("{:?}", transport_error(e, &self.key));
+            CheckError { status: 503, code: "gemini_unreachable", detail }
+        };
+        let url = self.url("");
+        let mut request = Request::get(&url).header("x-goog-api-key", &self.key);
+        request.follow_redirects = false;
+        let r = http::send(request).map_err(unreachable)?;
+        if (200..300).contains(&r.status) { return Ok(()); }
+        let status = r.status;
+        let bytes = error_body(r, &self.key);
+        let detail = provider_detail(status, &bytes, &self.key);
+        crate::log(format!("Gemini key check: {detail}"));
+        let restricted = ["SERVICE_DISABLED", "PERMISSION_DENIED", "BLOCKED", "RESTRICTION", "API_KEY_SERVICE", "API_KEY_IP", "API_KEY_HTTP_REFERRER"].iter().any(|s| detail.contains(s));
+        let (status, code) = match status {
+            403 => (403, "key_restricted"),
+            400 if restricted => (403, "key_restricted"),
+            401 => (401, "key_rejected"),
+            400 if key_refused(&bytes) => (401, "key_rejected"),
+            400 => (400, "bad_key"),
+            404 => (403, "model_unavailable"),
+            429 => (429, "rate_limited"),
+            _ => (503, "gemini_unreachable"),
+        };
+        Err(CheckError { status, code, detail })
     }
 
     /// Sends one work order and returns the JSON object the model answered.
@@ -111,23 +182,38 @@ impl Client {
         let text = reply_text(&reply);
         match parse_json_object(&text) {
             Some(obj) => Ok((obj, usage)),
-            None => Err(Error::Reply(format!("reply text is not a JSON object: {:.80}", text), usage)),
+            None => Err(Error::Reply("reply text is not a JSON object".into(), usage)),
         }
     }
 
     pub(crate) fn generate(&self, body: &Value) -> Result<(Value, Usage), Error> {
         let body = body.to_string();
-        let r = http::send(Request::post(&self.url(":generateContent"), body.as_bytes()).header("x-goog-api-key", &self.key).header("Content-Type", "application/json"))
-            .map_err(|e| Error::Transient(e.0))?;
+        let url = self.url(":generateContent");
+        let mut request = Request::post(&url, body.as_bytes()).header("x-goog-api-key", &self.key).header("Content-Type", "application/json");
+        request.follow_redirects = false;
+        let r = http::send(request)
+            .map_err(|e| transport_error(e, &self.key))?;
         let status = r.status;
-        let bytes = r.bytes(16 << 20).map_err(|e| Error::Transient(e.0))?;
-        match status {
-            200..=299 => {}
-            401 | 403 => return Err(Error::Key(format!("HTTP {status}"))),
-            400 if key_refused(&bytes) => return Err(Error::Key(format!("HTTP {status}"))),
-            _ => return Err(Error::Transient(format!("HTTP {status}"))),
+        let retry_after_secs = retry_after(r.retry_after.as_deref());
+        let bytes = if (200..300).contains(&status) {
+            r.bytes(16 << 20).map_err(|e| transport_error(e, &self.key))?
+        } else { error_body(r, &self.key) };
+        if !(200..300).contains(&status) {
+            let detail = provider_detail(status, &bytes, &self.key);
+            crate::log(format!("Gemini generate: {detail}"));
+            return Err(match status {
+                401 | 403 => Error::Key(detail),
+                400 if key_refused(&bytes) => Error::Key(detail),
+                429 => Error::RateLimit { retry_after_secs, exhausted: exhausted_quota(&bytes), detail },
+                400 | 404 => Error::Rejected(detail),
+                _ => Error::Transient(detail),
+            });
         }
-        let v: Value = serde_json::from_slice(&bytes).map_err(|e| Error::Transient(format!("reply is not JSON: {e}")))?;
+        let v: Value = serde_json::from_slice(&bytes).map_err(|e| {
+            let detail = format!("HTTP {status} reply is not JSON: {e}");
+            crate::log(format!("Gemini generate: {detail}"));
+            Error::Transient(detail)
+        })?;
         let u = &v["usageMetadata"];
         let n = |k: &str| u[k].as_i64().unwrap_or(0);
         let usage = Usage { input: n("promptTokenCount"), output: n("candidatesTokenCount") + n("thoughtsTokenCount") };

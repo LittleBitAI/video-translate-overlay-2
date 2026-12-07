@@ -1,0 +1,541 @@
+{
+  "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+  "observed_at_utc": "2026-12-07T03:49:50.063Z",
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "chromium": "149.0.7827.55",
+    "viewports": [
+      [
+        384,
+        854
+      ],
+      [
+        1280,
+        720
+      ]
+    ],
+    "provider": "loopback stand-ins; error routes are browser fixtures"
+  },
+  "build": {
+    "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+    "pid": 35472,
+    "executable_sha256": "871f4d02babc4c184ed20176f7a474854b103efd2c5d68a5c3513e1d6d5c5802"
+  },
+  "assets": [
+    {
+      "path": "/preferences",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/preferences",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    },
+    {
+      "path": "/",
+      "expected_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "observed_sha256": "07f5aaa2e21d19fa01e042c2dcc2fbb598aebae8cfd6642535095120f8d3d26b",
+      "document": true,
+      "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45"
+    },
+    {
+      "path": "/assets/SelectionBand-CD_BAAcc.css",
+      "expected_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "observed_sha256": "99b73338399e86de683b806d530535f07f365090be0a49facbaa7dc9c21efa70",
+      "document": false
+    },
+    {
+      "path": "/assets/main-CkmqsLWF.js",
+      "expected_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "observed_sha256": "c15c3f53802229238c6f8418929f6da6453b3c70faf82337459305d33ec258db",
+      "document": false
+    },
+    {
+      "path": "/assets/SelectionBand-BVGVEtJD.js",
+      "expected_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "observed_sha256": "0ac6421bbefd26601bf31cdf6bf545af8ab4e30dbe595552ae9cffc009077e3d",
+      "document": false
+    }
+  ],
+  "data": "C:\\Users\\dasdk\\AppData\\Local\\Temp\\vto-gemini-browser-nHS4mT",
+  "observations": [
+    {
+      "width": 384,
+      "expected": {
+        "empty_after_save": true
+      },
+      "observed": {
+        "empty_after_save": true
+      },
+      "source": "real backend save"
+    },
+    {
+      "width": 384,
+      "error": "bad_key",
+      "expected": {
+        "preserved": true,
+        "message": "Gemini API 키 모양이 아닙니다."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "Gemini API 키 모양이 아닙니다."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-bad_key-384.png",
+      "capture_sha256": "1f5725cbc7ef25799bcff624773260532f5962378c3f7fb2b0ed4cade6010996"
+    },
+    {
+      "width": 384,
+      "error": "key_rejected",
+      "expected": {
+        "preserved": true,
+        "message": "쓸 수 없는 개인키입니다"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "쓸 수 없는 개인키입니다"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-key_rejected-384.png",
+      "capture_sha256": "3998e93e2210061d6bc74597b19984c0ecb8bf6cd2f57967a30ccfb817618361"
+    },
+    {
+      "width": 384,
+      "error": "key_restricted",
+      "expected": {
+        "preserved": true,
+        "message": "개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-key_restricted-384.png",
+      "capture_sha256": "3499e6a25a88ab11e7278fa378f54df4450ea36cb19d2675758fa1ac576946ee"
+    },
+    {
+      "width": 384,
+      "error": "model_unavailable",
+      "expected": {
+        "preserved": true,
+        "message": "이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-model_unavailable-384.png",
+      "capture_sha256": "af59bd54ca7d18ec7cb5792b04c3c549144eda7992b536b54c57345f6dac313b"
+    },
+    {
+      "width": 384,
+      "error": "rate_limited",
+      "expected": {
+        "preserved": true,
+        "message": "Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-rate_limited-384.png",
+      "capture_sha256": "493e8ddab1879af7fafd630a80c632c5dbff8fb8af7755165797f80d12682873"
+    },
+    {
+      "width": 384,
+      "error": "gemini_unreachable",
+      "expected": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-gemini_unreachable-384.png",
+      "capture_sha256": "c78aaa55e704e78cdd22c9248108b3dcf5742ed4cbe789dea0448d07e9e51fb0"
+    },
+    {
+      "width": 384,
+      "error": "unreachable",
+      "expected": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-unreachable-384.png",
+      "capture_sha256": "c78aaa55e704e78cdd22c9248108b3dcf5742ed4cbe789dea0448d07e9e51fb0"
+    },
+    {
+      "width": 384,
+      "reason": "quota_exceeded",
+      "expected": {
+        "contains": "Gemini 할당량을 초과해 번역을 멈췄습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. Gemini 할당량을 초과해 번역을 멈췄습니다. 할당량을 확인한 뒤 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-quota_exceeded-384.png",
+      "capture_sha256": "9f6a0dce5f6d617ecae301e54f0e1c1c83ba4ee8429d95f9f089d9092efa9480"
+    },
+    {
+      "width": 384,
+      "reason": "translation_rejected",
+      "expected": {
+        "contains": "Gemini가 번역 요청을 받아 주지 않았습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. Gemini가 번역 요청을 받아 주지 않았습니다. 모델 사용 가능 여부와 요청을 확인해 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-translation_rejected-384.png",
+      "capture_sha256": "53dfef643cdd6e0602f4612c26fc5ce7250ba2ca4fe428b336d45209b56015c1"
+    },
+    {
+      "width": 384,
+      "reason": "translate_failed",
+      "expected": {
+        "contains": "번역하지 못했습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. 번역하지 못했습니다. 잠시 뒤에 영상감지를 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-translate_failed-384.png",
+      "capture_sha256": "507c6a909b4864f4aa6a2b4c28ffc73a5244a6ea32ab3e745b3a953b48a4b4fb"
+    },
+    {
+      "width": 1280,
+      "expected": {
+        "empty_after_save": true
+      },
+      "observed": {
+        "empty_after_save": true
+      },
+      "source": "real backend save"
+    },
+    {
+      "width": 1280,
+      "error": "bad_key",
+      "expected": {
+        "preserved": true,
+        "message": "Gemini API 키 모양이 아닙니다."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "Gemini API 키 모양이 아닙니다."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-bad_key-1280.png",
+      "capture_sha256": "a3ae5b36b37ae7498a7341f0aecad11da990fd7032c26335845000610de3dcae"
+    },
+    {
+      "width": 1280,
+      "error": "key_rejected",
+      "expected": {
+        "preserved": true,
+        "message": "쓸 수 없는 개인키입니다"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "쓸 수 없는 개인키입니다"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-key_rejected-1280.png",
+      "capture_sha256": "351f5b4d44adc090a95defa5e76ac4ff0adbf25bce45b567314dadc1b4d60655"
+    },
+    {
+      "width": 1280,
+      "error": "key_restricted",
+      "expected": {
+        "preserved": true,
+        "message": "개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-key_restricted-1280.png",
+      "capture_sha256": "86b359ae3689e625a70e939aa8839c7322b58c5cb9ece578187c304608c2b26c"
+    },
+    {
+      "width": 1280,
+      "error": "model_unavailable",
+      "expected": {
+        "preserved": true,
+        "message": "이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-model_unavailable-1280.png",
+      "capture_sha256": "de7250adf0be52c0814db539bfb80b7553fcd44996130d5dc3f1daec0ffc5d60"
+    },
+    {
+      "width": 1280,
+      "error": "rate_limited",
+      "expected": {
+        "preserved": true,
+        "message": "Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요."
+      },
+      "observed": {
+        "preserved": true,
+        "message": "Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-rate_limited-1280.png",
+      "capture_sha256": "01647c3c2885eecfe170012803bab747d31d1e0ecbce025d26c0fd5805f5abb9"
+    },
+    {
+      "width": 1280,
+      "error": "gemini_unreachable",
+      "expected": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-gemini_unreachable-1280.png",
+      "capture_sha256": "2e9c5b22f83cb8e7d3b4488d609203eb78bc09dd412d6328b9824b9aafa78944"
+    },
+    {
+      "width": 1280,
+      "error": "unreachable",
+      "expected": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "observed": {
+        "preserved": true,
+        "message": "지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요"
+      },
+      "source": "browser response stand-in",
+      "capture": "settings-unreachable-1280.png",
+      "capture_sha256": "2e9c5b22f83cb8e7d3b4488d609203eb78bc09dd412d6328b9824b9aafa78944"
+    },
+    {
+      "width": 1280,
+      "reason": "quota_exceeded",
+      "expected": {
+        "contains": "Gemini 할당량을 초과해 번역을 멈췄습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. Gemini 할당량을 초과해 번역을 멈췄습니다. 할당량을 확인한 뒤 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-quota_exceeded-1280.png",
+      "capture_sha256": "3caa28cc19c5f8502d56d8d2c71bdfb0b06a2f68387545d5fa43a98bc94c8f77"
+    },
+    {
+      "width": 1280,
+      "reason": "translation_rejected",
+      "expected": {
+        "contains": "Gemini가 번역 요청을 받아 주지 않았습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. Gemini가 번역 요청을 받아 주지 않았습니다. 모델 사용 가능 여부와 요청을 확인해 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-translation_rejected-1280.png",
+      "capture_sha256": "b0926c82974502a84730118d8ecd79d6a6569552322b103ef13a36b80b2c5013"
+    },
+    {
+      "width": 1280,
+      "reason": "translate_failed",
+      "expected": {
+        "contains": "번역하지 못했습니다."
+      },
+      "observed": {
+        "text": "작업이 멈췄습니다. 번역하지 못했습니다. 잠시 뒤에 영상감지를 다시 눌러 주세요."
+      },
+      "source": "browser response stand-in",
+      "capture": "overlay-translate_failed-1280.png",
+      "capture_sha256": "acfb05c18ef0ead2fe9f155101d96ca159923c9a41f15ddebb10772e36966ebc"
+    }
+  ],
+  "key_redacted": true
+}

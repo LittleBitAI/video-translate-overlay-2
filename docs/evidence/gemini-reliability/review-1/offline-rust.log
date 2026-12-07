@@ -1,0 +1,99 @@
+
+running 61 tests
+test diagnostics_tests::diagnostics_scrub_keys_and_header_values_before_either_sink ... ok
+test diagnostics_tests::diagnostics_rotate_at_512_kib_and_keep_one_backup ... ok
+test gemini::key_tests::a_400_that_names_the_key_is_a_refused_key ... ok
+test gemini::key_tests::another_400_is_not_blamed_on_the_key ... ok
+test gemini::key_tests::a_cut_error_body_keeps_the_known_http_failure_class ... ok
+test gemini::key_tests::generate_splits_non_retryable_rate_limit_and_transient_errors ... ok
+test gemini::tests::cost_is_usage_times_price_and_rate ... ok
+test gemini::tests::glossary_is_deduplicated_and_sorted ... ok
+test gemini::tests::missing_duplicate_or_foreign_ids_never_fill_subtitle_slots ... ok
+test gemini::tests::replies_are_matched_by_id_only ... ok
+test http::chunked_tests::a_huge_chunk_size_is_an_error_not_a_panic_or_an_allocation ... ok
+test gemini::key_tests::save_classifies_google_causes_and_redacts_provider_echoes ... ok
+test http::chunked_tests::chunks_stream_and_trailers_are_skipped ... ok
+test http::chunked_tests::malformed_framing_is_an_error_not_the_end ... ok
+test http::head_limits_tests::a_header_line_with_no_end_is_refused ... ok
+test http::head_limits_tests::an_endless_status_line_is_refused ... ok
+test http::head_limits_tests::a_head_of_endless_short_headers_is_refused ... ok
+test http::length_tests::a_body_cut_short_of_its_length_is_an_error ... ok
+test http::length_tests::a_cut_hls_segment_fails_the_download ... ok
+test http::head_limits_tests::endless_chunked_trailers_are_refused ... ok
+test http::pin_tests::https_goes_to_the_pinned_address_and_asks_for_its_name ... ok
+test http::pin_tests::plain_http_goes_to_the_pinned_address_with_its_name ... ok
+test http::portable_tests::https_verifies_the_certificate_name ... ignored, needs the network
+test http::portable_tests::a_server_that_does_not_speak_tls_fails_the_request ... ok
+test http::portable_tests::redirects_are_followed_only_when_asked_and_chunks_are_joined ... ok
+test http::portable_tests::retry_after_is_exposed_by_portable_and_native_requests ... ok
+test http::portable_tests::winhttp_session_is_shared_across_request_threads ... ok
+test http::tests::connection_info_addresses_are_read ... ok
+test http::tests::a_pinned_request_carries_its_host_name_and_reports_the_peer ... ok
+test pipeline::glossary_tests::a_job_with_no_glossary_fails_before_any_batch ... ok
+test pipeline::glossary_tests::an_unusable_glossary_reply_is_asked_for_again ... ok
+test pipeline::translate_tests::a_named_run_sends_requests_only_for_its_own_job ... ok
+test pipeline::translate_tests::a_continued_remake_publishes_its_draft_and_a_restored_one_cannot_continue ... ok
+test pipeline::translate_tests::a_refused_remake_leaves_the_audio_of_an_interrupted_one_as_it_was ... ok
+test pipeline::translate_tests::a_second_runner_of_a_library_is_refused_until_the_first_ends ... ok
+test pipeline::translate_tests::a_remake_continues_only_under_its_own_video ... ok
+test pipeline::translate_tests::a_selected_version_is_translated_with_its_own_terms_and_mishearings_found_for_it ... ok
+test pipeline::translate_tests::a_stopped_remake_finds_the_version_it_started_from_in_the_database_alone ... ok
+test pipeline::translate_tests::an_older_builds_selection_never_pairs_a_transcript_with_another_ones_mishearings ... ok
+test pipeline::translate_tests::cancellation_wakes_admission_and_backoff_waiters_for_every_exit ... ok
+test pipeline::translate_tests::cost_is_metered_per_call_and_never_stops_translation ... ok
+test pipeline::translate_tests::a_tool_core_runs_no_job_but_the_one_it_names ... ok
+test pipeline::translate_tests::cues_are_translated_one_per_request_with_requests_overlapping ... ok
+test pipeline::translate_tests::every_translation_of_the_same_cues_asks_the_same_sentences ... ok
+test pipeline::translate_tests::of_remakes_staged_at_once_under_one_job_id_one_wins_and_keeps_its_own_audio ... ok
+test pipeline::translate_tests::only_a_remake_that_failed_translating_continues ... ok
+test pipeline::translate_tests::outstanding_requests_reserve_the_remaining_shared_429_budget ... ok
+test pipeline::translate_tests::rate_limit_gate_steps_down_and_shares_cooldown_and_terminal_stop ... ok
+test pipeline::translate_tests::retryable_429_waits_then_finishes_without_losing_usage_or_cues ... ok
+test pipeline::translate_tests::review_consecutive_429_budget_is_shared_by_workers ... ok
+test pipeline::translate_tests::review_one_concurrent_wave_steps_down_once ... ok
+test pipeline::translate_tests::review_unwinding_releases_the_slot_and_stops_siblings ... ok
+test pipeline::translate_tests::sentence_workers_share_the_eight_reply_budget_after_cached_glossary ... ok
+test pipeline::worker_tests::a_bug_fails_the_job_instead_of_leaving_it_running ... ok
+test pipeline::worker_tests::a_job_in_an_unselected_account_resumes_in_that_database_and_publishes_its_completed_result ... ok
+test pipeline::worker_tests::a_job_resumed_before_its_notice_went_out_notifies_once ... ok
+test pipeline::worker_tests::every_ten_percent_step_passed_is_reported_once ... ok
+test pipeline::translate_tests::exhausted_429_stops_after_eight_attempts ... ok
+test pipeline::worker_tests::retranslation_resumes_partial_work_and_publishes_only_a_complete_set ... ok
+test pipeline::worker_tests::transient_retries_are_independent_for_glossary_and_each_cue ... ok
+test pipeline::worker_tests::failed_retranslation_preserves_completed_subtitles_for_every_stop has been running for over 60 seconds
+test pipeline::worker_tests::failed_retranslation_preserves_completed_subtitles_for_every_stop ... ok
+
+test result: ok. 60 passed; 0 failed; 1 ignored; 0 measured; 321 filtered out; finished in 172.15s
+
+   Compiling video-translate-overlay v0.1.10 (C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\src-tauri)
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:26:11
+   |
+26 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:15:15
+   |
+15 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.33s
+     Running unittests src\lib.rs (target\debug\deps\vto-1e339b0bfb4f8f5e.exe)

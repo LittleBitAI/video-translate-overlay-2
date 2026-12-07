@@ -7,6 +7,24 @@ import { $, api, button, calls, features, open, text, type } from './fake';
 const NONE = { key_set: false, key_masked: null, translation_model: 'gemini-3.1-flash-lite', favorite_voice_available: false };
 const KEY = 'AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4OWXYZ';
 
+test.each([
+  [400, 'bad_key', 'Gemini API 키 모양이 아닙니다.'],
+  [403, 'key_restricted', '개인키의 API·웹사이트·IP·프로젝트 제한과 Gemini API 사용 설정을 확인해 주세요.'],
+  [403, 'model_unavailable', '이 프로젝트에서 gemini-3.1-flash-lite 모델을 사용할 수 없습니다.'],
+  [429, 'rate_limited', 'Gemini 요청 한도에 도달했습니다. 할당량을 확인하고 잠시 뒤에 다시 눌러 주세요.'],
+  [0, 'unreachable', '지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요'],
+])('save preserves the key and displays its cause: %s %s', async (status, error, message) => {
+  api(c => c.method === 'GET' ? [200, NONE] : [Number(status), {error, message}]);
+  const s2 = open('/preferences');
+  await vi.waitFor(() => expect(button(s2, '저장').disabled).toBe(false));
+  const input = $(s2, '#api-key') as HTMLInputElement;
+  type(input, KEY);
+  button(s2, '저장').click();
+  await vi.waitFor(() => expect(text($(s2, '#key-message')!)).toBe(message));
+  expect(input.value).toBe(KEY);
+  expect(input.getAttribute('aria-invalid')).toBe('true');
+});
+
 test('YouTube can be connected once from settings', async () => {
   let release: (value: unknown) => void = () => {};
   vi.stubGlobal('__TAURI_INTERNALS__', {

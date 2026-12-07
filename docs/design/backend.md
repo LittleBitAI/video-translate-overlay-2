@@ -65,6 +65,45 @@
 
 ## 데이터와 API
 
+### Gemini key checks, translation failures and diagnostics
+
+P4 strips surrounding whitespace and quotes, and removes U+FEFF,
+U+200B–U+200D, U+2060 and U+00AD before validating the key shape. It still
+checks the default model with Google before storing the key. Bounded error
+bodies supply Google's `error.status`, `error.message` and
+`error.details[].reason`. Errors are `400 bad_key`, `401 key_rejected`,
+`403 key_restricted` (API, referrer, IP or project restrictions, including
+SERVICE_DISABLED/PERMISSION_DENIED), `403 model_unavailable` (model lookup
+returned 404), `429 rate_limited` and `503 gemini_unreachable`. Responses use
+Korean messages without echoing credentials.
+
+E2 `failure_reason` additionally allows `quota_exceeded` for a zero or daily
+quota, or eight consecutive 429 replies across all sentence workers, and `translation_rejected` for
+non-key 400/404 replies. These failures stop the job without discarding saved
+subtitles; remake continuation can resume their untranslated sentences.
+Key refusal stays `key_rejected`; transport, 5xx, glossary and stalled-pass
+failures stay `translate_failed`. P7's response keys do not change. Detailed
+provider errors belong in diagnostics, not additional response fields.
+
+Successful translation runs keep eight requests in flight. Retryable 429s
+reduce a shared gate from 8 to 4 to 2 to 1 and delay all new calls by
+Retry-After or shared exponential backoff, clamped to 1–60 seconds. Replies
+from one dispatch wave cause one step-down and backoff increase. A successful
+reply resets the consecutive-429 count; success after the cooldown also resets
+the exponential backoff. Outstanding requests reserve the remaining shared
+eight-reply budget so late responses cannot cause extra retries. Request permits release their slots on every exit;
+panics and storage errors stop and wake both admission and retry waiters. Windows
+requests reuse one process-wide thread-safe WinHTTP session. Sentence grouping,
+cue times, model selection and cost metering remain unchanged.
+
+All three hosts initialize timestamped `vto::log` output in
+`data_dir/diagnostics.log`, rotating at 512 KiB to one `diagnostics.log.1`
+backup. Redaction precedes both file and stderr output, removing
+`AIza[A-Za-z0-9_-]{10,}` and `x-goog-api-key` values. Gemini key checks,
+generation and the worker record sanitized HTTP status, Google status/reason
+and transport/WinHTTP codes. Error bodies are bounded to 64 KiB and individual
+log messages to 16 KiB.
+
 ### Local library and playlists
 
 The Google-account LAN extension changes A1's earlier no-listener assumption:
@@ -612,7 +651,7 @@ sequenceDiagram
 - P1 `POST /browser/open` 요청 `url`: string / 응답 `opened_url`: string, `site`: string, `account_gate`: boolean / 오류 400
 - P2 `DELETE /browser/site-data` 요청 없음 / 응답 `cleared`: boolean / 오류 없음
 - P3 `GET /settings` 요청 없음 / 응답 `key_set`: boolean, `key_masked`: string | null, `translation_model`: string, `favorite_voice_available`: boolean / 오류 없음
-- P4 `PUT /settings/api-key` 요청 `api_key`: string / 응답 `key_set`: boolean, `key_masked`: string / 오류 400, 401, 503
+- P4 `PUT /settings/api-key`: request `api_key`: string / response `key_set`: boolean, `key_masked`: string / errors 400, 401, 403, 429, 503 (see Gemini key checks above).
 - P5 `DELETE /settings/api-key` 요청 없음 / 응답 `key_set`: boolean / 오류 없음
 - P6 `POST /jobs` 요청 `page_url`: string, `media_url`: string | null, `title`: string, `duration_ms`: integer / 응답 `job_id`: string, `video_key`: string, `stage`: string, `reused`: boolean / 오류 400, 409, 422, 428
 - P7 `GET /jobs` 요청 `page_url`: string / 응답 `job_id`: string, `video_key`: string, `title`: string, `stage`: string, `percent`: integer, `failure_reason`: string | null, `input_amount`: integer, `output_amount`: integer, `cost_krw`: number, `notified`: boolean / 오류 400, 404

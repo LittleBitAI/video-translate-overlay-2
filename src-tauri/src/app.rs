@@ -1591,6 +1591,7 @@ pub fn run() {
             } else {
                 data_dir
             };
+            crate::init_diagnostics(&data_dir).map_err(std::io::Error::other)?;
             let whisper = Whisper::new(&data_dir, std::env::var_os("VTO_WHISPER_MODEL").map(Into::into));
             #[cfg(target_os = "android")]
             let keystore: Box<dyn vto::KeyStore> = Box::new(app.state::<crate::android::Mobile>().inner().clone());

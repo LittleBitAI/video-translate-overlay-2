@@ -7,6 +7,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 /// Answers every request with `status` and `body` until the process ends.
 fn serve(status: u16, body: &'static str) -> String {
+    serve_with_length(status, body, body.len())
+}
+
+fn serve_with_length(status: u16, body: &'static str, length: usize) -> String {
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = server.local_addr().unwrap();
     std::thread::spawn(move || {
@@ -24,7 +28,7 @@ fn serve(status: u16, body: &'static str) -> String {
                 }
             }
             let _ = (&mut r).take(len as u64).read_to_end(&mut Vec::new());
-            let head = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let head = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nRetry-After: 3\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
             let _ = (&s).write_all(head.as_bytes());
             let _ = (&s).write_all(body.as_bytes());
         }
@@ -43,11 +47,72 @@ const INVALID: &str = r#"{"error":{"code":400,"message":"API key not valid. Plea
 fn a_400_that_names_the_key_is_a_refused_key() {
     let c = client(serve(400, INVALID));
     assert!(matches!(c.order(&json!({"task": "translate"})), Err(Error::Key(_))));
-    assert!(matches!(c.check_key(), Err(Error::Key(_))));
+    assert_eq!(c.check_key().unwrap_err().code, "key_rejected");
 }
 
 #[test]
 fn another_400_is_not_blamed_on_the_key() {
     let c = client(serve(400, r#"{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}"#));
-    assert!(matches!(c.order(&json!({"task": "translate"})), Err(Error::Transient(_))));
+    assert!(matches!(c.order(&json!({"task": "translate"})), Err(Error::Rejected(_))));
+}
+
+#[test]
+fn a_cut_error_body_keeps_the_known_http_failure_class() {
+    for (status, code) in [(401, "key_rejected"), (403, "key_restricted"), (404, "model_unavailable"), (429, "rate_limited")] {
+        let c = client(serve_with_length(status, "{}", 100));
+        assert_eq!(c.check_key().unwrap_err().code, code);
+        let e = c.generate(&json!({})).unwrap_err();
+        assert!(match status {
+            401 | 403 => matches!(e, Error::Key(_)),
+            404 => matches!(e, Error::Rejected(_)),
+            429 => matches!(e, Error::RateLimit { .. }),
+            _ => false,
+        });
+    }
+    let c = client(serve_with_length(400, INVALID, INVALID.len() + 10));
+    assert_eq!(c.check_key().unwrap_err().code, "key_rejected");
+    assert!(matches!(c.generate(&json!({})), Err(Error::Key(_))));
+}
+
+#[test]
+fn save_classifies_google_causes_and_redacts_provider_echoes() {
+    for (status, body, expected_status, code) in [
+        (400, r#"{"error":{"status":"INVALID_ARGUMENT","message":"Request malformed"}}"#, 400, "bad_key"),
+        (401, INVALID, 401, "key_rejected"),
+        (403, r#"{"error":{"status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}"#, 403, "key_restricted"),
+        (400, r#"{"error":{"details":[{"reason":"API_KEY_HTTP_REFERRER_BLOCKED"}]}}"#, 403, "key_restricted"),
+        (404, r#"{"error":{"status":"NOT_FOUND"}}"#, 403, "model_unavailable"),
+        (429, r#"{"error":{"status":"RESOURCE_EXHAUSTED"}}"#, 429, "rate_limited"),
+        (503, "not JSON", 503, "gemini_unreachable"),
+        (302, "", 503, "gemini_unreachable"),
+    ] {
+        let e = client(serve(status, body)).check_key().unwrap_err();
+        assert_eq!((e.status, e.code), (expected_status, code));
+        assert!(e.detail.contains(&format!("HTTP {status}")));
+    }
+    let body = r#"{"error":{"status":"PERMISSION_DENIED","message":"AIzaSyD-test-key-0123 x-goog-api-key: arbitrary-secret","details":[{"reason":"SERVICE_DISABLED"}]}}"#;
+    let e = client(serve(403, body)).check_key().unwrap_err();
+    assert!(e.detail.contains("SERVICE_DISABLED"));
+    assert!(!e.detail.contains("AIzaSyD-test-key-0123"));
+    assert!(!e.detail.contains("arbitrary-secret"));
+}
+
+#[test]
+fn generate_splits_non_retryable_rate_limit_and_transient_errors() {
+    for status in [401, 403] {
+        assert!(matches!(client(serve(status, INVALID)).generate(&json!({})), Err(Error::Key(_))));
+    }
+    assert!(matches!(client(serve(404, "missing model")).generate(&json!({})), Err(Error::Rejected(_))));
+    for status in [500, 503, 200] {
+        assert!(matches!(client(serve(status, "not JSON")).generate(&json!({})), Err(Error::Transient(_))));
+    }
+    for (body, hard) in [(r#"{"error":{"message":"Too many requests"}}"#, false),
+        (r#"{"error":{"message":"Quota exceeded, limit: 0"}}"#, true),
+        (r#"{"error":{"details":[{"violations":[{"quotaId":"GenerateRequestsPerDay"}]}]}}"#, true),
+        (r#"{"error":{"details":[{"violations":[{"quotaValue":"0"}]}]}}"#, true)] {
+        assert!(matches!(client(serve(429, body)).generate(&json!({})), Err(Error::RateLimit { exhausted, retry_after_secs: Some(3), .. }) if exhausted == hard));
+    }
+    assert_eq!(retry_after(Some("37")), Some(37));
+    assert_eq!(retry_after(Some("bad")), None);
+    assert_eq!(retry_after(Some("Wed, 21 Oct 2015 07:28:00 GMT")), Some(0));
 }
