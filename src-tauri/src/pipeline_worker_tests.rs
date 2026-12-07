@@ -214,11 +214,11 @@ pub(crate) fn local_gemini(mut answer: impl FnMut(Value) -> (u16, Value, i64) + 
             let body: Value = serde_json::from_slice(&body).unwrap();
             let order = serde_json::from_str(body["contents"][0]["parts"][0]["text"].as_str().unwrap()).unwrap();
             let (status, text, input) = answer(order);
-            let body = json!({
+            let body = if status >= 400 { text.to_string() } else { json!({
                 "candidates": [{"content": {"parts": [{"text": text.to_string()}]}}],
                 "usageMetadata": {"promptTokenCount": input, "candidatesTokenCount": 1}
-            }).to_string();
-            let head = format!("HTTP/1.1 {status} Reply\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            }).to_string() };
+            let head = format!("HTTP/1.1 {status} Reply\r\nContent-Type: application/json\r\nRetry-After: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.write_all(body.as_bytes());
         }
@@ -247,6 +247,9 @@ fn failed_retranslation_preserves_completed_subtitles_for_every_stop() {
         ("transient", 503, json!({}), 1, "translate_failed"),
         ("unusable", 200, json!({}), 1, "translate_failed"),
         ("key", 403, json!({}), 1, "key_rejected"),
+        ("request", 400, json!({"error":{"message":"Invalid argument"}}), 0, "translation_rejected"),
+        ("model", 404, json!({"error":{"status":"NOT_FOUND"}}), 0, "translation_rejected"),
+        ("quota", 429, json!({"error":{"message":"Quota exceeded, limit: 0"}}), 0, "quota_exceeded"),
     ] {
         let endpoint = local_gemini(move |_| (status, text.clone(), input));
         let dir = temp_dir(&format!("retranslation-{case}"));

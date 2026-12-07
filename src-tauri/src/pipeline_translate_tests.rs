@@ -84,6 +84,85 @@ fn written(core: &Core, n: i64) {
 }
 
 #[test]
+fn rate_limit_gate_steps_down_and_shares_cooldown_and_terminal_stop() {
+    let gate = TranslationGate::new();
+    for limit in [4, 2, 1] {
+        gate.enter().unwrap();
+        let start = Instant::now();
+        gate.finish(&Err(gemini::Error::RateLimit { retry_after_secs: Some(90), exhausted: false, detail: "HTTP 429".into() }), 1);
+        let mut state = gate.state.lock().unwrap();
+        assert_eq!(state.limit, limit);
+        assert!(state.until >= start + Duration::from_secs(60));
+        assert!(state.until <= Instant::now() + Duration::from_secs(60));
+        state.until = Instant::now();
+    }
+    gate.enter().unwrap();
+    gate.finish(&Err(gemini::Error::RateLimit { retry_after_secs: Some(0), exhausted: false, detail: "HTTP 429".into() }), 1);
+    assert!(gate.state.lock().unwrap().until > Instant::now());
+    let waiting = std::thread::scope(|s| {
+        let waiting = s.spawn(|| gate.enter());
+        gate.stop("quota_exceeded");
+        waiting.join().unwrap()
+    });
+    assert_eq!(waiting.unwrap_err(), "quota_exceeded");
+    let gate = TranslationGate::new();
+    gate.enter().unwrap();
+    gate.finish(&Err(gemini::Error::RateLimit { retry_after_secs: None, exhausted: false, detail: "HTTP 429".into() }), 8);
+    assert_eq!(gate.enter().unwrap_err(), "quota_exceeded");
+    let gate = TranslationGate::new();
+    for seconds in [2, 4, 8] {
+        gate.enter().unwrap();
+        let start = Instant::now();
+        gate.finish(&Err(gemini::Error::RateLimit { retry_after_secs: None, exhausted: false, detail: "HTTP 429".into() }), 1);
+        let mut state = gate.state.lock().unwrap();
+        assert!(state.until >= start + Duration::from_secs(seconds));
+        assert!(state.until <= Instant::now() + Duration::from_secs(seconds));
+        state.until = Instant::now();
+    }
+}
+
+#[test]
+fn retryable_429_waits_then_finishes_without_losing_usage_or_cues() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = count.clone();
+    let first = Arc::new(Mutex::new(None::<Instant>));
+    let started = first.clone();
+    let endpoint = super::worker_tests::local_gemini(move |order| {
+        if seen.fetch_add(1, Ordering::SeqCst) == 0 {
+            *started.lock().unwrap() = Some(Instant::now());
+            return (429, json!({"error":{"status":"RESOURCE_EXHAUSTED","message":"Too many requests"}}), 0);
+        }
+        assert!(started.lock().unwrap().unwrap().elapsed() >= Duration::from_secs(1));
+        let reply = if order["task"] == "glossary" { json!({"terms":[]}) } else {
+            json!({"segments":order["segments"].as_array().unwrap().iter().map(|s| json!({"id":s["id"],"ko":"번역"})).collect::<Vec<_>>()})
+        };
+        (200, reply, 10)
+    });
+    let core = super::worker_tests::idle_core(&dir("rate-recovered"), &endpoint);
+    written(&core, 12);
+    run_job(&core, &core.store, core.store.job("j").unwrap().unwrap());
+    let job = core.store.job("j").unwrap().unwrap();
+    assert_eq!(job.stage, "ready");
+    assert_eq!(job.input_amount, 130);
+    assert_eq!(count.load(Ordering::SeqCst), 14);
+}
+
+#[test]
+fn exhausted_429_stops_after_eight_attempts() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = count.clone();
+    let endpoint = super::worker_tests::local_gemini(move |_| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        (429, json!({"error":{"status":"RESOURCE_EXHAUSTED"}}), 0)
+    });
+    let core = super::worker_tests::idle_core(&dir("rate-exhausted"), &endpoint);
+    written(&core, 1);
+    run_job(&core, &core.store, core.store.job("j").unwrap().unwrap());
+    assert_eq!(core.store.job("j").unwrap().unwrap().failure_reason.as_deref(), Some("quota_exceeded"));
+    assert_eq!(count.load(Ordering::SeqCst), 8);
+}
+
+#[test]
 fn cues_are_translated_one_per_request_with_requests_overlapping() {
     let (orders, most) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicUsize::new(0)));
     let core = super::worker_tests::idle_core(&dir("overlap"), &gemini(flat(150, 10), orders.clone(), most.clone()));
@@ -303,7 +382,7 @@ fn only_a_remake_that_failed_translating_continues() {
     journal.write(Change::Translation { translation: Translation { video, duration_ms: 5000, source_language: Some("en".into()), terms: vec![], model: "m".into(), cost_krw: 1.0, cues } }, Deletions::new()).unwrap();
     let store = journal.library().unwrap();
     // (where it stopped, as stored; whether its transcript is whole)
-    for (n, (reason, whole)) in [("translate_failed", true), ("key_rejected", true), ("download_failed", false), ("no_speech", false), ("unsupported_cpu", false)].into_iter().enumerate() {
+    for (n, (reason, whole)) in [("translate_failed", true), ("key_rejected", true), ("quota_exceeded", true), ("translation_rejected", true), ("download_failed", false), ("no_speech", false), ("unsupported_cpu", false)].into_iter().enumerate() {
         std::thread::sleep(Duration::from_millis(5));
         let id = format!("remake-{n}");
         store.begin_remake(&id, &key, "a.m4a", "m").unwrap();

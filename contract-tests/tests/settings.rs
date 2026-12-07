@@ -44,6 +44,9 @@ fn test_key_is_masked_and_deletable() {
     let leaks = app.data_files_containing(KEY.as_bytes());
     assert!(leaks.is_empty(), "the full key is stored in {leaks:?}");
     assert!(!contains(&app.logs(), KEY.as_bytes()), "the full key is in the logs");
+    let diagnostic = std::fs::read_to_string(app.data_dir().join("diagnostics.log")).unwrap();
+    assert!(diagnostic.contains("[vto] api key stored"));
+    assert!(diagnostic.starts_with('['));
 
     let d = app.app_call("DELETE", "/settings/api-key", json!(null));
     assert_eq!(d.status, 200, "{d:?}");
@@ -54,6 +57,48 @@ fn test_key_is_masked_and_deletable() {
     assert!(!contains(&app.keystore_bytes(), KEY.as_bytes()), "the key stayed in the secure store");
     assert!(app.data_files_containing(KEY.as_bytes()).is_empty());
     assert!(!contains(&app.logs(), KEY.as_bytes()), "the full key is in the logs");
+}
+
+#[test]
+fn pasted_keys_are_sanitized_before_verification_and_storage() {
+    let mut app = App::new(Options::default());
+    app.launch();
+    let pasted = format!("\u{feff} \"\u{200b}{}\u{200c}\u{200d}\u{2060}\u{ad}\" \n", KEY);
+    app.set_key(&pasted);
+    assert!(app.gemini.calls().iter().any(|c| c.api_key.as_deref() == Some(KEY)));
+    assert!(contains(&app.keystore_bytes(), KEY.as_bytes()));
+    assert!(!contains(&app.keystore_bytes(), pasted.as_bytes()));
+    assert!(app.data_files_containing(KEY.as_bytes()).is_empty());
+    assert!(!contains(&app.logs(), KEY.as_bytes()));
+}
+
+#[test]
+fn save_surfaces_provider_causes_without_storing_or_logging_the_key() {
+    for (http_status, status, code, reason) in [
+        (400, 400, "bad_key", "INVALID_ARGUMENT"),
+        (401, 401, "key_rejected", "API_KEY_INVALID"),
+        (403, 403, "key_restricted", "SERVICE_DISABLED"),
+        (404, 403, "model_unavailable", "NOT_FOUND"),
+        (429, 429, "rate_limited", "RESOURCE_EXHAUSTED"),
+        (503, 503, "gemini_unreachable", "UNAVAILABLE"),
+    ] {
+        let mut app = App::new(Options::default());
+        app.gemini = FakeGemini::with_routes(GeminiOptions::default(), move |_| Some(HttpResponse::json(http_status,
+            &json!({"error":{"status":reason,"message":format!("refused {KEY}; x-goog-api-key: other-header-secret"),"details":[{"reason":reason}]}}))));
+        app.launch();
+        let reply = app.app_call("PUT", "/settings/api-key", json!({"api_key":KEY}));
+        assert_eq!(reply.status, status);
+        assert_eq!(reply.body["error"], code);
+        assert_eq!(app.settings().body["key_set"], false);
+        assert!(app.data_files_containing(KEY.as_bytes()).is_empty());
+        let log = std::fs::read_to_string(app.data_dir().join("diagnostics.log")).unwrap();
+        assert!(log.contains(&format!("HTTP {http_status}")));
+        assert!(log.contains(reason));
+        assert!(!log.contains(KEY));
+        assert!(!log.contains("other-header-secret"));
+        assert!(!contains(&app.logs(), KEY.as_bytes()));
+        assert!(!contains(&app.logs(), b"other-header-secret"));
+    }
 }
 
 #[test]

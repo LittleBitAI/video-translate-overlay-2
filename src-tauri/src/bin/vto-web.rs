@@ -60,6 +60,7 @@ fn main() {
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).expect("PORT: the port to serve on");
     let data_dir = PathBuf::from(std::env::var_os("APP_DATA_DIR").expect("APP_DATA_DIR: the app's data folder"));
     std::fs::create_dir_all(&data_dir).expect("create APP_DATA_DIR");
+    vto::init_diagnostics(&data_dir).expect("initialize diagnostics");
     let dist = std::env::var_os("VTO_DIST").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist"));
     assert!(dist.join("index.html").is_file(), "no built screens at {} (npm run build)", dist.display());
 

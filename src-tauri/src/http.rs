@@ -67,6 +67,7 @@ pub struct Response {
     pub last_modified: Option<String>,
     /// `Date`: whether `Last-Modified` is old enough to name one revision.
     pub date: Option<String>,
+    pub retry_after: Option<String>,
     /// The address the connection really went to, when the stack reports it.
     pub remote_ip: Option<std::net::IpAddr>,
     body: Box<dyn Read + Send>,
@@ -193,15 +194,28 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    struct Session(*mut c_void);
+    // WinHTTP synchronous session handles support requests from multiple threads.
+    unsafe impl Send for Session {}
+    unsafe impl Sync for Session {}
+
+    pub(super) fn session() -> Result<*mut c_void, HttpError> {
+        static SESSION: std::sync::OnceLock<Result<Session, String>> = std::sync::OnceLock::new();
+        SESSION.get_or_init(|| {
+            let agent = wide("video-translate-overlay/0.1");
+            let h = unsafe { WinHttpOpen(agent.as_ptr(), ACCESS_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0) };
+            if h.is_null() { Err(fail("WinHttpOpen").0) } else { Ok(Session(h)) }
+        }).as_ref().map(|s| s.0).map_err(|e| HttpError(e.clone()))
+    }
+
     struct Handles {
-        session: *mut c_void,
         connect: *mut c_void,
         request: *mut c_void,
     }
     unsafe impl Send for Handles {}
     impl Drop for Handles {
         fn drop(&mut self) {
-            for h in [self.request, self.connect, self.session] {
+            for h in [self.request, self.connect] {
                 if !h.is_null() {
                     unsafe { WinHttpCloseHandle(h) };
                 }
@@ -236,15 +250,10 @@ mod imp {
     }
 
     pub fn send(url: &url::Url, req: &Request<'_>) -> Result<Response, HttpError> {
-        let mut h = Handles { session: std::ptr::null_mut(), connect: std::ptr::null_mut(), request: std::ptr::null_mut() };
-        let agent = wide("video-translate-overlay/0.1");
-        h.session = unsafe { WinHttpOpen(agent.as_ptr(), ACCESS_AUTOMATIC_PROXY, std::ptr::null(), std::ptr::null(), 0) };
-        if h.session.is_null() {
-            return Err(fail("WinHttpOpen"));
-        }
+        let mut h = Handles { connect: std::ptr::null_mut(), request: std::ptr::null_mut() };
         let host = wide(url.host_str().unwrap_or(""));
         let port = url.port_or_known_default().unwrap_or(80);
-        h.connect = unsafe { WinHttpConnect(h.session, host.as_ptr(), port, 0) };
+        h.connect = unsafe { WinHttpConnect(session()?, host.as_ptr(), port, 0) };
         if h.connect.is_null() {
             return Err(fail("WinHttpConnect"));
         }
@@ -314,12 +323,13 @@ mod imp {
         let etag = query_string(h.request, QUERY_ETAG);
         let last_modified = query_string(h.request, QUERY_LAST_MODIFIED);
         let date = query_string(h.request, QUERY_DATE);
+        let retry_after = query_string(h.request, 36); // WINHTTP_QUERY_RETRY_AFTER
         let mut info = [0u8; INFO_LEN];
         info[..4].copy_from_slice(&(INFO_LEN as u32).to_le_bytes());
         let mut len = info.len() as u32;
         let ok = unsafe { WinHttpQueryOption(h.request, OPTION_CONNECTION_INFO, info.as_mut_ptr() as *mut c_void, &mut len) };
         let remote_ip = if ok != 0 { remote_ip(&info) } else { None };
-        Ok(Response { status: status as u16, content_type, content_length, location, content_range, etag, last_modified, date, remote_ip, body: Box::new(Body(h)) })
+        Ok(Response { status: status as u16, content_type, content_length, location, content_range, etag, last_modified, date, retry_after, remote_ip, body: Box::new(Body(h)) })
     }
 }
 
@@ -425,6 +435,7 @@ pub(crate) mod portable {
         // Plain TCP never follows redirects; callers that want them get `location` back.
         let (mut content_type, mut content_length, mut chunked, mut location) = (None, None, false, None);
         let (mut content_range, mut etag, mut last_modified, mut date) = (None, None, None, None);
+        let mut retry_after = None;
         loop {
             let h = head_line(&mut r, &mut used).map_err(err)?;
             if h.trim().is_empty() {
@@ -441,6 +452,7 @@ pub(crate) mod portable {
                     "etag" => etag = Some(v),
                     "last-modified" => last_modified = Some(v),
                     "date" => date = Some(v),
+                    "retry-after" => retry_after = Some(v),
                     _ => {}
                 }
             }
@@ -453,7 +465,7 @@ pub(crate) mod portable {
         } else {
             Box::new(r)
         };
-        Ok(Response { status, content_type, content_length, location, content_range, etag, last_modified, date, remote_ip, body })
+        Ok(Response { status, content_type, content_length, location, content_range, etag, last_modified, date, retry_after, remote_ip, body })
     }
 
     /// A response head is read within bounds, whatever the server sends: a line

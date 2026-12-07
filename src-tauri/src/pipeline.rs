@@ -7,8 +7,8 @@ use crate::{api, audio, log, media, stitch, Core};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 /// Why a job stopped for good; becomes `failure_reason`.
 type Stop = String;
@@ -188,6 +188,8 @@ pub fn failure_reason(detail: &str, stage: &str) -> &'static str {
     match detail {
         UNSUPPORTED_CPU => UNSUPPORTED_CPU,
         "key_rejected" | "no_key" => "key_rejected",
+        "quota_exceeded" => "quota_exceeded",
+        "translation_rejected" => "translation_rejected",
         "no_speech" => "no_speech",
         _ if stage == "translating" => "translate_failed",
         // Media refusals, network or decoding trouble, and a missing or broken
@@ -380,6 +382,71 @@ const GLOSSARY_TRIES: usize = 3;
 /// changes no request and no reply; only the waiting overlaps.
 const IN_FLIGHT: usize = 8;
 
+struct GateState {
+    active: usize,
+    limit: usize,
+    bursts: u32,
+    until: Instant,
+    stop: Option<Stop>,
+}
+
+struct TranslationGate {
+    state: Mutex<GateState>,
+    changed: Condvar,
+}
+
+impl TranslationGate {
+    fn new() -> Self {
+        Self { state: Mutex::new(GateState { active: 0, limit: IN_FLIGHT, bursts: 0, until: Instant::now(), stop: None }), changed: Condvar::new() }
+    }
+
+    fn enter(&self) -> Result<(), Stop> {
+        let mut s = self.state.lock().unwrap();
+        loop {
+            if let Some(e) = &s.stop { return Err(e.clone()); }
+            let wait = s.until.saturating_duration_since(Instant::now());
+            if s.active < s.limit && wait.is_zero() {
+                s.active += 1;
+                return Ok(());
+            }
+            s = if wait.is_zero() { self.changed.wait(s).unwrap() } else { self.changed.wait_timeout(s, wait).unwrap().0 };
+        }
+    }
+
+    fn finish(&self, result: &Result<(Value, gemini::Usage), gemini::Error>, rate_attempts: u32) {
+        let mut s = self.state.lock().unwrap();
+        s.active -= 1;
+        match result {
+            Err(gemini::Error::RateLimit { exhausted, retry_after_secs, .. }) => {
+                if *exhausted || rate_attempts >= 8 {
+                    s.stop.get_or_insert_with(|| "quota_exceeded".into());
+                } else {
+                    s.limit = (s.limit / 2).max(1);
+                    s.bursts = s.bursts.saturating_add(1);
+                    let seconds = retry_after_secs.unwrap_or(1 << s.bursts.min(6)).clamp(1, 60);
+                    s.until = s.until.max(Instant::now() + Duration::from_secs(seconds));
+                    log(format!("Gemini rate limit: concurrency={} cooldown={seconds}s", s.limit));
+                }
+            }
+            Err(gemini::Error::Key(_)) => { s.stop.get_or_insert_with(|| "key_rejected".into()); }
+            Err(gemini::Error::Rejected(_)) => { s.stop.get_or_insert_with(|| "translation_rejected".into()); }
+            _ => {},
+        }
+        self.changed.notify_all();
+    }
+
+    fn stop(&self, reason: &str) {
+        self.state.lock().unwrap().stop.get_or_insert_with(|| reason.into());
+        self.changed.notify_all();
+    }
+
+    fn pause(&self, duration: Duration) -> Result<(), Stop> {
+        let s = self.state.lock().unwrap();
+        let (s, _) = self.changed.wait_timeout_while(s, duration, |s| s.stop.is_none()).unwrap();
+        s.stop.clone().map_or(Ok(()), Err)
+    }
+}
+
 /// How many passes in a row may save nothing before the job stops. A sentence
 /// is only ever asked for whole, so one whose replies keep merging or dropping
 /// parts stops the job (`translate_failed`) rather than being saved part by
@@ -415,12 +482,18 @@ fn translate(cx: &Ctx, job_id: &str) -> Result<(), Stop> {
     // access of the calls below (usage, translations, progress) is made
     // holding `ledger`; only the requests themselves run side by side.
     let ledger = Mutex::new(());
+    let gate = TranslationGate::new();
 
     // Every call is billed, so its usage is added to the job's cost after it (A6).
     let call = |order: &Value| -> Result<Option<Value>, Stop> {
         let mut attempts = 0u32;
+        let mut rate_attempts = 0u32;
         loop {
-            let (reply, usage) = match client.order(order) {
+            gate.enter()?;
+            let result = client.order(order);
+            if matches!(result, Err(gemini::Error::RateLimit { .. })) { rate_attempts += 1; }
+            gate.finish(&result, rate_attempts);
+            let (reply, usage) = match result {
                 Ok((v, u)) => (Some(v), u),
                 Err(gemini::Error::Reply(e, u)) => {
                     log(format!("job {job_id}: unusable reply: {e}"));
@@ -430,15 +503,25 @@ fn translate(cx: &Ctx, job_id: &str) -> Result<(), Stop> {
                     log(format!("job {job_id}: key refused: {e}"));
                     return Err("key_rejected".into());
                 }
+                Err(gemini::Error::Rejected(e)) => {
+                    log(format!("job {job_id}: translation rejected: {e}"));
+                    return Err("translation_rejected".into());
+                }
+                Err(gemini::Error::RateLimit { detail, exhausted, .. }) => {
+                    log(format!("job {job_id}: rate limited exhausted={exhausted} attempt={rate_attempts}: {detail}"));
+                    if exhausted || rate_attempts >= 8 { return Err("quota_exceeded".into()); }
+                    continue;
+                }
                 Err(gemini::Error::Transient(e)) => {
                     attempts += 1;
                     if attempts > 8 {
                         log(format!("job {job_id}: Gemini unreachable: {e}"));
+                        gate.stop("network");
                         return Err("network".into());
                     }
                     let wait = (1u64 << attempts.min(5)).min(30);
                     log(format!("job {job_id}: Gemini failed ({e}), retry in {wait}s"));
-                    std::thread::sleep(Duration::from_secs(wait));
+                    gate.pause(Duration::from_secs(wait))?;
                     continue;
                 }
             };

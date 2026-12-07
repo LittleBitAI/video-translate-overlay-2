@@ -11,6 +11,17 @@ import { LONG_CUE, lineWidths } from '../subtitle-lines';
 
 let shown: ReturnType<typeof mount> | null = null;
 
+test.each([
+  ['quota_exceeded', 'Gemini 할당량을 초과해 번역을 멈췄습니다.'],
+  ['translation_rejected', 'Gemini가 번역 요청을 받아 주지 않았습니다.'],
+])('a failed translation displays its distinct cause: %s', async (reason, message) => {
+  api(c => c.path === '/jobs' ? [200, {stage:'failed', failure_reason:reason, video_key:'vk'}] : [409, {}]);
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(Overlay, {target, props: {pageUrl:'https://talks.example.org/failure', timeMs:0, durationMs:1000,
+    initial:{stage:'failed', percent:0, cost_krw:0, failure_reason:reason, video_key:'vk'}}});
+  await vi.waitFor(() => expect(text(target)).toContain(message));
+});
+
 test('local subtitles scale with their player and wrap inside a letterboxed image', async () => {
   await page.viewport(1920, 1080);
   const cue = '이 강의에서는 트랜스포머의 어텐션 메커니즘이 긴 문맥에서 어떻게 계산량을 줄이는지 차례대로 설명합니다.\n두 번째 줄도 영상 안에 표시합니다.';

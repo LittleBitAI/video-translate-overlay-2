@@ -34,6 +34,28 @@ fn send(req: Request<'_>) -> Result<Response, HttpError> {
 }
 
 #[test]
+fn retry_after_is_exposed_by_portable_and_native_requests() {
+    for native in [false, true] {
+        let (url, seen) = serve(vec!["HTTP/1.1 429 Busy\r\nRetry-After: 7\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"]);
+        let r = if native { super::send(Request::get(&url)) } else { send(Request::get(&url)) }.unwrap();
+        assert_eq!(r.retry_after.as_deref(), Some("7"));
+        seen.join().unwrap();
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn winhttp_session_is_shared_across_request_threads() {
+    let first = imp::session().unwrap() as usize;
+    let handles: Vec<_> = (0..8).map(|_| std::thread::spawn(|| imp::session().unwrap() as usize)).collect();
+    for h in handles { assert_eq!(h.join().unwrap(), first); }
+    let (url, seen) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"]);
+    drop(super::send(Request::get(&url)).unwrap());
+    seen.join().unwrap();
+    assert_eq!(imp::session().unwrap() as usize, first);
+}
+
+#[test]
 fn redirects_are_followed_only_when_asked_and_chunks_are_joined() {
     let (base, seen) = serve(vec![
         "HTTP/1.1 302 Found\r\nLocation: /b\r\nContent-Length: 0\r\n\r\n",

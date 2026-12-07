@@ -249,6 +249,20 @@ in the external browser, while HTTP screens use a normal HTTPS link. Opening it
 does not change the selected account or last-opened video. Failures remain
 retryable without exposing platform diagnostics.
 
+On Gemini Save, `key_rejected` keeps the wording “쓸 수 없는 개인키입니다”,
+and `gemini_unreachable` or status 0 keeps “지금은 확인할 수 없습니다. 잠시 뒤에
+다시 눌러 주세요”. `bad_key`, `key_restricted`, `model_unavailable` and
+`rate_limited` display the backend's Korean message below the field. Every
+failure keeps the entered value for correction or retry. P4 now distinguishes
+403 restriction/model-access errors and 429 rate limits alongside 400, 401
+and 503.
+
+S1's local and injected overlays distinguish E2 `quota_exceeded` (check the
+Gemini quota before retrying) and `translation_rejected` (Google refused the
+request; check model access and the request). `translate_failed` keeps the
+“번역하지 못했습니다.” prefix without blaming only the network. A failed
+remake continues playing the previously saved subtitles.
+
 The user accepted the 1920×1080 reconstruction on 2026-11-17. Its rendered
 evidence and focused checks are recorded in
 `docs/evidence/maximized-layout/README.md`.

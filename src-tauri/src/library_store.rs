@@ -140,7 +140,7 @@ impl Store {
     /// Sends a failed re-make back to translating: what it wrote and
     /// translated stays, so only the cues without Korean are asked again.
     /// Only a re-make that failed while translating, so its transcript is
-    /// whole: `translate_failed` and `key_rejected` are stored only for a stop
+    /// whole: translation failures, quota stops and refused keys occur only
     /// there ([`crate::pipeline::failure_reason`]). And only while the cue table
     /// still holds its draft: every write of that table (a projection, a
     /// restore, another job) makes a newer job, so a re-make that is no longer
@@ -153,7 +153,7 @@ impl Store {
         self.library_write(|db| {
             let n = db.execute(
                 "UPDATE job SET stage='translating', failure_reason=NULL, created_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                 WHERE id=? AND video_key=? AND id LIKE 'remake-%' AND stage='failed' AND failure_reason IN ('translate_failed','key_rejected')
+                 WHERE id=? AND video_key=? AND id LIKE 'remake-%' AND stage='failed' AND failure_reason IN ('translate_failed','key_rejected','quota_exceeded','translation_rejected')
                    AND NOT EXISTS (SELECT 1 FROM job o WHERE o.video_key=job.video_key AND o.id<>job.id AND o.created_at>=job.created_at)",
                 p![id, key],
             )?;

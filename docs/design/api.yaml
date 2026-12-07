@@ -348,13 +348,19 @@
             }
           },
           "400": {
-            "description": "400"
+            "description": "bad_key: malformed key or request after stripping surrounding whitespace, quotes and invisible paste characters (U+FEFF, U+200B..U+200D, U+2060, U+00AD)"
           },
           "401": {
-            "description": "401"
+            "description": "key_rejected: Google refused the key"
+          },
+          "403": {
+            "description": "key_restricted: API/referrer/IP/project restrictions, SERVICE_DISABLED or PERMISSION_DENIED; model_unavailable: gemini-3.1-flash-lite lookup returned 404"
+          },
+          "429": {
+            "description": "rate_limited: Google request quota reached"
           },
           "503": {
-            "description": "503"
+            "description": "gemini_unreachable: transport or provider service unavailable"
           }
         }
       },
@@ -513,7 +519,7 @@
                       "description": "boolean: true while the downloading stage is fetching the on-device speech model (first use), before the audio transfer"
                     },
                     "failure_reason": {
-                      "description": "string | null"
+                      "description": "string | null: quota_exceeded for hard quota or exhausted 429 retries; translation_rejected for non-key 400/404; translate_failed for transport, 5xx, glossary or stalled translation; existing reasons remain valid"
                     },
                     "input_amount": {
                       "description": "integer: input tokens of the job plus those of every summary call for the video (P19)"

@@ -18,6 +18,8 @@
     key_rejected: 'Gemini가 개인키를 받아 주지 않았습니다. 설정에서 개인키를 확인해 주세요.',
     cost_limit: '비용 한도(1시간에 1,000원 안팎)를 넘어 번역을 멈췄습니다.',
     translate_failed: '번역하지 못했습니다. 잠시 뒤에 영상감지를 다시 눌러 주세요.',
+    quota_exceeded: 'Gemini 할당량을 초과해 번역을 멈췄습니다. 할당량을 확인한 뒤 다시 눌러 주세요.',
+    translation_rejected: 'Gemini가 번역 요청을 받아 주지 않았습니다. 모델 사용 가능 여부와 요청을 확인해 주세요.',
   };
 
   /** The YouTube embed's own player, which the app screen cannot read as a <video>. */

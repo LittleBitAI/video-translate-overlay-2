@@ -79,9 +79,9 @@
       key = '';
       keySaved = true;
       if (screen === 'error') load();
-    } else if (r.status === 400 || r.status === 401) {
+    } else if (r.body?.error === 'key_rejected' || r.status === 401) {
       keyError = '쓸 수 없는 개인키입니다';
-    } else if (r.status === 503 || r.status === 0) {
+    } else if (r.body?.error === 'gemini_unreachable' || r.status === 503 || r.status === 0) {
       keyError = '지금은 확인할 수 없습니다. 잠시 뒤에 다시 눌러 주세요';
     } else {
       keyError = r.body?.message ?? `개인키를 저장하지 못했습니다 (${r.status}).`;

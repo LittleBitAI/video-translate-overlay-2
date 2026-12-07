@@ -434,6 +434,8 @@ test('a visible saved overlay notices deletion from another screen without a nat
 test.each(['retry', 'reopen'])('completed subtitles remain available after retranslation failure: %s', async (entry) => {
   for (const [reason, message] of [
     ['translate_failed', '번역하지 못했습니다.'],
+    ['quota_exceeded', 'Gemini 할당량을 초과해 번역을 멈췄습니다.'],
+    ['translation_rejected', 'Gemini가 번역 요청을 받아 주지 않았습니다.'],
     ['key_rejected', 'Gemini가 API 키를 받아 주지 않았습니다.'],
     ['cost_limit', '번역을 멈췄습니다.'],
   ]) {

@@ -619,7 +619,7 @@ pub(crate) fn summary_in(library: &crate::library_scope::Library<'_>, key: &str,
             log(format!("summary key refused: {e}"));
             return Err(failed(err(401, "key_rejected", "Gemini가 개인키를 받아 주지 않았습니다. 설정에서 개인키를 확인해 주세요.")));
         }
-        Err(gemini::Error::Transient(e)) => {
+        Err(gemini::Error::Transient(e) | gemini::Error::Rejected(e) | gemini::Error::RateLimit { detail: e, .. }) => {
             log(format!("summary call failed: {e}"));
             return Err(failed(err(503, "gemini_unreachable", "Gemini에 닿지 않아 요약하지 못했습니다. 잠시 뒤에 다시 시도해 주세요.")));
         }

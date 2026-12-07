@@ -195,6 +195,7 @@ fn main() {
     let s = |k: &str| PathBuf::from(cfg[k].as_str().unwrap_or_else(|| panic!("config.{k}")));
     // The harness gives every app its own folder (`App::new`); a restarted host reopens it.
     let data_dir = s("data_dir");
+    vto::init_diagnostics(&data_dir).expect("initialize diagnostics");
     let webview = Arc::new(FakeWebview::new(data_dir.join("webview")));
     let youtube: HashMap<String, String> = serde_json::from_value(cfg["youtube_audio"].clone()).unwrap_or_default();
     let t = &cfg["transcriber"];
