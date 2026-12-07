@@ -118,6 +118,32 @@ fn review_consecutive_429_budget_is_shared_by_workers() {
 }
 
 #[test]
+fn outstanding_requests_reserve_the_remaining_shared_429_budget() {
+    let gate = TranslationGate::new();
+    let mut permits: Vec<_> = (0..8).map(|_| gate.enter().unwrap()).collect();
+    for permit in permits.drain(..6) { permit.finish(&limited(None)).unwrap(); }
+    gate.state.lock().unwrap().until = Instant::now();
+    let (started, ready) = std::sync::mpsc::channel();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::scope(|threads| {
+        let gate_ref = &gate;
+        threads.spawn(move || {
+            started.send(()).unwrap();
+            let result = gate_ref.enter();
+            tx.send(result.as_ref().err().cloned()).unwrap();
+            if let Ok(permit) = result { let _ = permit.finish(&Ok((json!({}), gemini::Usage::default()))); }
+        });
+        ready.recv_timeout(Duration::from_secs(2)).unwrap();
+        let early = rx.recv_timeout(Duration::from_millis(100));
+        for permit in permits { let _ = permit.finish(&limited(None)); }
+        let stopped = if early.is_err() { rx.recv_timeout(Duration::from_secs(2)) } else { early.clone() };
+        gate.stop("test cleanup");
+        assert!(early.is_err(), "a retry overtook outstanding responses and exceeded the reserved budget");
+        assert_eq!(stopped.unwrap().as_deref(), Some("quota_exceeded"));
+    });
+}
+
+#[test]
 fn review_unwinding_releases_the_slot_and_stops_siblings() {
     let gate = TranslationGate::new();
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

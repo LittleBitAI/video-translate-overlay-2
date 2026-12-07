@@ -66,7 +66,7 @@ const env={...process.env,VTO_GEMINI_EVIDENCE:out,VTO_CONTRACT_HOST:path.join(ro
 function run(id,exe,args) {
   const started=new Date().toISOString();
   const result=spawnSync(exe,args,{cwd:root,env,encoding:'utf8',windowsHide:true,maxBuffer:32<<20,timeout:600000});
-  const output=`${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${result.error}` : ''}`;
+  const output=`${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${result.error}` : ''}`.replaceAll('\r\n','\n');
   writeFileSync(path.join(out,`${id}.log`),output);
   report.steps.push({id,command:[exe===process.execPath?'node':exe,...args],started_at_utc:started,
     finished_at_utc:new Date().toISOString(),exit_code:result.status,output:`${id}.log`,sha256:digest(output)});

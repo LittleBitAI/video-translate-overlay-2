@@ -381,6 +381,7 @@ const GLOSSARY_TRIES: usize = 3;
 /// sentence with only what came before it (A6), so running them side by side
 /// changes no request and no reply; only the waiting overlaps.
 const IN_FLIGHT: usize = 8;
+const RATE_LIMIT_REPLIES: u32 = 8;
 
 #[derive(Debug)]
 struct GateState {
@@ -409,7 +410,8 @@ impl TranslationGate {
         loop {
             if let Some(e) = &s.stop { return Err(e.clone()); }
             let wait = s.until.saturating_duration_since(Instant::now());
-            if s.active < s.limit && wait.is_zero() {
+            // Outstanding calls reserve the remaining 429 budget until they complete.
+            if s.active < s.limit && s.consecutive_429s as usize + s.active < RATE_LIMIT_REPLIES as usize && wait.is_zero() {
                 s.active += 1;
                 return Ok(TranslationPermit { gate: self, epoch: s.epoch, finished: false });
             }
@@ -469,7 +471,7 @@ impl TranslationPermit<'_> {
                 } else if let Some(seconds) = retry_after_secs {
                     s.until = s.until.max(Instant::now() + Duration::from_secs((*seconds).clamp(1, 60)));
                 }
-                if *exhausted || s.consecutive_429s >= 8 {
+                if *exhausted || s.consecutive_429s >= RATE_LIMIT_REPLIES {
                     s.stop.get_or_insert_with(|| "quota_exceeded".into());
                 }
             }

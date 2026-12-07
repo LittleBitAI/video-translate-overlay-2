@@ -90,7 +90,8 @@ reduce a shared gate from 8 to 4 to 2 to 1 and delay all new calls by
 Retry-After or shared exponential backoff, clamped to 1–60 seconds. Replies
 from one dispatch wave cause one step-down and backoff increase. A successful
 reply resets the consecutive-429 count; success after the cooldown also resets
-the exponential backoff. Request permits release their slots on every exit;
+the exponential backoff. Outstanding requests reserve the remaining shared
+eight-reply budget so late responses cannot cause extra retries. Request permits release their slots on every exit;
 panics and storage errors stop and wake both admission and retry waiters. Windows
 requests reuse one process-wide thread-safe WinHTTP session. Sentence grouping,
 cue times, model selection and cost metering remain unchanged.
