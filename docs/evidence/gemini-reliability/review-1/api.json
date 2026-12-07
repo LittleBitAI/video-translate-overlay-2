@@ -1,0 +1,283 @@
+{
+  "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+  "observed_at_utc": "2026-12-07T03:49:45.859Z",
+  "owner": "implementation session; locally executed evidence",
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "transport": "real Tauri command dispatch in vto-contract-host; fake secure store outside data_dir; loopback Google HTTP fixture; no paid calls",
+    "profile": "C:\\Users\\dasdk\\AppData\\Local\\Temp\\vto-gemini-api-tmvc80"
+  },
+  "build": {
+    "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+    "pid": 46764,
+    "executable_sha256": "024ac95ff6135c6a302693c36e6585ea35b6976c858805bf8a2bd1d8d872b895"
+  },
+  "checks": [
+    {
+      "id": "backend-build",
+      "expected": {
+        "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+        "pid": 46764
+      },
+      "observed": {
+        "head": "9fdd788311e02036b1d26f7dd44bb6e2cabb1f45",
+        "pid": 46764
+      },
+      "pass": true
+    },
+    {
+      "id": "local-shape-rejected",
+      "expected": [
+        400,
+        "bad_key",
+        0
+      ],
+      "observed": [
+        400,
+        "bad_key",
+        0
+      ],
+      "pass": true
+    },
+    {
+      "id": "sanitized-key-verified-before-save",
+      "expected": [
+        200,
+        true,
+        "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c"
+      ],
+      "observed": [
+        200,
+        true,
+        "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c"
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-400-INVALID_ARGUMENT",
+      "expected": [
+        400,
+        "bad_key",
+        false,
+        1
+      ],
+      "observed": [
+        400,
+        "bad_key",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-400-API_KEY_INVALID",
+      "expected": [
+        401,
+        "key_rejected",
+        false,
+        1
+      ],
+      "observed": [
+        401,
+        "key_rejected",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-401-UNAUTHENTICATED",
+      "expected": [
+        401,
+        "key_rejected",
+        false,
+        1
+      ],
+      "observed": [
+        401,
+        "key_rejected",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-403-SERVICE_DISABLED",
+      "expected": [
+        403,
+        "key_restricted",
+        false,
+        1
+      ],
+      "observed": [
+        403,
+        "key_restricted",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-400-API_KEY_HTTP_REFERRER_BLOCKED",
+      "expected": [
+        403,
+        "key_restricted",
+        false,
+        1
+      ],
+      "observed": [
+        403,
+        "key_restricted",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-404-NOT_FOUND",
+      "expected": [
+        403,
+        "model_unavailable",
+        false,
+        1
+      ],
+      "observed": [
+        403,
+        "model_unavailable",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-429-RESOURCE_EXHAUSTED",
+      "expected": [
+        429,
+        "rate_limited",
+        false,
+        1
+      ],
+      "observed": [
+        429,
+        "rate_limited",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "provider-503-UNAVAILABLE",
+      "expected": [
+        503,
+        "gemini_unreachable",
+        false,
+        1
+      ],
+      "observed": [
+        503,
+        "gemini_unreachable",
+        false,
+        1
+      ],
+      "pass": true
+    },
+    {
+      "id": "site-origin-cannot-save-key",
+      "expected": 403,
+      "observed": 403,
+      "pass": true
+    },
+    {
+      "id": "diagnostic-status-and-reason-retained",
+      "expected": true,
+      "observed": true,
+      "pass": true
+    },
+    {
+      "id": "key-and-header-values-redacted",
+      "expected": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "observed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "pass": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 200,
+      "reason": "OK"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 400,
+      "reason": "INVALID_ARGUMENT"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 400,
+      "reason": "API_KEY_INVALID"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 401,
+      "reason": "UNAUTHENTICATED"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 403,
+      "reason": "SERVICE_DISABLED"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 400,
+      "reason": "API_KEY_HTTP_REFERRER_BLOCKED"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 404,
+      "reason": "NOT_FOUND"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 429,
+      "reason": "RESOURCE_EXHAUSTED"
+    },
+    {
+      "method": "GET",
+      "path": "/v1beta/models/gemini-3.1-flash-lite",
+      "key_sha256": "1e97c742a554227fd5e5109e9173cc5edca747d7b06b0c3e75378b5c1646a90c",
+      "status": 503,
+      "reason": "UNAVAILABLE"
+    }
+  ],
+  "diagnostics_sha256": "0ea58ff9bf8f4c8e51714f589f7398fd05928760f0bbbda911c7a8ba3d6ee2df",
+  "stderr_sha256": "0ea58ff9bf8f4c8e51714f589f7398fd05928760f0bbbda911c7a8ba3d6ee2df"
+}

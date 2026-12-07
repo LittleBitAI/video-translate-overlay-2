@@ -1,0 +1,30 @@
+오후 12:49:10 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+ ✓ |chromium| tests/overlay/overlay.test.ts (36 tests) 33773ms
+   ✓ the downloading stage names the speech model while it is fetched, then the audio 1026ms
+   ✓ deleting another video preserves cues through a failed refresh: ready 1026ms
+   ✓ deleting another video preserves cues through a failed refresh: failed 1043ms
+   ✓ deletion before the first job response cannot revive that video 1035ms
+   ✓ deletion after consent still rejects a late creation response 1018ms
+   ✓ confirmed recreation owns the attempt while waiting for media across interval polling 1210ms
+   ✓ confirmed recreation owns the attempt while waiting for advertisement across interval polling 1394ms
+   ✓ confirmed recreation owns the attempt while waiting for advertisement across visibility polling 341ms
+   ✓ confirmed recreation owns the attempt while waiting for creation across interval polling 1218ms
+   ✓ confirmed recreation owns the attempt while waiting for retranslation across interval polling 1154ms
+   ✓ a failed explicit attempt releases polling and allows retry: media 1081ms
+   ✓ a failed explicit attempt releases polling and allows retry: request 1101ms
+   ✓ a failed explicit attempt releases polling and allows retry: refusal 1083ms
+   ✓ a visible saved overlay notices deletion from another screen without a native event 1015ms
+   ✓ completed subtitles remain available after retranslation failure: retry 5181ms
+   ✓ test_overlay_follows_seek_and_pause 315ms
+   ✓ test_overlay_fits_phone_and_desktop_screens 12133ms
+   ✓ test_subtitles_hide_during_ad_and_return 614ms
+
+ Test Files  1 passed (1)
+      Tests  36 passed (36)
+   Start at  12:49:10
+   Duration  34.49s (tests 99%, worker 1%)
+
+JUNIT report written to C:/Users/dasdk/PycharmProjects/video-translate-overlay-2/target/vitest/junit.xml
