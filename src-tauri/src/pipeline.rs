@@ -382,14 +382,18 @@ const GLOSSARY_TRIES: usize = 3;
 /// changes no request and no reply; only the waiting overlaps.
 const IN_FLIGHT: usize = 8;
 
+#[derive(Debug)]
 struct GateState {
     active: usize,
     limit: usize,
     bursts: u32,
     until: Instant,
     stop: Option<Stop>,
+    epoch: u64,
+    consecutive_429s: u32,
 }
 
+#[derive(Debug)]
 struct TranslationGate {
     state: Mutex<GateState>,
     changed: Condvar,
@@ -397,42 +401,33 @@ struct TranslationGate {
 
 impl TranslationGate {
     fn new() -> Self {
-        Self { state: Mutex::new(GateState { active: 0, limit: IN_FLIGHT, bursts: 0, until: Instant::now(), stop: None }), changed: Condvar::new() }
+        Self { state: Mutex::new(GateState { active: 0, limit: IN_FLIGHT, bursts: 0, until: Instant::now(), stop: None, epoch: 0, consecutive_429s: 0 }), changed: Condvar::new() }
     }
 
-    fn enter(&self) -> Result<(), Stop> {
+    fn enter(&self) -> Result<TranslationPermit<'_>, Stop> {
         let mut s = self.state.lock().unwrap();
         loop {
             if let Some(e) = &s.stop { return Err(e.clone()); }
             let wait = s.until.saturating_duration_since(Instant::now());
             if s.active < s.limit && wait.is_zero() {
                 s.active += 1;
-                return Ok(());
+                return Ok(TranslationPermit { gate: self, epoch: s.epoch, finished: false });
             }
             s = if wait.is_zero() { self.changed.wait(s).unwrap() } else { self.changed.wait_timeout(s, wait).unwrap().0 };
         }
     }
 
-    fn finish(&self, result: &Result<(Value, gemini::Usage), gemini::Error>, rate_attempts: u32) {
-        let mut s = self.state.lock().unwrap();
-        s.active -= 1;
-        match result {
-            Err(gemini::Error::RateLimit { exhausted, retry_after_secs, .. }) => {
-                if *exhausted || rate_attempts >= 8 {
-                    s.stop.get_or_insert_with(|| "quota_exceeded".into());
-                } else {
-                    s.limit = (s.limit / 2).max(1);
-                    s.bursts = s.bursts.saturating_add(1);
-                    let seconds = retry_after_secs.unwrap_or(1 << s.bursts.min(6)).clamp(1, 60);
-                    s.until = s.until.max(Instant::now() + Duration::from_secs(seconds));
-                    log(format!("Gemini rate limit: concurrency={} cooldown={seconds}s", s.limit));
-                }
+    fn run<T>(&self, call: impl FnOnce() -> Result<T, Stop>) -> Result<T, Stop> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)) {
+            Ok(result) => {
+                if let Err(e) = &result { self.stop(e); }
+                result
             }
-            Err(gemini::Error::Key(_)) => { s.stop.get_or_insert_with(|| "key_rejected".into()); }
-            Err(gemini::Error::Rejected(_)) => { s.stop.get_or_insert_with(|| "translation_rejected".into()); }
-            _ => {},
+            Err(panic) => {
+                self.stop("panic");
+                std::panic::resume_unwind(panic)
+            }
         }
-        self.changed.notify_all();
     }
 
     fn stop(&self, reason: &str) {
@@ -444,6 +439,64 @@ impl TranslationGate {
         let s = self.state.lock().unwrap();
         let (s, _) = self.changed.wait_timeout_while(s, duration, |s| s.stop.is_none()).unwrap();
         s.stop.clone().map_or(Ok(()), Err)
+    }
+}
+
+#[derive(Debug)]
+struct TranslationPermit<'a> {
+    gate: &'a TranslationGate,
+    epoch: u64,
+    finished: bool,
+}
+
+impl TranslationPermit<'_> {
+    fn finish(mut self, result: &Result<(Value, gemini::Usage), gemini::Error>) -> Result<(), Stop> {
+        let mut s = self.gate.state.lock().unwrap();
+        s.active -= 1;
+        self.finished = true;
+        let mut cooldown = None;
+        match result {
+            Err(gemini::Error::RateLimit { exhausted, retry_after_secs, .. }) => {
+                s.consecutive_429s += 1;
+                if self.epoch == s.epoch {
+                    // Responses from one dispatched wave share one step-down and backoff.
+                    s.epoch += 1;
+                    s.limit = (s.limit / 2).max(1);
+                    s.bursts = s.bursts.saturating_add(1);
+                    let seconds = retry_after_secs.unwrap_or(1 << s.bursts.min(6)).clamp(1, 60);
+                    s.until = s.until.max(Instant::now() + Duration::from_secs(seconds));
+                    cooldown = Some((s.limit, seconds));
+                } else if let Some(seconds) = retry_after_secs {
+                    s.until = s.until.max(Instant::now() + Duration::from_secs((*seconds).clamp(1, 60)));
+                }
+                if *exhausted || s.consecutive_429s >= 8 {
+                    s.stop.get_or_insert_with(|| "quota_exceeded".into());
+                }
+            }
+            Ok(_) | Err(gemini::Error::Reply(..)) => {
+                s.consecutive_429s = 0;
+                if self.epoch == s.epoch { s.bursts = 0; }
+            }
+            Err(gemini::Error::Key(_)) => { s.stop.get_or_insert_with(|| "key_rejected".into()); }
+            Err(gemini::Error::Rejected(_)) => { s.stop.get_or_insert_with(|| "translation_rejected".into()); }
+            _ => {},
+        }
+        let stopped = s.stop.clone().map_or(Ok(()), Err);
+        drop(s);
+        self.gate.changed.notify_all();
+        if let Some((limit, seconds)) = cooldown { log(format!("Gemini rate limit: concurrency={limit} cooldown={seconds}s")); }
+        stopped
+    }
+}
+
+impl Drop for TranslationPermit<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            let mut s = self.gate.state.lock().unwrap_or_else(|p| p.into_inner());
+            s.active -= 1;
+            s.stop.get_or_insert_with(|| if std::thread::panicking() { "panic" } else { "cancelled" }.into());
+            self.gate.changed.notify_all();
+        }
     }
 }
 
@@ -487,12 +540,10 @@ fn translate(cx: &Ctx, job_id: &str) -> Result<(), Stop> {
     // Every call is billed, so its usage is added to the job's cost after it (A6).
     let call = |order: &Value| -> Result<Option<Value>, Stop> {
         let mut attempts = 0u32;
-        let mut rate_attempts = 0u32;
         loop {
-            gate.enter()?;
+            let permit = gate.enter()?;
             let result = client.order(order);
-            if matches!(result, Err(gemini::Error::RateLimit { .. })) { rate_attempts += 1; }
-            gate.finish(&result, rate_attempts);
+            let admitted = permit.finish(&result);
             let (reply, usage) = match result {
                 Ok((v, u)) => (Some(v), u),
                 Err(gemini::Error::Reply(e, u)) => {
@@ -508,11 +559,12 @@ fn translate(cx: &Ctx, job_id: &str) -> Result<(), Stop> {
                     return Err("translation_rejected".into());
                 }
                 Err(gemini::Error::RateLimit { detail, exhausted, .. }) => {
-                    log(format!("job {job_id}: rate limited exhausted={exhausted} attempt={rate_attempts}: {detail}"));
-                    if exhausted || rate_attempts >= 8 { return Err("quota_exceeded".into()); }
+                    log(format!("job {job_id}: rate limited exhausted={exhausted}: {detail}"));
+                    admitted?;
                     continue;
                 }
                 Err(gemini::Error::Transient(e)) => {
+                    admitted?;
                     attempts += 1;
                     if attempts > 8 {
                         log(format!("job {job_id}: Gemini unreachable: {e}"));
@@ -625,7 +677,7 @@ fn translate(cx: &Ctx, job_id: &str) -> Result<(), Stop> {
                 s.spawn(|| loop {
                     let next = if stop.lock().unwrap().is_some() { None } else { units.lock().unwrap().next() };
                     let Some(unit) = next else { return };
-                    if let Err(e) = one(unit) {
+                    if let Err(e) = gate.run(|| one(unit)) {
                         stop.lock().unwrap().get_or_insert(e);
                     }
                 });

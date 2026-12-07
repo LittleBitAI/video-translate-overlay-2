@@ -78,7 +78,7 @@ returned 404), `429 rate_limited` and `503 gemini_unreachable`. Responses use
 Korean messages without echoing credentials.
 
 E2 `failure_reason` additionally allows `quota_exceeded` for a zero or daily
-quota, or eight unsuccessful 429 attempts, and `translation_rejected` for
+quota, or eight consecutive 429 replies across all sentence workers, and `translation_rejected` for
 non-key 400/404 replies. These failures stop the job without discarding saved
 subtitles; remake continuation can resume their untranslated sentences.
 Key refusal stays `key_rejected`; transport, 5xx, glossary and stalled-pass
@@ -87,7 +87,11 @@ provider errors belong in diagnostics, not additional response fields.
 
 Successful translation runs keep eight requests in flight. Retryable 429s
 reduce a shared gate from 8 to 4 to 2 to 1 and delay all new calls by
-Retry-After or shared exponential backoff, clamped to 1–60 seconds. Windows
+Retry-After or shared exponential backoff, clamped to 1–60 seconds. Replies
+from one dispatch wave cause one step-down and backoff increase. A successful
+reply resets the consecutive-429 count; success after the cooldown also resets
+the exponential backoff. Request permits release their slots on every exit;
+panics and storage errors stop and wake both admission and retry waiters. Windows
 requests reuse one process-wide thread-safe WinHTTP session. Sentence grouping,
 cue times, model selection and cost metering remain unchanged.
 
