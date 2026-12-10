@@ -21,7 +21,7 @@
 <Updates />
 
 <!-- Below 768 px the shared menu is a fixed bottom bar; this keeps the end of a screen above it. -->
-<div class="max-md:pb-12">
+<div class="max-md:pb-[calc(72px+env(safe-area-inset-bottom))]">
   {#if router.path === '/library'}
     <Library />
   {:else if router.path === '/preferences'}

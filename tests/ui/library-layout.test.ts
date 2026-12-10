@@ -19,7 +19,7 @@ const rows = (root: ParentNode) => $$(root, 'ul[aria-label="재생목록"] li > 
 const row = (root: ParentNode, name: string) => rows(root).find(b => text(b).startsWith(`${name} 영상 `)) as HTMLButtonElement;
 const cards = (root: ParentNode) => $$(root, 'li[data-video-key]');
 
-test.each([[1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [2560, 1440, 10]])('at %i px the rail lists every playlist and a click shows its grid inside the viewport', async (width, height, columns) => {
+test.each([[1280, 720], [1009, 720], [1920, 1080], [2560, 1440]])('at %i px the rail lists every playlist and a click shows its catalog inside the viewport', async (width, height) => {
   await page.viewport(width, height);
   serve();
   const root = open('/library');
@@ -27,19 +27,17 @@ test.each([[1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [2560, 1440, 10]])('
   expect(rows(root).map(b => text(b))).toEqual(['전체 영상 영상 13개', 'Deep learning 영상 10개', 'Systems 영상 2개', 'Later 영상 0개']);
   for (const b of rows(root)) expect(b.querySelector('.aspect-video')).not.toBeNull();
   expect(row(root, '전체 영상').getAttribute('aria-current')).toBe('true');
-  const top = cards(root)[0].getBoundingClientRect().top;
-  expect(cards(root).filter(card => card.getBoundingClientRect().top === top)).toHaveLength(columns);
   row(root, 'Systems').click();
   await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
   expect(row(root, '전체 영상').hasAttribute('aria-current')).toBe(false);
-  expect(getComputedStyle(row(root, 'Systems')).borderLeftColor).not.toBe(getComputedStyle(row(root, 'Later')).borderLeftColor);
+  expect(getComputedStyle(row(root, 'Systems')).backgroundColor).not.toBe(getComputedStyle(row(root, 'Later')).backgroundColor);
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   const first = cards(root)[0].getBoundingClientRect();
   expect(scrollY).toBe(0);
   expect(first.top).toBeGreaterThanOrEqual(0);
   expect(first.bottom).toBeLessThanOrEqual(height);
   expect(first.right).toBeLessThanOrEqual(width);
-  expect(cards(root)[1].getBoundingClientRect().top).toBe(first.top);
+  expect(cards(root)[1].getBoundingClientRect().top).toBeGreaterThan(first.bottom);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });
 
@@ -59,7 +57,7 @@ test.each([[1280, 720, 0], [384, 854, 45]])('at %i px activating a list after sc
   scrollTo({top: document.documentElement.scrollHeight});
   await vi.waitFor(() => expect(scrollY).toBeGreaterThan(300));
   row(root, 'Second').click();
-  await vi.waitFor(() => expect(row(root, 'Second').getAttribute(width < 768 ? 'aria-expanded' : 'aria-current')).toBe('true'));
+  await vi.waitFor(() => expect(row(root, 'Second').getAttribute('aria-current')).toBe('true'));
   await vi.waitFor(() => {
     const first = cards(root)[0].getBoundingClientRect();
     expect(first.top).toBeGreaterThanOrEqual(0);
@@ -67,33 +65,22 @@ test.each([[1280, 720, 0], [384, 854, 45]])('at %i px activating a list after sc
   });
 });
 
-test('at 384 px a tapped row expands its videos directly under it, one row at a time, pinned while they scroll', async () => {
+test('at 384 px horizontal playlist pills switch the active catalog without overflow', async () => {
   await page.viewport(384, 854);
   serve();
   const root = open('/library');
   await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
-  expect(cards(root)).toHaveLength(0);
-  expect(rows(root).map(b => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+  expect(row(root, '전체 영상').getAttribute('aria-current')).toBe('true');
+  expect(cards(root)).toHaveLength(13);
   row(root, 'Deep learning').click();
-  await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-expanded')).toBe('true'));
-  const head = row(root, 'Deep learning').parentElement!;
-  const list = head.nextElementSibling!.querySelector('ol')!;
-  expect(list.tagName).toBe('OL');
-  expect(list.querySelector('li[data-video-key]')!.getAttribute('data-video-key')).toBe(many[0].video_key);
+  await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-current')).toBe('true'));
   expect(cards(root)).toHaveLength(10);
-  scrollTo(0, head.getBoundingClientRect().top + scrollY + 600);
-  await vi.waitFor(() => expect(Math.abs(head.getBoundingClientRect().top)).toBeLessThan(1));
-  expect(cards(root)[5].getBoundingClientRect().top).toBeGreaterThan(head.getBoundingClientRect().bottom - 1);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
-  scrollTo(0, 0);
   row(root, 'Systems').click();
-  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-expanded')).toBe('true'));
-  expect(row(root, 'Deep learning').getAttribute('aria-expanded')).toBe('false');
+  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
+  expect(row(root, 'Deep learning').hasAttribute('aria-current')).toBe(false);
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
-  row(root, 'Systems').click();
-  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-expanded')).toBe('false'));
-  expect(cards(root)).toHaveLength(0);
 });
 
 test('cards show a YouTube thumbnail or a host placeholder, duration, clamped title, site and status, and open like 영상 열기', async () => {
@@ -200,7 +187,7 @@ test('추가 offers saved videos with thumbnails, a link with an optional name a
   row(root, 'Topic').click();
   button(root, '추가').click();
   const panel = await vi.waitFor(() => { const p = $(root, 'section[aria-label="추가"]'); expect(p).not.toBeNull(); return p!; });
-  expect(row(root, 'Topic').parentElement!.nextElementSibling!.firstElementChild).toBe(panel);
+  expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(row(root, 'Topic').getBoundingClientRect().bottom - 1);
   const pick = $$(panel, 'button').find(b => text(b) === `${many[1].title} 추가`)!;
   expect(pick.querySelector('[data-src]')!.getAttribute('data-src')).toContain(many[1].video_key);
   expect(text(panel)).not.toContain(other.title);
@@ -217,7 +204,7 @@ test('추가 offers saved videos with thumbnails, a link with an optional name a
   type($$(panel, 'input:not([type])')[1], 'Fresh');
   await vi.waitFor(() => expect(button(panel, '+ 새 재생목록').disabled).toBe(false));
   button(panel, '+ 새 재생목록').click();
-  await vi.waitFor(() => expect(row(root, 'Fresh')?.getAttribute('aria-expanded')).toBe('true'));
+  await vi.waitFor(() => expect(row(root, 'Fresh')?.getAttribute('aria-current')).toBe('true'));
   expect(calls.find(c => c.body?.action === 'create_playlist')?.body).toEqual({action:'create_playlist', name:'Fresh'});
   expect(calls.some(c => c.path === '/jobs')).toBe(false);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
@@ -256,45 +243,37 @@ test.each([[1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at
       expect(nav.getBoundingClientRect().left).toBe(16);
       const main = $(root, 'main')!;
       expect(main.getBoundingClientRect().left).toBe(0);
-      expect(getComputedStyle(main).paddingLeft).toBe('16px');
       if (path === '/') {
         const stage = $(root, '.video-stage')!.getBoundingClientRect();
-        expect(stage.left).toBe(16);
-        expect(stage.width).toBeGreaterThan(width * 0.8);
+        expect(stage.left).toBeGreaterThanOrEqual(20);
+        expect(stage.width).toBeGreaterThan(width * 0.45);
         expect(stage.bottom).toBeLessThanOrEqual(height);
         expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
       }
       if (path === '/preferences') {
         const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
         const key = $(root, '#api-key')!.closest('section')!.getBoundingClientRect();
-        expect(key.left).toBe(16);
-        expect($(root, '#api-key')!.closest('form')!.getBoundingClientRect().width).toBeLessThanOrEqual(960);
-        if (width >= 1024) {
-          const youtube = $(root, '[data-feature="youtube-logout"]')!;
-          const youtubeSection = youtube.closest('section')!.getBoundingClientRect();
-          const workspace = $(root, '#api-key')!.closest('section')!.parentElement!.getBoundingClientRect();
-          const update = button(root, '업데이트 확인').getBoundingClientRect();
-          expect(youtubeSection.top).toBe(key.top);
-          expect(youtubeSection.bottom).toBe(key.bottom);
-          expect(youtube.getBoundingClientRect().bottom).toBe($(root, '[data-feature="delete-api-key"]')!.getBoundingClientRect().bottom);
-          expect(workspace.width).toBe(main.getBoundingClientRect().width - 32);
-          expect(update.right).toBe(workspace.right);
-          expect(update.height).toBeGreaterThanOrEqual(44);
-          expect(update.top).toBeLessThan(130);
-          expect(account.top).toBeGreaterThan(key.bottom);
-          for (const section of $$(root, '.settings-section')) {
-            expect(getComputedStyle(section).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-            expect(getComputedStyle(section).borderRadius).toBe('0px');
-          }
-        } else {
-          expect(account.top).toBeGreaterThan(key.bottom);
+        const ytKey = $(root, '#youtube-key')!.closest('section')!.getBoundingClientRect();
+        const update = button(root, '업데이트 확인').getBoundingClientRect();
+        expect(update.height).toBeGreaterThanOrEqual(44);
+        expect(update.right).toBeLessThanOrEqual(width);
+        expect(account.top).toBeGreaterThan(key.bottom);
+        if (width >= 1280) {
+          expect(ytKey.top).toBe(key.top);
+          expect(ytKey.bottom).toBe(key.bottom);
+          const ytLogin = $(root, '[data-feature="youtube-logout"]')!.closest('section')!.getBoundingClientRect();
+          expect(account.top).toBe(ytLogin.top);
+        }
+        for (const section of $$(root, '.settings-section')) {
+          expect(getComputedStyle(section).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+          expect(getComputedStyle(section).borderRadius).toBe('14px');
         }
       }
     }
     if (path === '/preferences') {
-      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', 'YouTube Data API 키', '앱 업데이트']);
+      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', 'YouTube Data API 키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
       const footer = $(root, 'main footer')!;
-      expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.max(...$$(root, '.settings-section').map(section => section.getBoundingClientRect().bottom)));
+      expect(footer.getBoundingClientRect().bottom).toBeLessThanOrEqual($(root, '#sec-updates')!.getBoundingClientRect().bottom + 1);
       expect(text(footer)).toContain('개인정보처리방침');
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

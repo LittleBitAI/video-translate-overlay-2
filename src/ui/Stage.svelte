@@ -24,14 +24,31 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { inApp } from './api';
-  import Overlay, { type EmbedPlayer, type Job } from './Overlay.svelte';
+  import Overlay, { type EmbedPlayer, type ExplainerRef, type Job, type OverlayState } from './Overlay.svelte';
 
-  let { url, job, onjob, onplaying }: { url: string; job?: Job | null; onjob?: (job: Job | null) => void; onplaying?: (playing: boolean) => void } = $props();
+  let {
+    url, job, docked = false, externalExplainer = null, readerMode = 'select',
+    onjob, onplaying, onoverlay, onmeta,
+  }: {
+    url: string;
+    job?: Job | null;
+    docked?: boolean;
+    externalExplainer?: ExplainerRef | null;
+    readerMode?: 'select' | 'history' | 'conversation';
+    onjob?: (job: Job | null) => void;
+    onplaying?: (playing: boolean) => void;
+    onoverlay?: (state: OverlayState) => void;
+    onmeta?: (meta: { title: string; durationMs: number }) => void;
+  } = $props();
 
   const shown = $derived(stageKind(url));
   let timeMs = $state(0);
   let durationMs = $state(0);
   let title = $state('');
+
+  $effect(() => {
+    onmeta?.({ title, durationMs });
+  });
 
   // ---- a media file
   let video = $state<HTMLVideoElement>();
@@ -56,8 +73,8 @@
     frame?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com');
   }
   /** The embed's own player API: the reader pauses and resumes it, never speeds it up. */
-  function command(func: string) {
-    frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube-nocookie.com');
+  function command(func: string, args: unknown[] = []) {
+    frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com');
   }
   const embedPlayer: EmbedPlayer = {
     pause: () => command('pauseVideo'),
@@ -85,6 +102,18 @@
     if (shown.kind === 'youtube' && embed) timeMs = yt.playing ? yt.ms + (performance.now() - yt.at) : yt.ms;
   }, 100);
 
+  /** Seek playback when a cue card in the lecture script dock is clicked. */
+  export function seek(ms: number) {
+    if (video) {
+      video.currentTime = ms / 1000;
+      timeMs = ms;
+    } else if (shown.kind === 'youtube' && embed) {
+      command('seekTo', [ms / 1000, true]);
+      yt = { ...yt, at: performance.now(), ms };
+      timeMs = ms;
+    }
+  }
+
   /** 영상감지 before the player knows its length: load it and wait for the length (up to 15 s). */
   async function prepare(): Promise<number> {
     if (shown.kind === 'page') return 0;
@@ -100,11 +129,11 @@
   });
 </script>
 
-<!-- The overlay lies over the frame; on a phone its status panel goes under it. -->
-<div class="video-stage relative">
-  <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
+<!-- The overlay lies over the frame; on a phone a multi-line status panel goes under it. -->
+<div class="video-stage relative mx-auto w-full flex-none">
+  <div class="relative aspect-video w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[radial-gradient(circle_at_50%_42%,#181f29_0%,#090b0f_75%)] shadow-[0_18px_42px_rgba(0,0,0,0.45)] max-md:rounded-none max-md:border-x-0 max-md:shadow-none">
     {#if inApp()}
-      <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-base text-ink/80">
+      <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-base text-[var(--ink-2)]">
         <p>영상은 앱의 영상 창에 열렸습니다. 그 영상 위에 영상감지 버튼과 자막이 뜹니다.</p>
       </div>
     {:else if shown.kind === 'video'}
@@ -134,16 +163,33 @@
           onload={listen}
         ></iframe>
       {:else}
-        <button type="button" class="absolute inset-0 flex items-center justify-center text-ink/90" onclick={() => (embed = true)}>
-          <span class="rounded-full bg-surface/80 px-6 py-4 text-lg">▶ 유튜브 영상 재생</span>
+        <button type="button" class="absolute inset-0 flex items-center justify-center text-ink" onclick={() => (embed = true)}>
+          <span class="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]/90 px-6 text-[17px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition hover:border-[var(--primary-border)] hover:bg-[var(--surface-2)] max-md:min-h-11 max-md:px-[18px] max-md:text-[15px]">▶ 유튜브 영상 재생</span>
         </button>
       {/if}
     {:else}
-      <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-base text-ink/80">
+      <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-base text-[var(--ink-2)]">
         <p>이 화면에서는 유튜브 영상과 영상 파일 주소만 재생합니다. 다른 사이트의 영상은 앱에서 열어 주세요.</p>
       </div>
     {/if}
   </div>
 
-  <Overlay pageUrl={url} {title} mediaUrl={shown.kind === 'video' ? url : null} {timeMs} {durationMs} {video} embed={shown.kind === 'youtube' ? embedPlayer : undefined} {prepare} remote={inApp()} initial={job} {onjob} {onplaying} />
+  <Overlay
+    pageUrl={url}
+    {title}
+    mediaUrl={shown.kind === 'video' ? url : null}
+    {timeMs}
+    {durationMs}
+    {video}
+    embed={shown.kind === 'youtube' ? embedPlayer : undefined}
+    {prepare}
+    remote={inApp()}
+    initial={job}
+    {docked}
+    {externalExplainer}
+    {readerMode}
+    {onjob}
+    {onplaying}
+    {onoverlay}
+  />
 </div>
