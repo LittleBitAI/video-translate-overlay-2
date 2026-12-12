@@ -442,8 +442,12 @@ test('the desktop companion centers its reader and collapses against the bottom 
   flushSync();
   expect(shell.getBoundingClientRect().toJSON()).toEqual(expanded.toJSON());
   await page.viewport(375, 812);
-  await vi.waitFor(() => expect(shell.getBoundingClientRect().width).toBe(375));
-  expect(shell.getBoundingClientRect().height).toBeLessThanOrEqual(812 * 0.82 + 1);
-  expect(shell.getBoundingClientRect().bottom).toBe(812);
+  // The desktop shell also fills a narrow viewport before the media query switches to the sheet.
+  await vi.waitFor(() => {
+    const phone = shell.getBoundingClientRect();
+    expect(phone.width).toBe(375);
+    expect(phone.height).toBeLessThanOrEqual(812 * 0.82 + 1);
+    expect(phone.bottom).toBe(812);
+  });
   expect($(root, '#vto-follow-up')).toBeTruthy();
 });
