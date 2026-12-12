@@ -85,6 +85,7 @@
     alive: () => !!frame?.isConnected,
   };
   function fromYoutube(e: MessageEvent) {
+    if (!frame || e.source !== frame.contentWindow) return;
     if (e.origin !== 'https://www.youtube-nocookie.com' || typeof e.data !== 'string') return;
     let m: any;
     try {
@@ -97,14 +98,15 @@
     if (typeof info.duration === 'number' && info.duration > 0) durationMs = info.duration * 1000;
     if (typeof info.videoData?.title === 'string') title = info.videoData.title;
     if (typeof info.playerState === 'number') yt.playing = info.playerState === 1;
-    if (typeof info.currentTime === 'number' && frame) {
+    if (Number.isFinite(info.currentTime)) {
+      timeMs = info.currentTime * 1000;
+      yt = { ...yt, at: performance.now(), ms: timeMs };
       embedReady = true;
-      yt = { ...yt, at: performance.now(), ms: info.currentTime * 1000 };
     }
   }
   addEventListener('message', fromYoutube);
   const ytTicker = setInterval(() => {
-    if (shown.kind === 'youtube' && embed) timeMs = yt.playing ? yt.ms + (performance.now() - yt.at) : yt.ms;
+    if (embedReady) timeMs = yt.playing ? yt.ms + (performance.now() - yt.at) : yt.ms;
   }, 100);
 
   /** Seek playback when a cue card in the lecture script dock is clicked. */
@@ -188,7 +190,8 @@
     {canSeek}
     {durationMs}
     {video}
-    embed={shown.kind === 'youtube' ? embedPlayer : undefined}
+    preview={shown.kind === 'youtube' && !inApp() && !embed}
+    embed={frame && embedReady ? embedPlayer : undefined}
     {prepare}
     remote={inApp()}
     initial={job}

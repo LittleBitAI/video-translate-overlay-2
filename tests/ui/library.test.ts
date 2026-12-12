@@ -164,3 +164,29 @@ test('processing videos show their site, their address in edit mode, and disable
   await vi.waitFor(() => expect(button(root,'영상 삭제').disabled).toBe(true));
   expect(text(root)).toContain(video.page_url);
 });
+
+test.each([['match', 2], ['absent', 0]] as const)('editing suspends the browse filter %s and moves adjacent entries in full order', async (query, count) => {
+  const videos = ['Match one', 'Middle', 'Match three'].map((title, i) => ({ ...video, title, video_key: String(i) }));
+  const entries = ['0', '1', '2'];
+  api(c => {
+    if (c.path !== '/library/data') return [404, {}];
+    if (c.method === 'GET') return [200, { videos, playlists: [{ id: 'p', name: 'Topic', entries }] }];
+    expect(c.body).toMatchObject({ action: 'move_entry', video_key: '0', playlist_id: 'p', delta: 1 });
+    entries.splice(0, 2, '1', '0');
+    return [200, { changed: true }];
+  });
+  const root = open('/library');
+  const order = () => $$(root, 'li[data-video-key]').map(el => el.dataset.videoKey);
+  await vi.waitFor(() => expect(row(root, 'Topic')).toBeTruthy());
+  row(root, 'Topic').click();
+  await vi.waitFor(() => expect(order()).toHaveLength(3));
+  type($(root, 'input[type="search"]'), query);
+  await vi.waitFor(() => expect(order()).toHaveLength(count));
+  button(root, '편집').click();
+  await vi.waitFor(() => expect(order()).toEqual(['0', '1', '2']));
+  $(root, '[aria-label="Match one 영상 아래로"]')!.click();
+  await vi.waitFor(() => expect(order()).toEqual(['1', '0', '2']));
+  button(root, '완료').click();
+  await vi.waitFor(() => expect(order()).toHaveLength(count));
+  expect(($(root, 'input[type="search"]') as HTMLInputElement).value).toBe(query);
+});

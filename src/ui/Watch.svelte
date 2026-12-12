@@ -1,7 +1,8 @@
 <!-- S1 `/`: open a video by its address, then 영상감지 on the overlay over it,
      its progress and cost while the job runs, and its subtitles once it is ready. -->
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { inApp, request } from './api';
   import Nav from './Nav.svelte';
   import type { ExplainerRef, Job, OverlayState } from './Overlay.svelte';
@@ -23,7 +24,7 @@
   let opening = $state(false);
   let addressError = $state('');
   let generation = 0;
-  let owner: number | undefined;
+  let owner = $state<number>();
   let refreshPending = false;
   /** The app's ready notice for a video, while this screen is open (the OS one is shown too). */
   let readyNotice = $state<{ text: string; url: string } | null>(null);
@@ -72,6 +73,30 @@
     return overlayState.cues.slice(start, start + 3);
   });
 
+  const desktop = new MediaQuery('min-width: 768px');
+
+  // A history selection made during subtitle loading belongs to this lecture.
+  $effect(() => {
+    if (railTab !== 'history' || readerState.open) return;
+    if (!desktop.current) {
+      railTab = 'summary';
+      return;
+    }
+    const reader = railExplainer;
+    if (overlayState?.ready && overlayState.videoKey && reader) untrack(() => reader.history());
+  });
+
+  function resetStudy() {
+    // Dismiss while the outgoing host is still available to close and flush its reader.
+    railExplainer?.dismiss();
+    railTab = 'summary';
+    readerState = { open: false, mode: 'select', expanded: true };
+    overlayState = null;
+    stageJob = null;
+    playing = false;
+    stageMeta = { title: '', durationMs: 0 };
+  }
+
   function switchTab(tab: 'summary' | 'explain' | 'history') {
     if (tab === 'summary') {
       if (readerState.open) railExplainer?.closePanel();
@@ -79,23 +104,14 @@
       return;
     }
     if (tab === 'explain') {
-      if (overlayState?.ready && overlayState.videoKey) {
-        if (readerState.open && readerState.mode === 'history') railExplainer?.closePanel();
-        railExplainer?.selectCurrent();
-      } else {
-        if (readerState.open) railExplainer?.closePanel();
-      }
+      if (readerState.open && readerState.mode !== 'history') return;
+      if (readerState.open) railExplainer?.closePanel();
+      if (!inApp() && overlayState?.ready && overlayState.videoKey) railExplainer?.selectCurrent();
       railTab = 'explain';
       return;
     }
-    if (tab === 'history') {
-      if (overlayState?.ready && overlayState.videoKey) {
-        railExplainer?.history();
-      } else if (readerState.open) {
-        railExplainer?.closePanel();
-      }
-      railTab = 'history';
-    }
+    if (readerState.open) railExplainer?.history();
+    else railTab = 'history';
   }
 
   /** P9; `quiet` keeps what is shown until it answers. */
@@ -109,7 +125,9 @@
       screen = 'error';
       return;
     }
-    opened = r.body.url ?? null;
+    const next = r.body.url ?? null;
+    if (next !== opened || owner !== r.body.account_generation) resetStudy();
+    opened = next;
     owner = r.body.account_generation;
     openedJob = r.body.job ?? null;
     if (opened && !address) address = gateNext ?? opened;
@@ -154,6 +172,7 @@
     };
     load();
     const accountChanged = () => {
+      resetStudy();
       generation++; opened = null; openedJob = undefined; readyNotice = null;
       address = ''; addressError = ''; opening = false; owner = undefined; load();
     };
@@ -243,7 +262,7 @@
       </div>
     </section>
   {:else if opened}
-    {#key opened}
+    {#key `${owner}:${opened}`}
       <section class="stage-pane" aria-label="영상 재생">
         <Stage
           bind:this={stageRef}
@@ -362,14 +381,14 @@
           <div class="max-md:hidden" class:hidden={activeTab !== 'explain'}>
             <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
               <h2 class="text-[20px] font-bold leading-[1.35]">자막 설명</h2>
-              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">영상 우상단의 설명 버튼을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.</p>
+              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">{inApp() ? '영상 창에서 현재 자막을 선택해 설명을 확인하세요.' : '영상 우상단의 설명 버튼을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.'}</p>
             </div>
           </div>
 
           <div class="max-md:hidden" class:hidden={activeTab !== 'history'}>
             <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
               <h2 class="text-[20px] font-bold leading-[1.35]">설명 기록</h2>
-              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">이 영상에서 설명한 자막이 아직 없습니다. 자막을 선택해 설명을 요청하면 기록이 여기에 모입니다.</p>
+              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">자막이 준비되면 이 영상의 설명 기록을 불러옵니다.</p>
             </div>
           </div>
         </div>

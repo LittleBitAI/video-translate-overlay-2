@@ -80,6 +80,8 @@
     video?: HTMLVideoElement;
     /** A YouTube embed's player, when the stage shows one instead of a <video>. */
     embed?: EmbedPlayer;
+    /** The local browser can show the opening line before playback starts. */
+    preview?: boolean;
     /** Loads the player when it is not yet, and gives its length (0 when it cannot). */
     prepare?: () => Promise<number>;
     /** In the app 영상감지 is on the site's own overlay; this one only follows the job. */
@@ -97,7 +99,7 @@
     onoverlay?: (state: OverlayState) => void;
   };
   let {
-    pageUrl, title = '', mediaUrl = null, timeMs = 0, canSeek = false, durationMs = 0, video, embed, prepare,
+    pageUrl, title = '', mediaUrl = null, timeMs = 0, canSeek = false, durationMs = 0, video, embed, preview = false, prepare,
     remote = false, initial, docked = false, externalExplainer = null, readerMode = 'select',
     onjob, onplaying, onoverlay,
   }: Props = $props();
@@ -162,7 +164,8 @@
   const ready = $derived((job?.stage === 'ready' || job?.stage === 'failed') && cues.length > 0);
   $effect(() => onplaying?.(ready));
   const ad = $derived(mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
-  const cue = $derived(ready && !ad ? findCue(cues, timeMs) : undefined);
+  const canSelect = $derived(!remote && !!(video || embed || preview));
+  const cue = $derived(ready && !remote && !ad ? findCue(cues, timeMs) : undefined);
   /** Counts advertisement transitions: once one happens, a reading session's
    *  pending resume is dead for good, even after the lecture comes back. */
   let adEpoch = $state(0);
@@ -185,6 +188,14 @@
 
   /** The reading session's captured player: this <video>, or the YouTube embed. */
   function beginSession(): PlayerSession | null {
+    // Native playback is owned by the other window and its companion reader.
+    if (remote) return null;
+    // A static opening line cannot pause or resume a player started later.
+    if (preview) return {
+      pause() {}, resume() {}, retire() {},
+      wasPlaying: () => false,
+      alive: () => preview,
+    };
     // An advertisement before this point has already been counted into the epoch.
     const epoch = adEpoch;
     const same = () => adEpoch === epoch && !ad;
@@ -204,7 +215,7 @@
       };
     }
     const e = embed;
-    if (e) {
+    if (e?.alive()) {
       let was = false;
       let dead = false;
       return {
@@ -481,7 +492,7 @@
             class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
               ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
               : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
-            disabled={!cue || readerOpen}
+            disabled={!cue || readerOpen || !canSelect}
             onclick={() => activeExplainer?.selectCurrent()}>설명</button
           >
           <button
@@ -501,7 +512,7 @@
   {#if frozenCue || cue}
     <SelectionBand
       cue={frozenCue ?? cue ?? null}
-      interactive={!remote && ready && !!videoKey}
+      interactive={canSelect && ready && !!videoKey}
       textClass="{line} text-ink {compact ? '!px-2 !py-0.5' : ''}"
       textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
       onfreeze={(c) => {

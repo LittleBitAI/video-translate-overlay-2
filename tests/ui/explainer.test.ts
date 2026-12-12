@@ -1,6 +1,7 @@
 // The shared subtitle-explanation reader on the app-owned watch screen:
 // right-drag selection, the keyboard path, history, follow-ups, costs, visual
 // state, return/close playback and the wide panel vs narrow sheet.
+import { flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../../src/ui/app.css';
@@ -449,9 +450,17 @@ test('the existing YouTube embed path uses the same reader and its own player', 
   await vi.waitFor(() => expect(button(root, '▶ 유튜브 영상 재생')).not.toBeNull());
   button(root, '▶ 유튜브 영상 재생').click();
   await vi.waitFor(() => expect($(root, 'iframe')).not.toBeNull());
+  // A message left over from another frame cannot supply the lecture clock.
+  window.dispatchEvent(new MessageEvent('message', {
+    source: window,
+    origin: 'https://www.youtube-nocookie.com',
+    data: JSON.stringify({ event: 'infoDelivery', info: { currentTime: 12.5 } }),
+  }));
+  flushSync();
   expect($(root, '.cue-card:enabled')).toBeNull();
   // The embed's own player API reports its time, length and state through postMessage.
   window.dispatchEvent(new MessageEvent('message', {
+    source: root.querySelector('iframe')!.contentWindow,
     origin: 'https://www.youtube-nocookie.com',
     data: JSON.stringify({ event: 'infoDelivery', info: { duration: 60, currentTime: 12.5, playerState: 1, videoData: { title: 'Attention' } } }),
   }));

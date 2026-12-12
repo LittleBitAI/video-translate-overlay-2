@@ -349,3 +349,23 @@ test('phone edit mode puts metadata beside the thumbnail and keeps both sets of 
   }
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
 });
+
+test.each([768, 1221, 1280, 1440, 1920])('at %i px playlist edit actions leave room for the video metadata', async width => {
+  await page.viewport(width, 900);
+  serve();
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  row(root, 'Systems').click();
+  button(root, '편집').click();
+  await vi.waitFor(() => expect($(root, '.video-meta')).toBeTruthy());
+  for (const card of cards(root)) {
+    const rect = (selector: string) => $(card, selector)!.getBoundingClientRect();
+    const thumb = rect('.video-thumb'), meta = rect('.video-meta'), actions = rect('.video-actions');
+    expect(meta.left).toBeGreaterThan(thumb.right);
+    expect(meta.width).toBeGreaterThanOrEqual(120);
+    for (const selector of ['[data-title]', '.video-url', '.video-sub']) expect(rect(selector).width).toBeGreaterThanOrEqual(120);
+    expect(actions.top >= Math.max(meta.bottom, thumb.bottom) || actions.left >= meta.right).toBe(true);
+    expect(actions.right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+  }
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+});

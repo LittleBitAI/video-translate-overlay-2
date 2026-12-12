@@ -109,3 +109,48 @@ test('settings checks and removes only the YouTube Data API key', async () => {
   expect(text(root)).toContain('••••1111');
   expect(calls.filter(c => c.path === '/settings/youtube-key').map(c => c.method)).toEqual(['PUT', 'DELETE']);
 });
+
+test.each(['add', 'edit', 'reopen', 'account'])('a pending recommended entry refreshes only its owning library after switching to %s', async mode => {
+  let saved = false, changedAccount = false;
+  let finish!: () => void;
+  api(c => {
+    if (c.path === pathway) return [200, { ...base, last: { ...base, cards: saved ? [] : [card], cost_krw: 4 } }];
+    if (c.path !== '/library/data') return [404, {}];
+    if (c.method === 'POST') return new Promise(resolve => { finish = () => {
+      saved = true;
+      resolve([200, { changed: true }]);
+    }; });
+    if (changedAccount) return [200, { videos: [], playlists: [], account_generation: 8 }];
+    if (!saved) return [200, library];
+    return [200, { ...library, videos: [{ video_key: card.video_id, title: card.title, page_url: 'https://example.org/one' }],
+      playlists: [{ ...library.playlists[0], entries: [card.video_id] }] }];
+  });
+  const root = open('/library');
+  await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
+  choose(root);
+  await vi.waitFor(() => expect(button(recommendation(root), '재생목록에 추가')).toBeTruthy());
+  button(recommendation(root), '재생목록에 추가').click();
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  if (mode === 'account') {
+    changedAccount = true;
+    window.dispatchEvent(new Event('vto-account-changed'));
+    await vi.waitFor(() => expect(text(root)).not.toContain('Attention'));
+    finish();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(calls.filter(c => c.path === '/library/data' && c.method === 'GET')).toHaveLength(2);
+    expect(text(root)).not.toContain('Attention');
+    return;
+  }
+  button(root, mode === 'edit' ? '편집' : '추가').click();
+  await vi.waitFor(() => expect(recommendation(root)).toBeNull());
+  if (mode === 'reopen') {
+    button(root, '닫기').click();
+    await vi.waitFor(() => expect(button(recommendation(root), '재생목록에 추가').disabled).toBe(true));
+  }
+  finish();
+  await vi.waitFor(() => expect(button(root, 'Attention 영상 1개')).toBeTruthy());
+  if (mode !== 'reopen') button(root, mode === 'edit' ? '완료' : '닫기').click();
+  await vi.waitFor(() => expect($(root, '[aria-label="Attention tutorial 영상 열기"]')).toBeTruthy());
+  await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 0개'));
+  expect(calls.filter(c => c.method === 'POST')).toHaveLength(1);
+});

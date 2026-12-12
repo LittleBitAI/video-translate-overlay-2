@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { request, won } from './api';
+  import { request, won, type Reply } from './api';
   import { go } from './router.svelte';
   import Thumb from './Thumb.svelte';
 
@@ -12,8 +12,10 @@
   type Last = { summarized: number; left_out: number; cost_krw: number; cards?: Card[]; failure?: string; previous?: { cards: Card[] } };
   type Snapshot = { pending: boolean; guidance: string | null; summarized: number; left_out: number; last: Last | null };
 
-  let { playlistId, owner, locked, onadded, oncount }: {
-    playlistId: string; owner?: number; locked: boolean; onadded: () => void; oncount?: (count: number) => void;
+  let { playlistId, owner, locked, onadd, oncount }: {
+    playlistId: string; owner?: number; locked: boolean;
+    onadd: (playlistId: string, ticket: number | undefined, pageUrl: string, title: string) => Promise<Reply>;
+    oncount?: (count: number) => void;
   } = $props();
   let snapshot = $state<Snapshot>();
   let running = $state(false);
@@ -81,9 +83,7 @@
     pendingCard = card.video_id;
     cardError = '';
     const r = action === 'add'
-      ? await request('POST', '/library/data', {
-          ...ids(), action: 'add_entry', page_url: url(card.video_id), title: card.title,
-        })
+      ? await onadd(playlistId, accountTicket, url(card.video_id), card.title)
       : await request('POST', endpoint, { ...ids(), recommendation_action: 'dismiss', video_id: card.video_id });
     if (mine !== sequence) return;
     pendingCard = '';
@@ -91,8 +91,7 @@
       cardError = r.body?.message ?? '변경하지 못했습니다. 다시 시도해 주세요.';
       return;
     }
-    if (action === 'add') onadded();
-    await load();
+    if (action === 'dismiss') await load();
   }
 
   onMount(() => { accountTicket = owner; load(); });

@@ -4,7 +4,7 @@
      wait behind 편집; adding waits behind 추가. -->
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
+  import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { request } from './api';
   import { go } from './router.svelte';
   import Nav from './Nav.svelte';
@@ -39,6 +39,8 @@
   let root = $state<HTMLElement>();
   let drag = $state<{ kind: 'playlist'|'entry'; key: string; over: string } | null>(null);
   let recCount = $state(0);
+  let recommendationRevision = $state(0);
+  let pendingAdds = $state(new SvelteSet<string>());
 
   const wide = new MediaQuery('min-width: 768px');
   const open = $derived(selected);
@@ -46,7 +48,7 @@
   const byKey = $derived(new Map(videos.map(v => [v.video_key, v])));
   const members = (p: Playlist) => p.entries.map(k => byKey.get(k)).filter((v): v is Video => !!v);
   const listed = $derived(playlist ? members(playlist) : videos);
-  const visible = $derived(listed.filter(v => `${v.title} ${v.page_url}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())));
+  const visible = $derived(editing ? listed : listed.filter(v => `${v.title} ${v.page_url}`.toLocaleLowerCase().includes(search.toLocaleLowerCase())));
   const savedSubCount = $derived(videos.filter(v => v.saved).length);
 
   async function load() {
@@ -59,11 +61,33 @@
     if (r.status !== 200) { screen = 'error'; error = r.body?.message ?? '보관함을 불러오지 못했습니다.'; return; }
     videos = r.body.videos;
     playlists = r.body.playlists;
+    if (owner !== r.body.account_generation) pendingAdds = new SvelteSet();
     owner = r.body.account_generation;
     accountEmail = typeof r.body.account_email === 'string' ? r.body.account_email : null;
     legacyAvailable = r.body.legacy_available === true;
     if (selected && !playlists.some(p => p.id === selected)) selected = '';
     screen = 'ready';
+  }
+
+  function refresh() {
+    if (busy) refreshPending = true;
+    else load();
+  }
+
+  // Adding a card changes the library even if the recommendation panel has closed.
+  async function addRecommendation(playlistId: string, ticket: number | undefined, pageUrl: string, title: string) {
+    const pending = pendingAdds;
+    pending.add(playlistId);
+    const result = await request('POST', '/library/data', {
+      action: 'add_entry', playlist_id: playlistId, account_generation: ticket, page_url: pageUrl, title,
+    });
+    if (retired || pending !== pendingAdds || ticket !== owner) return result;
+    pending.delete(playlistId);
+    if (result.status === 200) {
+      if (selected === playlistId) recommendationRevision++;
+      refresh();
+    }
+    return result;
   }
 
   async function change(action: Record<string, unknown>) {
@@ -169,8 +193,8 @@
 
   onMount(() => {
     document.title = '보관함 · 영상 번역 오버레이';
-    const refresh = () => { if (busy) refreshPending = true; else load(); };
     const accountChanged = () => {
+      pendingAdds = new SvelteSet();
       generation++; busy = false; confirmation = null; importing = false;
       videos = []; playlists = []; selected = ''; owner = undefined;
       legacyAvailable = false; accountEmail = null; error = ''; screen = 'loading'; load();
@@ -358,7 +382,7 @@
 {/snippet}
 
 {#snippet emptyList()}
-  <p class="rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-1)] p-6 text-base text-[var(--ink-2)]">{search ? '일치하는 영상이 없습니다.' : playlist ? '이 재생목록은 비어 있습니다. 추가를 눌러 저장 영상이나 링크를 넣으세요.' : '아직 저장한 영상이 없습니다. 영상을 열고 영상감지를 누르거나, 추가에서 재생목록을 만들어 링크를 넣으세요.'}</p>
+  <p class="rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-1)] p-6 text-base text-[var(--ink-2)]">{!editing && search ? '일치하는 영상이 없습니다.' : playlist ? '이 재생목록은 비어 있습니다. 추가를 눌러 저장 영상이나 링크를 넣으세요.' : '아직 저장한 영상이 없습니다. 영상을 열고 영상감지를 누르거나, 추가에서 재생목록을 만들어 링크를 넣으세요.'}</p>
 {/snippet}
 
 {#snippet videoEditList()}
@@ -558,8 +582,8 @@
             <h3 class="sub-head">저장된 영상 <span class="count-chip">{visible.length}</span></h3>
             {@render videoBrowseList(true)}
           </section>
-          {#key playlist.id}
-            <Recommendations playlistId={playlist.id} {owner} locked={busy} onadded={() => load()} oncount={(c) => (recCount = c)} />
+          {#key `${owner}:${playlist.id}:${recommendationRevision}`}
+            <Recommendations playlistId={playlist.id} {owner} locked={busy || pendingAdds.has(playlist.id)} onadd={addRecommendation} oncount={(c) => (recCount = c)} />
           {/key}
         {:else}
           <div class="primary-shelf">
@@ -1250,7 +1274,8 @@
     align-items: center;
     gap: 16px;
     min-width: 0;
-    flex: 1;
+    /* Reserve the handle, thumbnail, gaps and a readable text column before fitting actions. */
+    flex: 1 1 400px;
   }
   .video-thumb {
     position: relative;
@@ -1498,6 +1523,7 @@
       overflow: hidden;
     }
     .video-info {
+      flex: none;
       display: grid;
       grid-template-columns: 96px minmax(0, 1fr);
       align-items: start;
