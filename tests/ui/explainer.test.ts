@@ -621,6 +621,50 @@ test.each([
   expect(creates()).toHaveLength(mode === 'conversation' ? 1 : 0);
 });
 
+test.each(['collapsed history', 'expanded history', 'saved conversation'])('a subtitle drag leaves playback and the live script untouched in %s', async mode => {
+  const saved = view();
+  const { root, video } = await ready(c => {
+    if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: saved.cost_krw }] }];
+    if (c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    return [404, {}];
+  }, 1920, 1080, [CUE, NEXT]);
+  const { pause, setPlaying } = playback(video);
+  const tools = $(root, '.video-stage')!;
+  button(tools, '기록').click();
+  await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
+  if (mode === 'saved conversation') {
+    $(root, '.vto-history-item')!.click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  } else if (mode === 'collapsed history') {
+    $(tools, '[aria-label="설명 접기"]')!.click();
+    flushSync();
+    expect($(tools, '[aria-label="설명 펼치기"]')).toBeTruthy();
+  }
+
+  const band = () => $(root, '[data-feature="watch-subtitles"]');
+  rightDrag(band()!, 2, 6);
+  setPlaying(true);
+  video.dispatchEvent(new Event('play'));
+  video.currentTime = 18.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
+  expect(text($(root, '.cue-card.active .cue-card-text')!)).toBe(NEXT.text_ko);
+  video.currentTime = 24;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()).toBeNull());
+  expect($(root, '.cue-card.active')).toBeNull();
+  expect(pause).not.toHaveBeenCalled();
+  expect(creates()).toHaveLength(0);
+  if (mode === 'collapsed history') {
+    video.currentTime = 18.5;
+    video.dispatchEvent(new Event('timeupdate'));
+    await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
+    button(tools, '설명').click();
+    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(NEXT.text_ko));
+    expect(pause).toHaveBeenCalledTimes(1);
+  }
+});
+
 test.each(['rail', 'player', 'drag', 'embed'])('resuming playback releases the band and script but keeps the collapsed reader selection via %s', async source => {
   const fixture = source === 'embed' ? await readyEmbed(false) : await ready(() => [200, view()], 1920, 1080, [CUE, NEXT]);
   const { root } = fixture;

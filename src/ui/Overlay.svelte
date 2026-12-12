@@ -543,6 +543,7 @@
       textClass="{line} text-ink {compact ? '!px-2 !py-0.5' : ''}"
       textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
       onfreeze={(c) => {
+        if (readerOpen) return false;
         const ok = activeExplainer?.press(c) ?? false;
         if (ok) pin = { cue: c };
         return ok;

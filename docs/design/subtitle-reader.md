@@ -79,8 +79,10 @@ then keeps the answer readable but leaves playback paused.
   version that arrives mid-gesture then answers `stale_version` instead of
   charging for offsets against different wording.
 - One `submissionId()` is minted per gesture. The backend's duplicate rule
-  answers the first request for the same id; the reader also refuses a second
-  gesture while a session is open, so a repeated delivery cannot spend twice.
+  answers the first request for the same id. A second gesture cannot start
+  during a session. While the reader is open, even in collapsed History
+  without a captured player, a drag cannot pause playback or freeze the cue.
+  The explicit explanation button can still switch from History to selection.
 - The hit test of browsers' caret API needs the line to be hit-testable. A
   host whose overlay inherits `pointer-events: none` (so a left click reaches
   its player) turns pointers back on for the line for the duration of the
