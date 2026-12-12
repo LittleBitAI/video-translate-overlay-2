@@ -130,6 +130,7 @@
         action({ action: 'pause', player, navigation, reading, page: companionPage });
       },
       alive() { return !dead && same(); },
+      playing: () => !!report?.playing,
       wasPlaying() { return was; },
       resume() {
         if (!dead && was && same()) action({ action: 'play', player, navigation, reading, page: companionPage });
@@ -198,7 +199,7 @@
       report = null;
       return;
     }
-    if (readerOpen && session && !session.alive()) session.retire();
+    if (readerOpen && session && (!session.alive() || (previous?.playing === false && next.playing))) session.retire();
     const action = next.action;
     // An opener that cannot show the reader (no cue to freeze, a retired
     // account) gives the companion back to the app instead of leaving an

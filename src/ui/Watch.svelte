@@ -343,10 +343,7 @@
               bind:this={railExplainer}
               host={overlayState.host}
               dock="rail"
-              onclosed={() => {
-                overlayState?.clearFrozen();
-                railTab = 'summary';
-              }}
+              onclosed={() => (railTab = 'summary')}
               onstate={(s) => (readerState = s)}
             />
           {/key}

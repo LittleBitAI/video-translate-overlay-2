@@ -125,7 +125,7 @@
     next.pause();
     session = next;
     pressedIdentity = { key, digest };
-    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keyboardCue = cue;
     selection = null;
     resetPhrase();
@@ -155,7 +155,7 @@
     resetPhrase();
     open = true;
     generation++;
-    host.expanded(true);
+    host.expanded(true, which === 'select' ? keyboardCue : null);
     tick().then(() => closeButton?.focus());
   }
 
@@ -164,10 +164,15 @@
   export function selectCurrent(): boolean {
     if (open && mode !== 'history') return true;
     const cue = host.currentCue();
-    if (!cue) return false;
+    if (!cue || retired) return false;
+    // Only an uninterrupted pause can carry its original Return behavior through history.
+    if (session && (!session.alive() || session.playing())) {
+      session.retire();
+      session = null;
+      pressedIdentity = null;
+    }
     if (session) {
-      // Rebuild the selector after history without pausing the same player a second time.
-      if (!session.alive() || !pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
+      if (!pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
       keyboardCue = cue;
       selection = null;
     } else if (!press(cue)) return false;
@@ -233,7 +238,7 @@
     resetPhrase();
     visualStates = {};
     visualNotice = '';
-    if (wasOpen) host.expanded(false);
+    if (wasOpen) host.expanded(false, null);
     if (!silent) {
       const back = previousFocus;
       previousFocus = null;

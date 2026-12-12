@@ -54,7 +54,6 @@
     videoKey: string | undefined;
     active: boolean;
     readerOpen: boolean;
-    clearFrozen: () => void;
     detect: () => void;
   };
 </script>
@@ -77,6 +76,7 @@
     mediaUrl?: string | null;
     /** Where the stage's player is and how long it plays, in ms (0: not known yet). */
     timeMs?: number;
+    playEpoch?: number;
     canSeek?: boolean;
     durationMs?: number;
     video?: HTMLVideoElement;
@@ -101,7 +101,7 @@
     onoverlay?: (state: OverlayState) => void;
   };
   let {
-    pageUrl, title = '', mediaUrl = null, timeMs = 0, canSeek = false, durationMs = 0, video, embed, preview = false, prepare,
+    pageUrl, title = '', mediaUrl = null, timeMs = 0, playEpoch = 0, canSeek = false, durationMs = 0, video, embed, preview = false, prepare,
     remote = false, initial, docked = false, externalExplainer = null, readerMode = 'select',
     onjob, onplaying, onoverlay,
   }: Props = $props();
@@ -195,12 +195,14 @@
     // A static opening line cannot pause or resume a player started later.
     if (preview) return {
       pause() {}, resume() {}, retire() {},
+      playing: () => false,
       wasPlaying: () => false,
       alive: () => preview,
     };
     // An advertisement before this point has already been counted into the epoch.
     const epoch = adEpoch;
-    const same = () => adEpoch === epoch && !ad;
+    const playback = playEpoch;
+    const same = () => adEpoch === epoch && !ad && playEpoch === playback;
     const el = video;
     if (el) {
       let was = false;
@@ -211,6 +213,7 @@
           try { el.pause(); } catch { /* already gone */ }
         },
         alive() { return !dead && el.isConnected && video === el && same(); },
+        playing: () => !el.paused,
         wasPlaying() { return was; },
         resume() { if (!dead && was && el.isConnected && video === el && same()) el.play().catch(() => {}); },
         retire() { dead = true; },
@@ -223,6 +226,7 @@
       return {
         pause() { was = e.playing(); e.pause(); },
         alive() { return !dead && e.alive() && same(); },
+        playing: () => e.playing(),
         wasPlaying() { return was; },
         resume() { if (!dead && was && e.alive() && same()) e.play(); },
         retire() { dead = true; },
@@ -238,7 +242,10 @@
     currentCue: () => (cue ?? null),
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin: beginSession,
-    expanded: (open) => (readerOpen = open),
+    expanded(open, selected) {
+      readerOpen = open;
+      frozenCue = preview ? null : selected;
+    },
     openSettings: () => go('/preferences'),
   };
 
@@ -255,7 +262,6 @@
       videoKey,
       active,
       readerOpen,
-      clearFrozen: () => { frozenCue = null; },
       detect,
     });
   });
@@ -552,7 +558,7 @@
 
   {#if !docked}
     {#key readerKey}
-      <Explainer bind:this={localExplainer} {host} onclosed={() => (frozenCue = null)} />
+      <Explainer bind:this={localExplainer} {host} />
     {/key}
   {/if}
 </div>

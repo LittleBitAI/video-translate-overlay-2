@@ -30,8 +30,8 @@ A host passes an `ExplainerHost`:
   a remote page: the backend resolves the selected range from the stored
   version.
 - `begin()` — a `PlayerSession` for the player the selection was made on.
-- `expanded(open)` — the reader opened or closed and the host may resize its
-  selection surface.
+- `expanded(open, selected)` — Watch pins the selected cue in the subtitle band
+  and script. History and close release it. The companion resizes its selection surface.
 - `openSettings()` — opens the app's settings screen where it lives: the watch
   screen moves its own router, and the companion asks the app's screens
   window. The reader shows this action when an explanation is refused for a
@@ -42,7 +42,8 @@ A `PlayerSession` is the only playback authority the reader has:
 ```ts
 type PlayerSession = {
   pause(): void;          // pauses and records whether it was playing
-  alive(): boolean;       // the same player, no ad transition since, not replaced
+  alive(): boolean;       // same player and pause, no intervening ad or playback
+  playing(): boolean;     // current playback reported by the captured player
   wasPlaying(): boolean;  // refined while the pause lands
   resume(): void;         // only from Return to video
   retire(): void;         // navigation, account change, ad, replacement
@@ -86,8 +87,11 @@ then keeps the answer readable but leaves playback paused.
   freezes the current cue and opens the same reader with a readonly textarea
   of that cue, `선택한 부분 설명` and `자막 전체 설명`. Offsets are the
   textarea's own UTF-16 `selectionStart`/`selectionEnd`; no pointer is needed.
-  The action is 44 px high and disabled while no cue is under the clock or the
-  reader is open.
+  The 44 px phone action stays disabled without a current cue. Watch enables
+  selection from history when a cue and player are available.
+  An uninterrupted pause keeps its original Return behavior. A preview replaced
+  by an iframe or playback restarted from the player controls requires a fresh
+  capture. Returning to selection always uses the cue at the current clock.
 
 ## What the reader shows
 

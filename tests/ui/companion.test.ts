@@ -188,6 +188,24 @@ test('each selection on the same player names its own reading session', async ()
   expect(readings[1]).toBeGreaterThan(readings[0]);
 });
 
+test('a companion selection after resumed playback uses a fresh pause and ignores the old acknowledgement', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  const actions = (action: string) => calls.filter(c => c.path === '/companion/action' && c.body.action === action).map(c => c.body);
+  send(report({ action: 'open_select', playing: false }));
+  const [first] = actions('pause');
+  send(report({ action: 'open_history', playing: false }));
+  send(report({ action: 'open_select', playing: true, cue_seq: OTHER.seq, cue_text: OTHER.text_ko, cue_start_ms: OTHER.start_ms, cue_end_ms: OTHER.end_ms }));
+  expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(OTHER.text_ko);
+  expect(actions('pause')).toHaveLength(2);
+  const second = actions('pause')[1];
+  expect(second.reading).toBeGreaterThan(first.reading);
+  send(report({ playing: false, reading: first.reading, page: first.page, was_playing: false }));
+  button(root, '영상으로 돌아가기').click();
+  expect(actions('play')).toMatchObject([{ reading: second.reading, page: second.page }]);
+});
+
 test('the pressed subtitle version is submitted even when a report names a replacement', async () => {
   serve();
   const root = openCompanion();

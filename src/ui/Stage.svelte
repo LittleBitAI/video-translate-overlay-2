@@ -43,6 +43,8 @@
 
   const shown = $derived(stageKind(url));
   let timeMs = $state(0);
+  // A manual play followed by pause supersedes the reader's earlier pause.
+  let playEpoch = $state(0);
   let durationMs = $state(0);
   let title = $state('');
 
@@ -97,7 +99,10 @@
     if (!info || (m.event !== 'infoDelivery' && m.event !== 'initialDelivery')) return;
     if (typeof info.duration === 'number' && info.duration > 0) durationMs = info.duration * 1000;
     if (typeof info.videoData?.title === 'string') title = info.videoData.title;
-    if (typeof info.playerState === 'number') yt.playing = info.playerState === 1;
+    if (typeof info.playerState === 'number') {
+      if (info.playerState === 1 && !yt.playing) playEpoch++;
+      yt.playing = info.playerState === 1;
+    }
     if (Number.isFinite(info.currentTime)) {
       timeMs = info.currentTime * 1000;
       yt = { ...yt, at: performance.now(), ms: timeMs };
@@ -154,7 +159,7 @@
         preload="metadata"
         class="absolute inset-0 h-full w-full"
         ontimeupdate={track}
-        onplay={track}
+        onplay={() => { playEpoch++; track(); }}
         onpause={track}
         onseeked={track}
         onloadedmetadata={track}
@@ -187,6 +192,7 @@
     {title}
     mediaUrl={shown.kind === 'video' ? url : null}
     {timeMs}
+    {playEpoch}
     {canSeek}
     {durationMs}
     {video}
