@@ -1,4 +1,4 @@
-param([ValidateSet('both', 'android', 'windows')][string]$Platform = 'both')
+param([ValidateSet('both', 'android', 'windows')][string]$Platform = 'both', [switch]$Prepare)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -17,6 +17,24 @@ $notes = "docs/releases/$version.md"
 if (!(Test-Path -LiteralPath $notes)) { throw "Missing feature notes: $notes" }
 $notesText = Get-Content -LiteralPath $notes -Raw
 if (!$notesText.Contains('<!-- vto-approved:v1 -->') -or !$notesText.Contains('## Features')) { throw 'Missing approval convention in prepared notes' }
+if ($Prepare) {
+    if ($env:RELEASE_PLATFORM -notin @('both', 'android', 'windows') -or $version -ne $env:RELEASE_VERSION) {
+        throw 'Release platform or version does not match the requested build'
+    }
+    $Platform = $env:RELEASE_PLATFORM
+    if ($Platform -ne 'android' -and !$env:VTO_GOOGLE_DESKTOP_CLIENT_JSON) {
+        $env:VTO_GOOGLE_DESKTOP_CLIENT_JSON = Join-Path $env:RELEASE_REPO 'artifacts/google-oauth/desktop-client.json'
+    }
+    if ($Platform -ne 'android' -and !(Test-Path -LiteralPath $env:VTO_GOOGLE_DESKTOP_CLIENT_JSON -PathType Leaf)) {
+        throw 'Windows requires the registered desktop OAuth client. See docs/design/google-auth-setup.md.'
+    }
+    if (!$env:LIBCLANG_PATH) {
+        $clang = Get-ChildItem "$env:LOCALAPPDATA/Programs/Python/*/Lib/site-packages/clang/native/libclang.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($clang) { $env:LIBCLANG_PATH = $clang.DirectoryName }
+    }
+    Run 'npm.cmd' @('ci', '--prefer-offline', '--no-audit', '--no-fund')
+    Run 'npm.cmd' @('run', 'build')
+}
 $output = Join-Path $PWD "artifacts/releases/$version"
 if ((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -Force | Select-Object -First 1)) {
     throw "Release output must be empty: $output. Archive the previous candidate before rebuilding; platform-only runs never reuse its artifacts."
