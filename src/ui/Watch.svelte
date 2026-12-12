@@ -104,8 +104,8 @@
     }
     if (tab === 'explain') {
       if (readerState.open && readerState.mode !== 'history') return;
-      if (readerState.open) railExplainer?.closePanel();
-      if (!inApp() && overlayState?.ready && overlayState.videoKey) railExplainer?.selectCurrent();
+      const selected = !inApp() && overlayState?.ready && overlayState.videoKey && railExplainer?.selectCurrent();
+      if (!selected && readerState.open) railExplainer?.closePanel();
       railTab = 'explain';
       return;
     }

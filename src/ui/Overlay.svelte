@@ -38,6 +38,8 @@
     selectCurrent(): boolean;
     history(): boolean;
     closePanel(): void;
+    desktopExpanded(): boolean | undefined;
+    toggleSheet(): void;
   };
 
   export type OverlayState = {
@@ -462,6 +464,21 @@
   {/if}
 {/snippet}
 
+{#snippet readerToggle()}
+  {@const expanded = externalExplainer?.desktopExpanded()}
+  {#if expanded !== undefined}
+    <button
+      type="button"
+      class="pointer-events-auto inline-flex size-[34px] shrink-0 items-center justify-center rounded-[8px] text-[var(--primary-text)] hover:bg-ink/12"
+      aria-label={expanded ? '설명 접기' : '설명 펼치기'}
+      aria-expanded={expanded}
+      onclick={() => externalExplainer?.toggleSheet()}
+    >
+      <svg class:rotate-180={!expanded} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  {/if}
+{/snippet}
+
 <div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between {compact ? 'gap-1 p-1' : 'gap-2 p-3.5 max-md:p-2'}">
   <div class="flex items-start justify-end gap-2.5 max-md:items-center max-md:gap-1.5">
     {#if areaWidth >= 480 || readyInline}
@@ -469,6 +486,7 @@
     {/if}
 
     {#if remote}
+      {@render readerToggle()}
       {#if !active && !ready && look !== 'checking'}
         <p class="max-w-[50%] rounded-full border border-ink/16 bg-[#0c1016]/80 px-3 py-1 text-sm text-[var(--ink-2)] backdrop-blur-md">영상 창의 영상감지 버튼을 누르세요</p>
       {/if}
@@ -492,7 +510,7 @@
             class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
               ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
               : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
-            disabled={!cue || readerOpen || !canSelect}
+            disabled={!cue || !canSelect || (readerOpen && readerMode !== 'history')}
             onclick={() => activeExplainer?.selectCurrent()}>설명</button
           >
           <button
@@ -505,6 +523,7 @@
             onclick={() => activeExplainer?.history()}>기록</button
           >
         {/if}
+        {@render readerToggle()}
       </div>
     {/if}
   </div>

@@ -527,9 +527,72 @@ test('a narrow portrait window uses an expandable reader drawer', async () => {
   expect(box.width).toBeLessThanOrEqual(384);
 });
 
-test('a wide landscape window renders the reader as a side panel without a sheet handle', async () => {
-  const { root } = await ready(() => [200, view()], 1280, 720);
-  button(root, '설명').click();
-  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  expect($(root, '[data-feature="explanation-reader"] button[aria-expanded]')).toBeNull();
+test.each([
+  { mode: 'selection', width: 1280, height: 720 },
+  { mode: 'selection', width: 1920, height: 1080 },
+  { mode: 'history', width: 1920, height: 1080 },
+  { mode: 'conversation', width: 1920, height: 1080 },
+])('the desktop player collapses and restores $mode without resetting the reader at $width', async ({ mode, width, height }) => {
+  const { root } = await ready(c => c.method === 'POST' ? [200, view()] : [200, {
+    conversations: [{ ...view().conversation, turns: 1, cost_krw: 3.4 }],
+  }], width, height);
+  button(root, mode === 'history' ? '기록' : '설명').click();
+  flushSync();
+  if (mode === 'conversation') {
+    button(root, '자막 전체 설명').click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+    typeInto($(root, '#vto-follow-up'), 'More detail');
+  } else if (mode === 'selection') {
+    button(root, '있으면').click();
+  } else {
+    await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
+  }
+  flushSync();
+  const reader = $(root, '[data-feature="explanation-reader"]')!;
+  expect($(reader, 'button[aria-expanded]')).toBeNull();
+  const toggle = $(root, '.video-stage [aria-label="설명 접기"]')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  const rect = toggle.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThanOrEqual(34);
+  expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button')).toBe(toggle);
+  const bodyAndDock = () => $$(reader, '.vto-reader-body, .vto-reader-dock').filter(el => el.getClientRects().length);
+  expect(bodyAndDock()).toHaveLength(2);
+  toggle.click();
+  flushSync();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(bodyAndDock()).toHaveLength(0);
+  $(root, '[aria-label="설명 펼치기"]')!.click();
+  flushSync();
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(bodyAndDock()).toHaveLength(2);
+  if (mode === 'selection') expect(text($(reader, '.vto-selection-preview')!)).toContain('“있으면”');
+  if (mode === 'history') expect(text($(reader, '.vto-history-item')!)).toContain(SELECTED);
+  if (mode === 'conversation') expect(reader.querySelector<HTMLTextAreaElement>('#vto-follow-up')?.value).toBe('More detail');
+  expect(creates()).toHaveLength(mode === 'conversation' ? 1 : 0);
+});
+
+test.each([
+  { playing: true, answered: false, controls: 'rail' },
+  { playing: true, answered: true, controls: 'rail' },
+  { playing: false, answered: false, controls: 'rail' },
+  { playing: true, answered: true, controls: 'player' },
+])('return after a history round trip respects the original session ($controls, playing=$playing, answered=$answered)', async ({ playing, answered, controls }) => {
+  const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }]);
+  const { pause, play, setPlaying } = playback(video);
+  setPlaying(playing);
+  const tools = $(root, controls === 'rail' ? '[role="tablist"]' : '.video-stage')!;
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
+  if (answered) {
+    button(root, '자막 전체 설명').click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  }
+  button(tools, '기록').click();
+  await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(CUE.text_ko));
+  expect(play).not.toHaveBeenCalled();
+  button(root, '영상으로 돌아가기').click();
+  expect(play).toHaveBeenCalledTimes(playing ? 1 : 0);
+  expect(pause).toHaveBeenCalledTimes(1);
 });

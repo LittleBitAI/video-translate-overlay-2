@@ -322,6 +322,8 @@ test.each(['unstarted embed', 'external YouTube', 'external file', 'unsupported 
     expect(explanationActions).toEqual([]);
     button(tabs, '기록').click();
     await vi.waitFor(() => expect(explanationActions).toEqual(['get']));
+    $(root, '.video-stage [aria-label="설명 접기"]')!.click();
+    await vi.waitFor(() => expect($(root, '.video-stage [aria-label="설명 펼치기"]')).toBeTruthy());
   }
 });
 

@@ -165,7 +165,12 @@
     if (open && mode !== 'history') return true;
     const cue = host.currentCue();
     if (!cue) return false;
-    if (!session && !press(cue)) return false;
+    if (session) {
+      // Rebuild the selector after history without pausing the same player a second time.
+      if (!session.alive() || !pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
+      keyboardCue = cue;
+      selection = null;
+    } else if (!press(cue)) return false;
     openReader('select');
     return true;
   }
@@ -496,6 +501,10 @@
     close(false);
   }
 
+  export function desktopExpanded(): boolean | undefined {
+    return open && wide ? sheetExpanded : undefined;
+  }
+
   export function toggleSheet(): void {
     sheetExpanded = !sheetExpanded;
   }
@@ -549,7 +558,7 @@
     <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
   </header>
 
-  {#if sheetExpanded || (wide && !companion)}
+  {#if sheetExpanded || dock === 'rail'}
     <div class="vto-reader-body">
       {#if mode === 'history'}
         <div class="vto-row">
@@ -701,9 +710,9 @@
     </div>
   {/if}
 
-  {#if wide || sheetExpanded || companion}
+  {#if dock === 'rail' || sheetExpanded || companion}
     <div class="vto-reader-dock">
-      {#if mode === 'conversation' && view && (wide || sheetExpanded || companion)}
+      {#if mode === 'conversation' && view}
         <form
           class="vto-follow"
           onsubmit={(e) => {
@@ -748,7 +757,7 @@
   {#if dock === 'rail'}
     <div
       class="vto-rail-shell"
-      class:collapsed={!wide && !sheetExpanded}
+      class:collapsed={!sheetExpanded}
       role="dialog"
       aria-label={mode === 'history' ? '설명 기록' : '자막 설명'}
       data-feature="explanation-reader"
@@ -893,6 +902,10 @@
     border-bottom: 1px solid var(--border, rgba(242, 244, 247, 0.13));
     background: var(--surface, #111418);
     flex-shrink: 0;
+  }
+  .vto-rail-shell.collapsed .vto-reader-body,
+  .vto-rail-shell.collapsed .vto-reader-dock {
+    display: none;
   }
   .vto-rail-shell.collapsed .vto-reader-head {
     padding: 8px 12px;
