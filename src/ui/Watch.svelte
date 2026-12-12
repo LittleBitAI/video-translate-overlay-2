@@ -86,9 +86,8 @@
     if (overlayState?.ready && overlayState.videoKey && reader) untrack(() => reader.history());
   });
 
-  function resetStudy() {
-    // Dismiss while the outgoing host is still available to close and flush its reader.
-    railExplainer?.dismiss();
+  function resetStudy(reason?: 'account') {
+    railExplainer?.dismiss(reason);
     railTab = 'summary';
     readerState = { open: false, mode: 'select', expanded: true };
     overlayState = null;
@@ -126,7 +125,8 @@
       return;
     }
     const next = r.body.url ?? null;
-    if (next !== opened || owner !== r.body.account_generation) resetStudy();
+    if (owner !== r.body.account_generation) resetStudy('account');
+    else if (next !== opened) resetStudy();
     opened = next;
     owner = r.body.account_generation;
     openedJob = r.body.job ?? null;
@@ -172,7 +172,7 @@
     };
     load();
     const accountChanged = () => {
-      resetStudy();
+      resetStudy('account');
       generation++; opened = null; openedJob = undefined; readyNotice = null;
       address = ''; addressError = ''; opening = false; owner = undefined; load();
     };

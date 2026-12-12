@@ -350,6 +350,31 @@ test('phone edit mode puts metadata beside the thumbnail and keeps both sets of 
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
 });
 
+test.each([768, 800, 900, 1009, 1920])('at %i px browse controls never cover the heading or count', async width => {
+  await page.viewport(width, 900);
+  serve();
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  for (const name of ['전체 영상', 'Deep learning']) {
+    if (name !== '전체 영상') row(root, name).click();
+    await vi.waitFor(() => expect(text($(root, '.active-heading')!)).toBe(name));
+    const toolbar = $(root, '.lib-toolbar')!;
+    const bounds = toolbar.getBoundingClientRect();
+    const heading = $(toolbar, '.toolbar-heading')!.getBoundingClientRect();
+    const controls = [$(toolbar, 'input')!, button(toolbar, '추가'), button(toolbar, '편집')];
+    let right = bounds.left;
+    for (const control of controls) {
+      const rect = control.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.left).toBeGreaterThanOrEqual(right);
+      expect(rect.right).toBeLessThanOrEqual(bounds.right);
+      expect(rect.top >= heading.bottom || rect.left >= heading.right).toBe(true);
+      right = rect.right;
+    }
+    if (width === 1920) expect(controls[0].getBoundingClientRect().top).toBeLessThan(heading.bottom);
+  }
+});
+
 test.each([768, 1221, 1280, 1440, 1920])('at %i px playlist edit actions leave room for the video metadata', async width => {
   await page.viewport(width, 900);
   serve();

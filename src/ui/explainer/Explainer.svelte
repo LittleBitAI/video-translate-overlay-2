@@ -4,7 +4,7 @@
      costs and visual state live here; the watch screen (dock="rail") and the
      companion (dock="overlay") both mount this one component. -->
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
@@ -194,8 +194,9 @@
     if (open) close(false);
   }
 
-  /** A replaced player, a navigation, or a retired account: no resume is kept. */
-  export function dismiss(): void {
+  /** Retire before close can flush a save through the replacement account. */
+  export function dismiss(reason?: 'account'): void {
+    if (reason === 'account') retired = true;
     generation++;
     session?.retire();
     session = null;
@@ -274,7 +275,7 @@
 
   function handleReply(r: Reply): boolean {
     if (r.body?.error === 'account_changed') {
-      dismiss();
+      dismiss('account');
       return true;
     }
     return false;
@@ -416,17 +417,6 @@
     });
   }
 
-  function onAccount(): void {
-    retired = true;
-    dismiss();
-  }
-  // A host may replace this instance for the next account; a listener left on
-  // an unmounted one would keep closing a reader nobody sees.
-  onMount(() => {
-    window.addEventListener('vto-account-changed', onAccount);
-    return () => window.removeEventListener('vto-account-changed', onAccount);
-  });
-
   /** A readonly textarea reports UTF-16 offsets directly, and Shift+arrows select in it. */
   function picked(): { start: number; end: number } | null {
     const el = selectText;
@@ -512,7 +502,6 @@
 
   onDestroy(() => {
     media?.removeEventListener('change', onMedia);
-    window.removeEventListener('vto-account-changed', onAccount);
     session?.retire();
     session = null;
     flushVisual();

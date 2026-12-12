@@ -7,6 +7,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import '../../src/ui/app.css';
 import Companion from '../../src/companion/Companion.svelte';
 import { $, api, button, calls, text } from './fake';
+import { PROCESS } from './visual-fixtures';
 
 const DIGEST = 'a'.repeat(64);
 const CUE = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '어텐션만 있으면 됩니다.' };
@@ -63,11 +64,11 @@ function upAt(point: { x: number; y: number }, pointerId: number) {
   window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: point.x, clientY: point.y, pointerId, bubbles: true }));
 }
 
-function serve() {
+function serve(answer: unknown = view()) {
   api((c) => {
     if (c.path === '/companion/action') return [200, {}];
     if (c.method === 'GET' && c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', subtitle_version_digest: DIGEST, cues: [CUE, OTHER] }];
-    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, view()];
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, answer];
     return [404, {}];
   });
 }
@@ -236,7 +237,9 @@ test('a missing key opens the screens window and leaves the companion reader loa
 });
 
 test('an account change closes the reader and the next account opens a new one', async () => {
-  serve();
+  const answer = view();
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
+  serve({ ...answer, turns: [{ ...answer.turns[0], blocks: { version: 1, blocks: [block] } }] });
   const root = openCompanion();
   await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
   send(report());
@@ -250,9 +253,14 @@ test('an account change closes the reader and the next account opens a new one',
   await vi.waitFor(() => expect(creates()).toHaveLength(1));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
 
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
   window.dispatchEvent(new Event('vto-account-changed'));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(band(root)).toBeNull();
+  await new Promise(resolve => setTimeout(resolve, 550));
+  expect(calls.filter(c => c.method === 'PUT')).toHaveLength(0);
 
   // The site page, reopened for the account now in use, reports a cue again.
   send(report());

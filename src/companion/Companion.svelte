@@ -48,7 +48,7 @@
     explain(cue: Cue, start: number, end: number): void;
     abort(): void;
     back(): void;
-    dismiss(): void;
+    dismiss(reason?: 'account'): void;
     selectCurrent(): boolean;
     history(): boolean;
   } | null>(null);
@@ -209,7 +209,7 @@
   }
 
   function onAccount(): void {
-    explainer?.dismiss();
+    explainer?.dismiss('account');
     session?.retire();
     session = null;
     report = null;

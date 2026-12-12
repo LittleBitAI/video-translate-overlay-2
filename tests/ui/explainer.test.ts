@@ -236,10 +236,9 @@ test('reselecting the explanation tab preserves a pending answer, draft and play
 test.each(['history', 'another thread'])('a pending visual change belongs to the outgoing conversation when opening %s', async destination => {
   const first = view();
   const second = { ...first.conversation, id: 'b'.repeat(32), selected_text: 'Other' };
-  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
   let failSave!: () => void;
   const { root } = await ready(c => {
-    if (c.method === 'POST') return [200, view({ turns: [{ ...first.turns[0], blocks: { version: 1, blocks: [block] } }] })];
+    if (c.method === 'POST') return [200, demonstration()];
     if (c.method === 'PUT') return new Promise(resolve => { failSave = () => resolve([500, {}]); });
     if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...second, turns: 1, cost_krw: 1 }] }];
     if (c.path === '/explanations/' + second.id) return [200, view({ conversation: second })];
@@ -262,6 +261,49 @@ test.each(['history', 'another thread'])('a pending visual change belongs to the
   failSave();
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(text(root)).not.toContain('그림 상태를 저장하지 못했습니다.');
+});
+
+function demonstration() {
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
+  return view({ turns: [{ ...view().turns[0], blocks: { version: 1, blocks: [block] } }] });
+}
+
+test.each(['close', 'account change'])('a saved demonstration only writes to its original native account on %s', async transition => {
+  await page.viewport(1280, 720);
+  window.dispatchEvent(new Event('vto-account-changed'));
+  let account = 7;
+  const saves: unknown[] = [];
+  const first = demonstration();
+  const job = { stage: 'ready', video_key: 'vk', percent: 100, cost_krw: 4 };
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (cmd: string, args: Record<string, unknown>) => {
+    if (cmd === 'get_google_account') return { generation: account };
+    if (cmd === 'get_browser') return { url: FILE, job, account_generation: account };
+    if (cmd === 'get_job') return job;
+    if (cmd === 'get_subtitles') return { cues: [CUE], subtitle_version_digest: DIGEST, duration_ms: 60_000 };
+    if (cmd === 'video_explanations') return { conversations: [{ ...first.conversation, turns: 1, cost_krw: 1 }] };
+    if (cmd === 'get_explanation') return first;
+    if (cmd === 'save_explanation_visual_state') { saves.push(args); return {}; }
+    throw { status: 404 };
+  } });
+  const root = open('/');
+  await vi.waitFor(() => expect($(root, '[role="tablist"]')).toBeTruthy());
+  button($(root, '[role="tablist"]')!, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  $(root, '[data-feature="explanation-history-entry"]')!.click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
+  expect(saves).toHaveLength(0);
+  if (transition === 'close') button(root, '닫기').click();
+  else {
+    account++;
+    window.dispatchEvent(new Event('vto-account-changed'));
+  }
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  await new Promise(resolve => setTimeout(resolve, 550));
+  expect(saves).toEqual(transition === 'close' ? [{
+    account_generation: 7, conversation_id: first.conversation.id, state: { '0:v1': { step: 1 } },
+  }] : []);
 });
 
 test('history reads a stored conversation and its visual state with no model call', async () => {

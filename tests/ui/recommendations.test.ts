@@ -110,47 +110,74 @@ test('settings checks and removes only the YouTube Data API key', async () => {
   expect(calls.filter(c => c.path === '/settings/youtube-key').map(c => c.method)).toEqual(['PUT', 'DELETE']);
 });
 
-test.each(['add', 'edit', 'reopen', 'account'])('a pending recommended entry refreshes only its owning library after switching to %s', async mode => {
-  let saved = false, changedAccount = false;
+// Each card mutation must survive a panel change, but never follow a retired library.
+test.each(['add', 'dismiss'].flatMap(action =>
+  ['add panel', 'edit', 'reopen', 'account'].flatMap(mode =>
+    [true, false].map(success => ({ action, mode, success })))
+))('recommendation $action belongs to its playlist across $mode (success=$success)', async ({ action, mode, success }) => {
+  let completed = false, changedAccount = false;
+  const failure = '변경 사항을 저장하지 못했습니다.';
+  const label = action === 'add' ? '재생목록에 추가' : '숨기기';
   let finish!: () => void;
   api(c => {
-    if (c.path === pathway) return [200, { ...base, last: { ...base, cards: saved ? [] : [card], cost_krw: 4 } }];
-    if (c.path !== '/library/data') return [404, {}];
-    if (c.method === 'POST') return new Promise(resolve => { finish = () => {
-      saved = true;
-      resolve([200, { changed: true }]);
+    if (c.method === 'POST' && c.path === (action === 'add' ? '/library/data' : pathway)) return new Promise(resolve => { finish = () => {
+      completed = success;
+      resolve(success ? [200, { changed: true }] : [500, { message: failure }]);
     }; });
-    if (changedAccount) return [200, { videos: [], playlists: [], account_generation: 8 }];
-    if (!saved) return [200, library];
+    if (c.path === pathway) return [200, { ...base, last: { ...base, cards: completed ? [] : [card], cost_krw: 4 } }];
+    if (c.path !== '/library/data') return [404, {}];
+    if (changedAccount) return [200, { ...library, account_generation: 8, playlists: [{ ...library.playlists[0], name: 'New topic' }] }];
+    if (!completed || action !== 'add') return [200, library];
     return [200, { ...library, videos: [{ video_key: card.video_id, title: card.title, page_url: 'https://example.org/one' }],
       playlists: [{ ...library.playlists[0], entries: [card.video_id] }] }];
   });
   const root = open('/library');
   await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
   choose(root);
-  await vi.waitFor(() => expect(button(recommendation(root), '재생목록에 추가')).toBeTruthy());
-  button(recommendation(root), '재생목록에 추가').click();
+  await vi.waitFor(() => expect(button(recommendation(root), label)).toBeTruthy());
+  button(recommendation(root), label).click();
   await vi.waitFor(() => expect(finish).toBeDefined());
+  expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({
+    account_generation: 7, playlist_id: 'playlist',
+    ...(action === 'add' ? { action: 'add_entry' } : { recommendation_action: 'dismiss', video_id: card.video_id }),
+  });
   if (mode === 'account') {
     changedAccount = true;
     window.dispatchEvent(new Event('vto-account-changed'));
-    await vi.waitFor(() => expect(text(root)).not.toContain('Attention'));
+    await vi.waitFor(() => expect(button(root, 'New topic 영상 0개')).toBeTruthy());
+    button(root, 'New topic 영상 0개').click();
+    await vi.waitFor(() => expect(button(recommendation(root), label).disabled).toBe(false));
     finish();
     await new Promise(resolve => requestAnimationFrame(resolve));
     expect(calls.filter(c => c.path === '/library/data' && c.method === 'GET')).toHaveLength(2);
-    expect(text(root)).not.toContain('Attention');
+    expect(calls.filter(c => c.path === pathway && c.method === 'GET').map(c => c.query.account_generation)).toEqual(['7', '8']);
+    expect(text(recommendation(root))).toContain('추천 영상 1개');
+    expect(text(root)).not.toContain(failure);
     return;
   }
   button(root, mode === 'edit' ? '편집' : '추가').click();
   await vi.waitFor(() => expect(recommendation(root)).toBeNull());
   if (mode === 'reopen') {
     button(root, '닫기').click();
-    await vi.waitFor(() => expect(button(recommendation(root), '재생목록에 추가').disabled).toBe(true));
+    await vi.waitFor(() => {
+      for (const name of ['재생목록에 추가', '숨기기']) expect(button(recommendation(root), name).disabled).toBe(true);
+    });
   }
   finish();
-  await vi.waitFor(() => expect(button(root, 'Attention 영상 1개')).toBeTruthy());
-  if (mode !== 'reopen') button(root, mode === 'edit' ? '완료' : '닫기').click();
-  await vi.waitFor(() => expect($(root, '[aria-label="Attention tutorial 영상 열기"]')).toBeTruthy());
-  await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 0개'));
+  if (success && action === 'add') await vi.waitFor(() => expect(button(root, 'Attention 영상 1개')).toBeTruthy());
+  if (mode !== 'reopen') {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    button(root, mode === 'edit' ? '완료' : '닫기').click();
+  }
+  if (success) {
+    await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 0개'));
+    expect($(root, '.rec-card')).toBeNull();
+    if (action === 'add') expect($(root, '[aria-label="Attention tutorial 영상 열기"]')).toBeTruthy();
+    else expect(button(root, 'Attention 영상 0개')).toBeTruthy();
+  } else {
+    await vi.waitFor(() => expect($(root, '.rec-section [role="alert"]')?.textContent).toContain(failure));
+    await vi.waitFor(() => expect(button(recommendation(root), label).disabled).toBe(false));
+    expect(button(root, 'Attention 영상 0개')).toBeTruthy();
+  }
   expect(calls.filter(c => c.method === 'POST')).toHaveLength(1);
 });

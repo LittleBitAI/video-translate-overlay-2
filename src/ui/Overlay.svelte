@@ -34,7 +34,7 @@
     press(cue: import('../overlay/index').Cue): boolean;
     explain(cue: import('../overlay/index').Cue, start: number, end: number): void;
     abort(): void;
-    dismiss(): void;
+    dismiss(reason?: 'account'): void;
     selectCurrent(): boolean;
     history(): boolean;
     closePanel(): void;
@@ -258,8 +258,8 @@
     });
   });
 
-  function dismissReader() {
-    activeExplainer?.dismiss();
+  function dismissReader(reason?: 'account') {
+    activeExplainer?.dismiss(reason);
     frozenCue = null;
     readerOpen = false;
   }
@@ -379,7 +379,7 @@
       generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
       deletionToken = null; subs = 'none'; look = 'failed';
       notice = { text:'계정 상태가 바뀌었습니다. 앱에서 영상을 다시 열어 주세요.' };
-      dismissReader();
+      dismissReader('account');
       readerKey++;
       if (timer) clearTimeout(timer);
     };

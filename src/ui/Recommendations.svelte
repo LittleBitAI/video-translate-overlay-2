@@ -1,6 +1,10 @@
+<script module lang="ts">
+  export type CardAction = { kind: 'add'; url: string; title: string } | { kind: 'dismiss'; videoId: string };
+</script>
+
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { request, won, type Reply } from './api';
+  import { request, won } from './api';
   import { go } from './router.svelte';
   import Thumb from './Thumb.svelte';
 
@@ -12,17 +16,17 @@
   type Last = { summarized: number; left_out: number; cost_krw: number; cards?: Card[]; failure?: string; previous?: { cards: Card[] } };
   type Snapshot = { pending: boolean; guidance: string | null; summarized: number; left_out: number; last: Last | null };
 
-  let { playlistId, owner, locked, onadd, oncount }: {
+  let { playlistId, owner, locked, oncard, cardError, onclear, oncount }: {
     playlistId: string; owner?: number; locked: boolean;
-    onadd: (playlistId: string, ticket: number | undefined, pageUrl: string, title: string) => Promise<Reply>;
+    oncard: (playlistId: string, ticket: number | undefined, action: CardAction) => void;
+    cardError?: string;
+    onclear: () => void;
     oncount?: (count: number) => void;
   } = $props();
   let snapshot = $state<Snapshot>();
   let running = $state(false);
   let error = $state('');
   let failedAction = $state<'read'|'run'>();
-  let pendingCard = $state('');
-  let cardError = $state('');
   let sequence = 0;
   let accountTicket: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -65,7 +69,7 @@
     running = true;
     error = '';
     failedAction = undefined;
-    cardError = '';
+    onclear();
     const r = await request('POST', endpoint, { ...ids(), recommendation_action: 'run' });
     if (mine !== sequence) return;
     if (r.status !== 200 && r.body?.error !== 'recommendation_pending') {
@@ -77,21 +81,11 @@
     await load();
   }
 
-  async function act(card: Card, action: 'add'|'dismiss') {
-    if (pendingCard || running || locked) return;
-    const mine = ++sequence;
-    pendingCard = card.video_id;
-    cardError = '';
-    const r = action === 'add'
-      ? await onadd(playlistId, accountTicket, url(card.video_id), card.title)
-      : await request('POST', endpoint, { ...ids(), recommendation_action: 'dismiss', video_id: card.video_id });
-    if (mine !== sequence) return;
-    pendingCard = '';
-    if (r.status !== 200) {
-      cardError = r.body?.message ?? '변경하지 못했습니다. 다시 시도해 주세요.';
-      return;
-    }
-    if (action === 'dismiss') await load();
+  function act(card: Card, action: CardAction['kind']) {
+    if (running || locked) return;
+    oncard(playlistId, accountTicket, action === 'add'
+      ? { kind: action, url: url(card.video_id), title: card.title }
+      : { kind: action, videoId: card.video_id });
   }
 
   onMount(() => { accountTicket = owner; load(); });
@@ -110,7 +104,7 @@
         <p class="rec-cost">요약 사용 {last.summarized}개 · 요약 없음 {last.left_out}개 · 추천 비용 {won(last.cost_krw)} (응답에 보고된 검색어 기준 추정)</p>
       {/if}
     </div>
-    <button type="button" class="vto-btn vto-btn-tinted" disabled={!snapshot || !!snapshot.guidance || running || locked || !!pendingCard} onclick={start}>
+    <button type="button" class="vto-btn vto-btn-tinted" disabled={!snapshot || !!snapshot.guidance || running || locked} onclick={start}>
       {running ? '추천하는 중' : '추천'}
     </button>
   </div>
@@ -133,12 +127,12 @@
     </div>
   {/if}
 
+  {#if cardError}<p role="alert" class="text-sm text-accent">{cardError}</p>{/if}
   {#if !running && last}
     {#if cards && (!last.failure || cards.length)}
       {#if !cards.length}
         <p class="text-sm text-[var(--ink-2)]">조건을 통과한 새 영상이 없습니다.</p>
       {/if}
-      {#if cardError}<p role="alert" class="text-sm text-accent">{cardError}</p>{/if}
       <ul class="rec-grid">
         {#each cards as card (card.video_id)}
           <li class="rec-card">
@@ -168,8 +162,8 @@
                 </p>
               </div>
               <div class="rec-actions">
-                <button type="button" class="vto-btn vto-btn-tinted" disabled={locked || !!pendingCard} onclick={() => act(card, 'add')}>재생목록에 추가</button>
-                <button type="button" class="vto-btn vto-btn-ghost" disabled={locked || !!pendingCard} onclick={() => act(card, 'dismiss')}>숨기기</button>
+                <button type="button" class="vto-btn vto-btn-tinted" disabled={locked} onclick={() => act(card, 'add')}>재생목록에 추가</button>
+                <button type="button" class="vto-btn vto-btn-ghost" disabled={locked} onclick={() => act(card, 'dismiss')}>숨기기</button>
               </div>
             </div>
           </li>

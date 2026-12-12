@@ -4,12 +4,12 @@
      wait behind 편집; adding waits behind 추가. -->
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
-  import { MediaQuery, SvelteSet } from 'svelte/reactivity';
+  import { MediaQuery, SvelteMap } from 'svelte/reactivity';
   import { request } from './api';
   import { go } from './router.svelte';
   import Nav from './Nav.svelte';
   import Thumb, { host } from './Thumb.svelte';
-  import Recommendations from './Recommendations.svelte';
+  import Recommendations, { type CardAction } from './Recommendations.svelte';
 
   type Video = { video_key: string; title: string; page_url: string; duration_ms?: number; saved: boolean; active: boolean; deleting: boolean; versions?: {id:string; selected:boolean}[] };
   type Playlist = { id: string; name: string; entries: string[] };
@@ -40,7 +40,8 @@
   let drag = $state<{ kind: 'playlist'|'entry'; key: string; over: string } | null>(null);
   let recCount = $state(0);
   let recommendationRevision = $state(0);
-  let pendingAdds = $state(new SvelteSet<string>());
+  // Card operations outlive the panel, but never the library's account.
+  let cardChanges = $state(new SvelteMap<string, { pending: boolean; error?: string }>());
 
   const wide = new MediaQuery('min-width: 768px');
   const open = $derived(selected);
@@ -61,7 +62,7 @@
     if (r.status !== 200) { screen = 'error'; error = r.body?.message ?? '보관함을 불러오지 못했습니다.'; return; }
     videos = r.body.videos;
     playlists = r.body.playlists;
-    if (owner !== r.body.account_generation) pendingAdds = new SvelteSet();
+    if (owner !== r.body.account_generation) cardChanges = new SvelteMap();
     owner = r.body.account_generation;
     accountEmail = typeof r.body.account_email === 'string' ? r.body.account_email : null;
     legacyAvailable = r.body.legacy_available === true;
@@ -74,20 +75,22 @@
     else load();
   }
 
-  // Adding a card changes the library even if the recommendation panel has closed.
-  async function addRecommendation(playlistId: string, ticket: number | undefined, pageUrl: string, title: string) {
-    const pending = pendingAdds;
-    pending.add(playlistId);
-    const result = await request('POST', '/library/data', {
-      action: 'add_entry', playlist_id: playlistId, account_generation: ticket, page_url: pageUrl, title,
-    });
-    if (retired || pending !== pendingAdds || ticket !== owner) return result;
-    pending.delete(playlistId);
-    if (result.status === 200) {
-      if (selected === playlistId) recommendationRevision++;
-      refresh();
+  async function changeCard(playlistId: string, ticket: number | undefined, action: CardAction) {
+    const changes = cardChanges;
+    if (retired || ticket !== owner || changes.get(playlistId)?.pending) return;
+    changes.set(playlistId, { pending: true });
+    const ids = { playlist_id: playlistId, account_generation: ticket };
+    const result = action.kind === 'add'
+      ? await request('POST', '/library/data', { ...ids, action: 'add_entry', page_url: action.url, title: action.title })
+      : await request('POST', '/library/recommendations', { ...ids, recommendation_action: 'dismiss', video_id: action.videoId });
+    if (retired || changes !== cardChanges || ticket !== owner) return;
+    if (result.status !== 200) {
+      changes.set(playlistId, { pending: false, error: result.body?.message ?? '변경하지 못했습니다. 다시 시도해 주세요.' });
+      return;
     }
-    return result;
+    changes.delete(playlistId);
+    if (selected === playlistId) recommendationRevision++;
+    if (action.kind === 'add') refresh();
   }
 
   async function change(action: Record<string, unknown>) {
@@ -194,7 +197,7 @@
   onMount(() => {
     document.title = '보관함 · 영상 번역 오버레이';
     const accountChanged = () => {
-      pendingAdds = new SvelteSet();
+      cardChanges = new SvelteMap();
       generation++; busy = false; confirmation = null; importing = false;
       videos = []; playlists = []; selected = ''; owner = undefined;
       legacyAvailable = false; accountEmail = null; error = ''; screen = 'loading'; load();
@@ -583,7 +586,11 @@
             {@render videoBrowseList(true)}
           </section>
           {#key `${owner}:${playlist.id}:${recommendationRevision}`}
-            <Recommendations playlistId={playlist.id} {owner} locked={busy || pendingAdds.has(playlist.id)} onadd={addRecommendation} oncount={(c) => (recCount = c)} />
+            {@const playlistId = playlist.id}
+            {@const cardChange = cardChanges.get(playlistId)}
+            <Recommendations {playlistId} {owner} locked={busy || !!cardChange?.pending}
+              oncard={changeCard} cardError={cardChange?.error} onclear={() => cardChanges.delete(playlistId)}
+              oncount={(c) => (recCount = c)} />
           {/key}
         {:else}
           <div class="primary-shelf">
@@ -817,11 +824,13 @@
   }
   .active-heading {
     margin: 0;
+    overflow-wrap: anywhere;
     font-size: 20px;
     font-weight: 700;
     letter-spacing: 0.01em;
   }
   .active-count {
+    flex-shrink: 0;
     font-size: 14px;
     font-weight: 500;
     color: var(--ink-2);
@@ -832,7 +841,8 @@
     gap: 10px;
     flex: 1;
     justify-content: flex-end;
-    min-width: 0;
+    /* Wrap the complete control group before its children reach the heading. */
+    min-width: min-content;
   }
   .search-wrap {
     position: relative;
@@ -1392,6 +1402,7 @@
       font-size: 18px;
     }
     .toolbar-controls {
+      min-width: 0;
       flex-direction: column;
       align-items: stretch;
       gap: 10px;
