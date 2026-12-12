@@ -1,4 +1,4 @@
-// S3 `/library` layout: the wide rail and grid, the narrow accordion, video cards, edit mode,
+// S3 `/library` layout: the wide rail and grid, the narrow playlist pills, video cards, edit mode,
 // the add panel, and the shared 영상 / 보관함 / 설정 menu on all three screens.
 import { expect, test, vi } from 'vitest';
 import '../../src/ui/app.css';
@@ -19,7 +19,7 @@ const rows = (root: ParentNode) => $$(root, 'ul[aria-label="재생목록"] li > 
 const row = (root: ParentNode, name: string) => rows(root).find(b => text(b).startsWith(`${name} 영상 `)) as HTMLButtonElement;
 const cards = (root: ParentNode) => $$(root, 'li[data-video-key]');
 
-test.each([[1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [2560, 1440, 10]])('at %i px the rail lists every playlist and a click shows its grid inside the viewport', async (width, height, columns) => {
+test.each([[1280, 720], [1009, 720], [1920, 1080], [2560, 1440]])('at %i px the rail lists every playlist and a click shows its catalog inside the viewport', async (width, height) => {
   await page.viewport(width, height);
   serve();
   const root = open('/library');
@@ -27,19 +27,26 @@ test.each([[1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [2560, 1440, 10]])('
   expect(rows(root).map(b => text(b))).toEqual(['전체 영상 영상 13개', 'Deep learning 영상 10개', 'Systems 영상 2개', 'Later 영상 0개']);
   for (const b of rows(root)) expect(b.querySelector('.aspect-video')).not.toBeNull();
   expect(row(root, '전체 영상').getAttribute('aria-current')).toBe('true');
-  const top = cards(root)[0].getBoundingClientRect().top;
-  expect(cards(root).filter(card => card.getBoundingClientRect().top === top)).toHaveLength(columns);
   row(root, 'Systems').click();
   await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
   expect(row(root, '전체 영상').hasAttribute('aria-current')).toBe(false);
-  expect(getComputedStyle(row(root, 'Systems')).borderLeftColor).not.toBe(getComputedStyle(row(root, 'Later')).borderLeftColor);
+  expect(getComputedStyle(row(root, 'Systems')).backgroundColor).not.toBe(getComputedStyle(row(root, 'Later')).backgroundColor);
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   const first = cards(root)[0].getBoundingClientRect();
   expect(scrollY).toBe(0);
   expect(first.top).toBeGreaterThanOrEqual(0);
   expect(first.bottom).toBeLessThanOrEqual(height);
   expect(first.right).toBeLessThanOrEqual(width);
-  expect(cards(root)[1].getBoundingClientRect().top).toBe(first.top);
+  const second = cards(root)[1].getBoundingClientRect();
+  const strip = $(root, '.saved-strip')!.getBoundingClientRect();
+  if (strip.width >= 2 * 420 + 16) {
+    expect(second.top).toBe(first.top);
+    expect(second.left).toBeGreaterThan(first.right);
+  } else {
+    expect(second.top).toBeGreaterThan(first.bottom);
+    expect(second.left).toBe(first.left);
+  }
+  expect(second.right).toBeLessThanOrEqual(width);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });
 
@@ -59,7 +66,7 @@ test.each([[1280, 720, 0], [384, 854, 45]])('at %i px activating a list after sc
   scrollTo({top: document.documentElement.scrollHeight});
   await vi.waitFor(() => expect(scrollY).toBeGreaterThan(300));
   row(root, 'Second').click();
-  await vi.waitFor(() => expect(row(root, 'Second').getAttribute(width < 768 ? 'aria-expanded' : 'aria-current')).toBe('true'));
+  await vi.waitFor(() => expect(row(root, 'Second').getAttribute('aria-current')).toBe('true'));
   await vi.waitFor(() => {
     const first = cards(root)[0].getBoundingClientRect();
     expect(first.top).toBeGreaterThanOrEqual(0);
@@ -67,33 +74,22 @@ test.each([[1280, 720, 0], [384, 854, 45]])('at %i px activating a list after sc
   });
 });
 
-test('at 384 px a tapped row expands its videos directly under it, one row at a time, pinned while they scroll', async () => {
+test('at 384 px horizontal playlist pills switch the active catalog without overflow', async () => {
   await page.viewport(384, 854);
   serve();
   const root = open('/library');
   await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
-  expect(cards(root)).toHaveLength(0);
-  expect(rows(root).map(b => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+  expect(row(root, '전체 영상').getAttribute('aria-current')).toBe('true');
+  expect(cards(root)).toHaveLength(13);
   row(root, 'Deep learning').click();
-  await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-expanded')).toBe('true'));
-  const head = row(root, 'Deep learning').parentElement!;
-  const list = head.nextElementSibling!.querySelector('ol')!;
-  expect(list.tagName).toBe('OL');
-  expect(list.querySelector('li[data-video-key]')!.getAttribute('data-video-key')).toBe(many[0].video_key);
+  await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-current')).toBe('true'));
   expect(cards(root)).toHaveLength(10);
-  scrollTo(0, head.getBoundingClientRect().top + scrollY + 600);
-  await vi.waitFor(() => expect(Math.abs(head.getBoundingClientRect().top)).toBeLessThan(1));
-  expect(cards(root)[5].getBoundingClientRect().top).toBeGreaterThan(head.getBoundingClientRect().bottom - 1);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
-  scrollTo(0, 0);
   row(root, 'Systems').click();
-  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-expanded')).toBe('true'));
-  expect(row(root, 'Deep learning').getAttribute('aria-expanded')).toBe('false');
+  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
+  expect(row(root, 'Deep learning').hasAttribute('aria-current')).toBe(false);
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
-  row(root, 'Systems').click();
-  await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-expanded')).toBe('false'));
-  expect(cards(root)).toHaveLength(0);
 });
 
 test('cards show a YouTube thumbnail or a host placeholder, duration, clamped title, site and status, and open like 영상 열기', async () => {
@@ -145,10 +141,10 @@ test('the default playlist view has search, 추가, 편집 and 추천; edit mode
   await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
   row(root, 'Deep learning').click();
   await vi.waitFor(() => expect(cards(root)).toHaveLength(10));
-  const pane = $(root, 'section[aria-label="영상 목록"]')!;
+  expect($(root, 'section[aria-label="영상 목록"]')).toBeTruthy();
   expect($$(root, 'form')).toHaveLength(0);
   expect($$(root, 'main button').filter(b => !b.closest('li')).map(b => text(b))).toEqual(['추가', '편집', '추천']);
-  expect($(pane, 'input[type="search"]')).not.toBeNull();
+  expect($(root, '.lib-toolbar input[type="search"]')!.getBoundingClientRect().width).toBeGreaterThan(0);
   for (const label of ['위로', '아래로', '목록에서 빼기', '영상 삭제', '재생목록 삭제', '이름 바꾸기']) expect(text(root)).not.toContain(label);
   expect($(root, '[title="끌어서 옮기기"]')).toBeNull();
   button(root, '편집').click();
@@ -186,6 +182,40 @@ test('the default playlist view has search, 추가, 편집 and 추천; edit mode
   expect(calls.some(c => c.path === '/jobs')).toBe(false);
 });
 
+// A valid unbroken playlist name must fit beside a reachable Close button.
+test.each([[375, 48], [375, 200], [384, 200], [768, 200], [1920, 200]])(
+  'at %i px the Add header keeps Close reachable with a %i-character name', async (width, length) => {
+    await page.viewport(width, width === 375 ? 812 : 854);
+    const name = 'Topic'.repeat(40).slice(0, length);
+    api(c => c.path === '/library/data'
+      ? [200, { videos: [], playlists: [{ id: 'p', name, entries: [] }] }]
+      : [404, {}]);
+    const root = open('/library');
+    await vi.waitFor(() => expect(rows(root)).toHaveLength(2));
+    row(root, name).click();
+    button(root, '추가').click();
+    await vi.waitFor(() => expect($(root, '.target-pill')?.textContent).toBe(name));
+    const header = $(root, '.studio-head')!;
+    const close = button(header, '닫기');
+    const bounds = header.getBoundingClientRect(), rect = close.getBoundingClientRect();
+    expect(rect.right).toBeLessThanOrEqual(Math.min(bounds.right, width));
+    for (const label of $$(header, '.target-pill, .studio-title')) {
+      expect(label.getBoundingClientRect().right).toBeLessThan(rect.left);
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      // The font can extend beyond its line box. Check the rendered text inside the header.
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const ink = range.getBoundingClientRect();
+      expect(ink.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(ink.right).toBeLessThan(rect.left);
+      expect(ink.bottom).toBeLessThanOrEqual(bounds.bottom);
+      if (label.scrollHeight > label.clientHeight) expect(getComputedStyle(label).overflowY).toBe('visible');
+    }
+    await userEvent.click(close);
+    await vi.waitFor(() => expect($(root, '.add-studio')).toBeNull());
+  },
+);
+
 test('추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록', async () => {
   await page.viewport(384, 854);
   let made = false;
@@ -200,7 +230,7 @@ test('추가 offers saved videos with thumbnails, a link with an optional name a
   row(root, 'Topic').click();
   button(root, '추가').click();
   const panel = await vi.waitFor(() => { const p = $(root, 'section[aria-label="추가"]'); expect(p).not.toBeNull(); return p!; });
-  expect(row(root, 'Topic').parentElement!.nextElementSibling!.firstElementChild).toBe(panel);
+  expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(row(root, 'Topic').getBoundingClientRect().bottom - 1);
   const pick = $$(panel, 'button').find(b => text(b) === `${many[1].title} 추가`)!;
   expect(pick.querySelector('[data-src]')!.getAttribute('data-src')).toContain(many[1].video_key);
   expect(text(panel)).not.toContain(other.title);
@@ -214,10 +244,11 @@ test('추가 offers saved videos with thumbnails, a link with an optional name a
   button(panel, '링크 추가').click();
   await vi.waitFor(() => expect(calls.filter(c => c.body?.action === 'add_entry')[1]?.body).toEqual({action:'add_entry', playlist_id:'p', page_url:'https://lectures.example.org/new.mp4', title:'Named link'}));
   await vi.waitFor(() => expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(3));
-  type($$(panel, 'input:not([type])')[1], 'Fresh');
+  const creation = $$(panel, 'label').find(label => text(label) === '새 재생목록 이름')!;
+  type($(creation, 'input'), 'Fresh');
   await vi.waitFor(() => expect(button(panel, '+ 새 재생목록').disabled).toBe(false));
   button(panel, '+ 새 재생목록').click();
-  await vi.waitFor(() => expect(row(root, 'Fresh')?.getAttribute('aria-expanded')).toBe('true'));
+  await vi.waitFor(() => expect(row(root, 'Fresh')?.getAttribute('aria-current')).toBe('true'));
   expect(calls.find(c => c.body?.action === 'create_playlist')?.body).toEqual({action:'create_playlist', name:'Fresh'});
   expect(calls.some(c => c.path === '/jobs')).toBe(false);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
@@ -237,7 +268,7 @@ test.each([[1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at
   const seen: Record<string, object[]> = {};
   for (const [path, label] of [['/', '영상'], ['/library', '보관함'], ['/preferences', '설정']] as const) {
     if (path !== '/') button(root, label).click();
-    await vi.waitFor(() => expect($(root, 'nav[aria-label="주 메뉴"] [aria-current="page"]')?.textContent).toBe(label));
+    await vi.waitFor(() => expect($(root, 'nav[aria-label="주 메뉴"] [aria-current="page"]')?.textContent?.trim()).toBe(label));
     const nav = $(root, 'nav[aria-label="주 메뉴"]')!;
     const links = $$(nav, 'a');
     expect(links.map(a => [text(a), a.getAttribute('href')])).toEqual([['영상', '/'], ['보관함', '/library'], ['설정', '/preferences']]);
@@ -256,45 +287,41 @@ test.each([[1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at
       expect(nav.getBoundingClientRect().left).toBe(16);
       const main = $(root, 'main')!;
       expect(main.getBoundingClientRect().left).toBe(0);
-      expect(getComputedStyle(main).paddingLeft).toBe('16px');
       if (path === '/') {
+        await vi.waitFor(() => expect($(root, '.study-rail')).toBeTruthy());
         const stage = $(root, '.video-stage')!.getBoundingClientRect();
-        expect(stage.left).toBe(16);
-        expect(stage.width).toBeGreaterThan(width * 0.8);
+        expect(stage.left).toBeGreaterThanOrEqual(20);
+        const available = main.getBoundingClientRect().width;
+        const rail = $(root, '.study-rail')!.getBoundingClientRect();
+        expect(rail.width).toBeCloseTo(Math.max(380, available * 0.32), 1);
+        expect(stage.width).toBeCloseTo(Math.min(available - rail.width - 40, (height - 240) * 16 / 9), 1);
         expect(stage.bottom).toBeLessThanOrEqual(height);
         expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
       }
       if (path === '/preferences') {
         const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
         const key = $(root, '#api-key')!.closest('section')!.getBoundingClientRect();
-        expect(key.left).toBe(16);
-        expect($(root, '#api-key')!.closest('form')!.getBoundingClientRect().width).toBeLessThanOrEqual(960);
-        if (width >= 1024) {
-          const youtube = $(root, '[data-feature="youtube-logout"]')!;
-          const youtubeSection = youtube.closest('section')!.getBoundingClientRect();
-          const workspace = $(root, '#api-key')!.closest('section')!.parentElement!.getBoundingClientRect();
-          const update = button(root, '업데이트 확인').getBoundingClientRect();
-          expect(youtubeSection.top).toBe(key.top);
-          expect(youtubeSection.bottom).toBe(key.bottom);
-          expect(youtube.getBoundingClientRect().bottom).toBe($(root, '[data-feature="delete-api-key"]')!.getBoundingClientRect().bottom);
-          expect(workspace.width).toBe(main.getBoundingClientRect().width - 32);
-          expect(update.right).toBe(workspace.right);
-          expect(update.height).toBeGreaterThanOrEqual(44);
-          expect(update.top).toBeLessThan(130);
-          expect(account.top).toBeGreaterThan(key.bottom);
-          for (const section of $$(root, '.settings-section')) {
-            expect(getComputedStyle(section).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-            expect(getComputedStyle(section).borderRadius).toBe('0px');
-          }
-        } else {
-          expect(account.top).toBeGreaterThan(key.bottom);
+        const ytKey = $(root, '#youtube-key')!.closest('section')!.getBoundingClientRect();
+        const update = button(root, '업데이트 확인').getBoundingClientRect();
+        expect(update.height).toBeGreaterThanOrEqual(44);
+        expect(update.right).toBeLessThanOrEqual(width);
+        expect(account.top).toBeGreaterThan(key.bottom);
+        if (width >= 1280) {
+          expect(ytKey.top).toBe(key.top);
+          expect(ytKey.bottom).toBe(key.bottom);
+          const ytLogin = $(root, '[data-feature="youtube-logout"]')!.closest('section')!.getBoundingClientRect();
+          expect(account.top).toBe(ytLogin.top);
+        }
+        for (const section of $$(root, '.settings-section')) {
+          expect(getComputedStyle(section).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+          expect(getComputedStyle(section).borderRadius).toBe('14px');
         }
       }
     }
     if (path === '/preferences') {
-      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', 'YouTube Data API 키', '앱 업데이트']);
+      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', 'YouTube Data API 키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
       const footer = $(root, 'main footer')!;
-      expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.max(...$$(root, '.settings-section').map(section => section.getBoundingClientRect().bottom)));
+      expect(footer.getBoundingClientRect().bottom).toBeLessThanOrEqual($(root, '#sec-updates')!.getBoundingClientRect().bottom + 1);
       expect(text(footer)).toContain('개인정보처리방침');
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
@@ -324,8 +351,80 @@ test.each([1280, 1920, 2560, 384].flatMap(width => ['loading', 'empty', 'media',
   expect(frame.right).toBeLessThanOrEqual(width);
   const overlay = $(root, '.pointer-events-none')?.getBoundingClientRect();
   if (overlay) {
-    expect(overlay.width).toBeCloseTo(frame.width, 1);
-    expect(overlay.height).toBeCloseTo(frame.height, 1);
+    // A media overlay tracks the video inside the frame's border.
+    const target = $(root, 'video')?.getBoundingClientRect() ?? frame;
+    expect(overlay.width).toBeCloseTo(target.width, 1);
+    expect(overlay.height).toBeCloseTo(target.height, 1);
+    expect(overlay.left).toBeCloseTo(target.left, 1);
+    expect(overlay.top).toBeCloseTo(target.top, 1);
+  }
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+});
+
+test('phone edit mode puts metadata beside the thumbnail and keeps both sets of reorder buttons visible', async () => {
+  await page.viewport(375, 812);
+  serve();
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  row(root, 'Systems').click();
+  button(root, '편집').click();
+  await vi.waitFor(() => expect($(root, '.video-meta')).toBeTruthy());
+  const card = cards(root)[0];
+  const thumb = $(card, '.video-thumb')!.getBoundingClientRect();
+  const meta = $(card, '.video-meta')!.getBoundingClientRect();
+  expect(thumb.width).toBe(96);
+  expect(meta.top).toBe(thumb.top);
+  expect(meta.left).toBeGreaterThan(thumb.right);
+  expect(meta.width).toBeGreaterThan(thumb.width);
+  expect(meta.right).toBeLessThanOrEqual(375);
+  for (const container of [card, row(root, 'Systems').closest('li')!]) {
+    expect($(container, '[title="끌어서 옮기기"]')!.getBoundingClientRect().width).toBe(0);
+    for (const label of ['위로', '아래로']) expect(button(container, label).getBoundingClientRect().width).toBeGreaterThan(0);
+  }
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
+});
+
+test.each([768, 800, 900, 1009, 1920])('at %i px browse controls never cover the heading or count', async width => {
+  await page.viewport(width, 900);
+  serve();
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  for (const name of ['전체 영상', 'Deep learning']) {
+    if (name !== '전체 영상') row(root, name).click();
+    await vi.waitFor(() => expect(text($(root, '.active-heading')!)).toBe(name));
+    const toolbar = $(root, '.lib-toolbar')!;
+    const bounds = toolbar.getBoundingClientRect();
+    const heading = $(toolbar, '.toolbar-heading')!.getBoundingClientRect();
+    const controls = [$(toolbar, 'input')!, button(toolbar, '추가'), button(toolbar, '편집')];
+    let right = bounds.left;
+    for (const control of controls) {
+      const rect = control.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.left).toBeGreaterThanOrEqual(right);
+      expect(rect.right).toBeLessThanOrEqual(bounds.right);
+      expect(rect.top >= heading.bottom || rect.left >= heading.right).toBe(true);
+      right = rect.right;
+    }
+    if (width === 1920) expect(controls[0].getBoundingClientRect().top).toBeLessThan(heading.bottom);
+  }
+});
+
+test.each([768, 1221, 1280, 1440, 1920])('at %i px playlist edit actions leave room for the video metadata', async width => {
+  await page.viewport(width, 900);
+  serve();
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  row(root, 'Systems').click();
+  button(root, '편집').click();
+  await vi.waitFor(() => expect($(root, '.video-meta')).toBeTruthy());
+  for (const card of cards(root)) {
+    const rect = (selector: string) => $(card, selector)!.getBoundingClientRect();
+    const thumb = rect('.video-thumb'), meta = rect('.video-meta'), actions = rect('.video-actions');
+    expect(meta.left).toBeGreaterThan(thumb.right);
+    expect(meta.width).toBeGreaterThanOrEqual(120);
+    for (const selector of ['[data-title]', '.video-url', '.video-sub']) expect(rect(selector).width).toBeGreaterThanOrEqual(120);
+    expect(actions.top >= Math.max(meta.bottom, thumb.bottom) || actions.left >= meta.right).toBe(true);
+    expect(actions.right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
   }
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });

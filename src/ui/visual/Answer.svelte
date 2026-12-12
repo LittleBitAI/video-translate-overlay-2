@@ -67,30 +67,36 @@
   .vto-answer {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    color: var(--color-ink, #f2f4f7);
+    gap: 16px;
+    color: var(--ink, #f2f4f7);
   }
   .vto-prose {
+    margin: 0;
     font-size: 16px;
-    line-height: 1.6;
+    line-height: 1.78;
+    letter-spacing: 0.022em;
     white-space: pre-wrap;
+    text-wrap: pretty;
   }
   .vto-code {
     max-width: 100%;
     overflow-x: auto;
     padding: 16px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
-    border-radius: 8px;
-    background: var(--color-surface, #111418);
-    color: var(--color-ink, #f2f4f7);
+    border: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    border-radius: 10px;
+    background: var(--surface, #111418);
+    color: var(--ink, #f2f4f7);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
   }
   .vto-equation {
     overflow-x: auto;
-    padding: 8px 16px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--surface, #111418);
+    border: 1px solid var(--border, rgba(242, 244, 247, 0.13));
     font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
     font-size: 16px;
-    line-height: 1.5;
+    line-height: 1.55;
   }
 </style>

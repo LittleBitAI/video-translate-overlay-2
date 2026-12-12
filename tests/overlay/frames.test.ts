@@ -4,6 +4,7 @@
 
 import { expect, onTestFinished, test } from 'vitest';
 import { startPage } from '../../src/overlay/page';
+import { waitForFramePlayer } from './frame-player';
 
 type Call = { method: string; path: string; body?: any };
 
@@ -39,6 +40,7 @@ test('test_a_video_in_an_iframe_gets_the_overlay', async () => {
   });
   onTestFinished(() => page.stop());
 
+  await waitForFramePlayer(() => frame.contentDocument);
   const inFrame = () => (frame.contentDocument ? deepAll('[data-vto="detect"]', frame.contentDocument) : []);
   await expect.poll(() => inFrame().length, { timeout: 10_000 }).toBe(1);
   expect(deepAll('[data-vto="detect"]', document), 'the teaser has no overlay of its own').toHaveLength(0);
@@ -46,16 +48,15 @@ test('test_a_video_in_an_iframe_gets_the_overlay', async () => {
   (inFrame()[0] as HTMLButtonElement).click();
   // Lifecycle reports (a teaser's retire, then the frame's own P27) may also be
   // POSTs; the job request is the one this test is about.
-  await expect.poll(() => calls.some((c) => c.method === 'POST' && c.path === '/jobs'), { timeout: 5_000 }).toBe(true);
-  const post = calls.find((c) => c.method === 'POST' && c.path === '/jobs')!;
-  expect(post.path).toBe('/jobs');
+  const jobs = () => calls.filter((c) => c.method === 'POST' && c.path === '/jobs');
+  await expect.poll(jobs, { timeout: 5_000 }).toHaveLength(1);
+  const [post] = jobs();
   // The page's address and title, the frame's media.
-  expect(post.body.page_url).toBe(location.href);
+  for (const c of calls.filter((c) => c.path === '/jobs')) expect(c.body.page_url).toBe(location.href);
   expect(post.body.title).toBe(document.title.trim() || 'Embedded lecture player');
   expect(post.body.media_url).toBe(`${location.origin}/vto-none/lecture.mp4`);
-  for (const c of calls.filter((c) => c.path === '/jobs')) expect(c.body.page_url).toBe(location.href);
 
   // The player goes: the page's own video gets the overlay.
   frame.remove();
   await expect.poll(() => deepAll('[data-vto="detect"]', document).length, { timeout: 10_000 }).toBe(1);
-});
+}, 90_000);

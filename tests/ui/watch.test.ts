@@ -4,7 +4,7 @@
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../../src/ui/app.css';
-import { $, api, button, calls, features, open, text, type } from './fake';
+import { $, $$, api, button, calls, features, open, text, type } from './fake';
 
 const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
 const FILE = 'https://media.example.org/lectures/attention.mp4';
@@ -232,4 +232,138 @@ test("a ready video's subtitles that fail to load: the reason, and 영상감지 
   button(s1, '영상감지').click();
   await vi.waitFor(() => expect(text($(s1, '[data-feature="watch-subtitles"]')!)).toBe('어텐션만 있으면 됩니다.'));
   expect(text(s1)).toContain('자막 준비됨 · 0.4원');
+});
+
+test.each([null, 'https://accounts.google.com/ServiceLogin'])('a matching completion can open its lecture without a player (%s)', async url => {
+  api(c => c.path === '/browser' ? [200, { url, job: null, account_generation: 7 }] : [200, {}]);
+  const root = open('/');
+  await vi.waitFor(() => expect($(root, url ? '[aria-label="유튜브 계정 화면"]' : '[aria-label="영상 대기"]')).toBeTruthy());
+  (window as any).vtoReady({ text: 'Other account', url: YT, account_generation: 6 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(text(root)).not.toContain('Other account');
+  (window as any).vtoReady({ text: 'Ready now', url: FILE, account_generation: 7 });
+  await vi.waitFor(() => expect(text(root)).toContain('Ready now'));
+  button(root, '영상 열기').click();
+  await vi.waitFor(() => expect(calls.find(c => c.path === '/browser/open')?.body).toEqual({ url: FILE }));
+  expect(text(root)).not.toContain('Ready now');
+});
+
+const readyJob = { stage: 'ready', video_key: 'vk', percent: 100, cost_krw: 4 };
+const script = {
+  duration_ms: 60_000,
+  cues: Array.from({ length: 7 }, (_, seq) => ({
+    seq, start_ms: seq * 5000, end_ms: seq * 5000 + 2000, text_ko: 'Line ' + seq,
+  })),
+};
+
+test('the script follows the lecture across gaps, seeks and ads without inventing a current cue', async () => {
+  await page.viewport(1920, 1080);
+  api(c => c.path === '/browser' ? [200, { url: FILE, job: readyJob }]
+    : c.path === '/jobs' ? [200, readyJob] : c.path.endsWith('/subtitles') ? [200, script] : [404, {}]);
+  const root = open('/');
+  await vi.waitFor(() => expect($(root, 'video')).toBeTruthy());
+  const video = $(root, 'video') as HTMLVideoElement;
+  Object.defineProperties(video, { duration: { writable: true, value: 60 }, currentTime: { writable: true, value: 16 } });
+  video.dispatchEvent(new Event('timeupdate'));
+  const lines = () => $$(root, '.cue-card-text').map(text);
+  await vi.waitFor(() => expect(lines()).toEqual(['Line 3', 'Line 4', 'Line 5']));
+  expect(text($(root, '.cue-card.active')!)).toContain('현재 자막');
+  video.currentTime = 18;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect($(root, '.cue-card.active')).toBeNull());
+  expect(lines()).toContain('Line 4');
+  expect(lines()).not.toContain('Line 0');
+  $$(root, 'button.cue-card').find(b => text(b).includes('Line 4'))!.click();
+  expect(video.currentTime).toBe(20);
+  await vi.waitFor(() => expect(text($(root, '.cue-card.active')!)).toContain('Line 4'));
+  Object.defineProperty(video, 'duration', { value: 15 });
+  video.currentTime = 0;
+  video.dispatchEvent(new Event('durationchange'));
+  await vi.waitFor(() => expect($(root, '.cue-card')).toBeNull());
+});
+
+test.each(['unstarted embed', 'external YouTube', 'external file', 'unsupported page'])('the script and reader respect playback ownership for %s', async kind => {
+  await page.viewport(1920, 1080);
+  const browser = { url: kind === 'unsupported page' ? 'https://example.org/lecture' : kind === 'external file' ? FILE : YT, job: readyJob };
+  const external = kind.startsWith('external');
+  const explanationActions: string[] = [];
+  if (external) {
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (cmd: string, args: Record<string, string>) => {
+      if (cmd === 'video_explanations') {
+        explanationActions.push(args.explanation_action);
+        return { conversations: [] };
+      }
+      if (cmd === 'get_google_account') return { generation: 0 };
+      if (cmd === 'get_browser') return browser;
+      if (cmd === 'get_job') return readyJob;
+      if (cmd === 'get_subtitles') return { ...script, subtitle_version_digest: 'a'.repeat(64) };
+      throw { status: 404 };
+    } });
+  } else {
+    api(c => c.path === '/browser' ? [200, browser] : c.path === '/jobs' ? [200, readyJob]
+      : c.path.endsWith('/subtitles') ? [200, { ...script, subtitle_version_digest: 'a'.repeat(64) }] : [404, {}]);
+  }
+  const root = open('/');
+  await vi.waitFor(() => expect(text($(root, '.lecture-dock')!)).toContain('저장 자막 있음'));
+  expect($(root, 'button.cue-card:enabled')).toBeNull();
+  expect($(root, '.cue-card.active')).toBeNull();
+  expect(text(root)).not.toContain('자막을 누르면');
+  if (kind === 'unstarted embed') {
+    $(root, '[aria-label="자막 설명"]')!.click();
+    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe('Line 0'));
+  }
+  if (external) {
+    const tabs = $(root, '[role="tablist"]')!;
+    button(tabs, '설명').click();
+    await vi.waitFor(() => expect(button(tabs, '설명').getAttribute('aria-selected')).toBe('true'));
+    expect($(root, '#vto-keyboard-cue')).toBeNull();
+    expect($(root, '[data-feature="watch-subtitles"]')).toBeNull();
+    expect(text(root)).toContain('영상 창에서');
+    expect(explanationActions).toEqual([]);
+    button(tabs, '기록').click();
+    await vi.waitFor(() => expect(explanationActions).toEqual(['get']));
+    $(root, '.video-stage [aria-label="설명 접기"]')!.click();
+    await vi.waitFor(() => expect($(root, '.video-stage [aria-label="설명 펼치기"]')).toBeTruthy());
+  }
+});
+
+test.each(['stay', 'summary', 'replace'])('delayed subtitles only open history for the selected lecture and tab (%s)', async action => {
+  await page.viewport(1280, 800);
+  let url = FILE;
+  let release!: () => void;
+  const subtitles = { ...script, subtitle_version_digest: 'a'.repeat(64) };
+  api(c => {
+    const job = { ...readyJob, video_key: url === FILE ? 'first' : 'second' };
+    if (c.path === '/browser') return [200, { url, job }];
+    if (c.path === '/jobs') return [200, job];
+    if (c.path === '/browser/open') { url = c.body.url; return [200, {}]; }
+    if (c.path === '/videos/first/subtitles') return new Promise(resolve => { release = () => resolve([200, subtitles]); });
+    if (c.path.endsWith('/subtitles')) return [200, subtitles];
+    if (c.path.endsWith('/explanations')) return [200, { conversations: [
+      { id: 'b'.repeat(32), selected_text: 'Stored phrase', cue_seq: 1, turns: 1, cost_krw: 4 },
+    ] }];
+    return [404, {}];
+  });
+  const root = open('/');
+  await vi.waitFor(() => expect(release).toBeDefined());
+  const tab = (name: string) => button($(root, '[role="tablist"]')!, name);
+  tab('기록').click();
+  await vi.waitFor(() => expect(tab('기록').getAttribute('aria-selected')).toBe('true'));
+  expect(text(root)).not.toContain('이 영상에서 설명한 자막이 아직 없습니다');
+  if (action === 'summary') tab('강의 요약').click();
+  if (action === 'replace') {
+    type($(root, '#address'), FILE + '?next');
+    button(root, '열기').click();
+    await vi.waitFor(() => expect($(root, 'video')?.getAttribute('src')).toBe(FILE + '?next'));
+  }
+  release();
+  await vi.waitFor(() => expect(text(root)).toContain('저장 자막 있음'));
+  if (action === 'stay') {
+    await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-history-entry"]')!)).toContain('Stored phrase'));
+  } else {
+    expect(tab('강의 요약').getAttribute('aria-selected')).toBe('true');
+    expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+  }
+  expect(calls.filter(c => c.path.endsWith('/explanations')).map(c => [c.method, c.path]))
+    .toEqual(action === 'stay' ? [['GET', '/videos/first/explanations']] : []);
 });

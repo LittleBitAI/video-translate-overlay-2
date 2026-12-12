@@ -48,7 +48,7 @@
     explain(cue: Cue, start: number, end: number): void;
     abort(): void;
     back(): void;
-    dismiss(): void;
+    dismiss(reason?: 'account'): void;
     selectCurrent(): boolean;
     history(): boolean;
   } | null>(null);
@@ -130,6 +130,7 @@
         action({ action: 'pause', player, navigation, reading, page: companionPage });
       },
       alive() { return !dead && same(); },
+      playing: () => !!report?.playing,
       wasPlaying() { return was; },
       resume() {
         if (!dead && was && same()) action({ action: 'play', player, navigation, reading, page: companionPage });
@@ -198,7 +199,7 @@
       report = null;
       return;
     }
-    if (readerOpen && session && !session.alive()) session.retire();
+    if (readerOpen && session && (!session.alive() || (previous?.playing === false && next.playing))) session.retire();
     const action = next.action;
     // An opener that cannot show the reader (no cue to freeze, a retired
     // account) gives the companion back to the app instead of leaving an
@@ -209,7 +210,7 @@
   }
 
   function onAccount(): void {
-    explainer?.dismiss();
+    explainer?.dismiss('account');
     session?.retire();
     session = null;
     report = null;
@@ -316,11 +317,33 @@
     />
   {/if}
   {#key readerKey}
-    <Explainer bind:this={explainer} {host} terms={androidCompanion} onclosed={closed} />
+    <Explainer bind:this={explainer} {host} terms={androidCompanion} companion={true} onclosed={closed} />
   {/key}
 </div>
 
 <style>
+  :global(:root) {
+    --surface: #111418;
+    --surface-1: #161b22;
+    --surface-2: #1d242e;
+    --surface-3: #252e3b;
+    --ink: #f2f4f7;
+    --ink-2: #c5cdd9;
+    --ink-3: #9aa5b5;
+    --border: rgba(242, 244, 247, 0.13);
+    --border-strong: rgba(242, 244, 247, 0.24);
+    --primary: #4f8cff;
+    --primary-ink: #0c1016;
+    --primary-soft: rgba(79, 140, 255, 0.16);
+    --primary-border: rgba(79, 140, 255, 0.50);
+    --primary-text: #9ec0ff;
+    --accent: #ffd24a;
+    --accent-soft: rgba(255, 210, 74, 0.12);
+    --accent-border: rgba(255, 210, 74, 0.48);
+    --r-lg: 14px;
+    --r-md: 10px;
+    --r-sm: 8px;
+  }
   :global(html),
   :global(body) {
     margin: 0;
@@ -329,7 +352,9 @@
     height: 100%;
     background: transparent !important;
     overflow: hidden;
-    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    letter-spacing: 0.02em;
+    line-height: 1.65;
   }
   .vto-companion {
     position: relative;

@@ -6,7 +6,7 @@
   --color-surface: #111418;
   --color-ink: #f2f4f7;
   --color-accent: #ffd24a;
-  --font-sans: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --text-*: initial;
   --text-sm: 14px;
   --text-sm--line-height: 1.5;
@@ -18,11 +18,37 @@
   --text-2xl--line-height: 1.3;
 }
 
+:root {
+  --surface: #111418;
+  --surface-1: #161b22;
+  --surface-2: #1d242e;
+  --surface-3: #252e3b;
+  --ink: #f2f4f7;
+  --ink-2: #c5cdd9;
+  --ink-3: #9aa5b5;
+  --border: rgba(242, 244, 247, 0.13);
+  --border-strong: rgba(242, 244, 247, 0.24);
+  --primary: #4f8cff;
+  --primary-ink: #0c1016;
+  --primary-soft: rgba(79, 140, 255, 0.16);
+  --primary-border: rgba(79, 140, 255, 0.50);
+  --primary-text: #9ec0ff;
+  --accent: #ffd24a;
+  --accent-soft: rgba(255, 210, 74, 0.12);
+  --accent-border: rgba(255, 210, 74, 0.48);
+  --r-xl: 16px;
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 8px;
+}
+
 @layer base {
   html {
     background: var(--color-surface);
     color: var(--color-ink);
     color-scheme: dark;
+    max-width: 100%;
+    overflow-x: hidden;
   }
   /* In the wide layout a scrollbar appearing (edit mode, a long list) must not shift the
      rail and grid sideways. Phones scroll with overlay bars, and a reserved gutter would
@@ -34,7 +60,13 @@
   }
   body {
     min-height: 100dvh;
+    max-width: 100%;
+    overflow-x: hidden;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    font-size: 16px;
+    line-height: 1.65;
+    letter-spacing: 0.02em;
+    -webkit-font-smoothing: antialiased;
     /* Korean wraps between words, never inside one. */
     word-break: keep-all;
     overflow-wrap: break-word;
@@ -45,10 +77,84 @@
   }
 }
 
-/* Messages above the stage consume height too; leave the main's bottom padding. */
+@layer components {
+  .vto-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .vto-btn:hover:not(:disabled) {
+    background: var(--surface-3);
+  }
+  .vto-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .vto-btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-ink);
+    font-weight: 700;
+  }
+  .vto-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.07);
+    background: var(--primary);
+  }
+  .vto-btn-primary:disabled {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+    color: var(--ink-2);
+    opacity: 1;
+  }
+  .vto-btn-tinted {
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--primary-text);
+  }
+  .vto-btn-tinted:hover:not(:disabled) {
+    background: rgba(79, 140, 255, 0.24);
+  }
+  .vto-btn-ghost {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .vto-btn-ghost:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .vto-btn-danger {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .vto-btn-danger:hover:not(:disabled) {
+    background: rgba(255, 210, 74, 0.2);
+  }
+  @media (max-width: 767px) {
+    .vto-btn {
+      min-height: 44px;
+      font-size: 15px;
+    }
+  }
+}
+
+/* Keep the 16:9 stage sized to fit cleanly alongside the lower lecture dock on desktop. */
 @media (min-width: 768px) {
   .video-stage {
-    max-width: calc(max(0px, 100dvh - var(--stage-top, 5rem) - 1rem) * 16 / 9);
+    width: min(100%, calc(max(180px, 100dvh - max(240px, var(--stage-top, 68px) + 40px)) * 16 / 9));
   }
 }
 

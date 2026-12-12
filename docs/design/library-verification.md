@@ -44,11 +44,13 @@ the host checks a digest of the app's actual data directory as well as its
 revision. The app exposes no plaintext data-directory path to site pages.
 
 The shared UI scenario creates playlists and adds saved videos and a link
-through the add panel, renames, reorders and removes in edit mode (one entry
-moves two places with a single drag of its handle), reopens saved subtitles from
-a card, restarts the process, cancels deletion, confirms deletion from multiple
-playlists, and manually opens an untranslated entry. It selects playlists in
-either layout: the rail of a wide window or the accordion rows of a phone. Offline checks separately cover active jobs, failed file cleanup,
+through the add panel, then renames, reorders and removes entries in edit mode.
+It moves the last entry to the front with one drag at 768 px and above, or two
+labeled moves on phones. It checks both the stored and displayed order. It
+reopens saved subtitles, restarts, cancels deletion, confirms deletion from
+multiple playlists and exits edit mode to add another saved video. Finally it
+checks playlist removal and opens an untranslated link. Offline checks
+separately cover active jobs, failed file cleanup,
 stale replies and old notification links.
 
 ## Prepare and approve a candidate

@@ -1,6 +1,7 @@
 // S1's 요약 (P19): offered only once a video's subtitles are ready; loading,
 // the rendered summary, an error with retry, a stored summary shown again,
 // and a reply that arrives after the screen was left.
+import { page } from 'vitest/browser';
 import { flushSync } from 'svelte';
 import { expect, test, vi } from 'vitest';
 import '../../src/ui/app.css';
@@ -265,4 +266,30 @@ test('without a key, the error says to add one in the settings', async () => {
   await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
   button(s1, '요약').click();
   await vi.waitFor(() => expect(text($(section(s1), '[role="alert"]')!)).toContain('설정에서 Gemini 개인키를 넣어 주세요'));
+});
+
+test.each([['설명', '요약'], ['기록', '다시 요약']])('a phone without an open reader exposes the summary after the desktop %s tab', async (tab, action) => {
+  await page.viewport(1920, 1080);
+  let ready = tab === '설명';
+  api(c => {
+    if (c.path === '/browser') return [200, { url: FILE, job: job(ready ? 'ready' : 'translating') }];
+    if (c.path === '/jobs') return [200, job(ready ? 'ready' : 'translating')];
+    if (c.path.endsWith('/subtitles')) return [200, {
+      ...CUES, subtitle_version_digest: 'a'.repeat(64), cues: [{ ...CUES.cues[0], start_ms: 2000 }],
+    }];
+    if (c.path.endsWith('/summary') && (action === '다시 요약' || c.method === 'POST')) return [200, MADE];
+    return [404, {}];
+  });
+  const root = open('/');
+  await vi.waitFor(() => expect($(root, '[role="tablist"]')).toBeTruthy());
+  if (ready) await vi.waitFor(() => expect(button(root, action)).toBeTruthy());
+  const choice = button($(root, '[role="tablist"]')!, tab);
+  choice.click();
+  await vi.waitFor(() => expect(choice.getAttribute('aria-selected')).toBe('true'));
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+  await page.viewport(375, 812);
+  ready = true;
+  await vi.waitFor(() => expect(button(root, action).getBoundingClientRect().width).toBeGreaterThan(0), { timeout: 4000 });
+  button(root, action).click();
+  await vi.waitFor(() => expect(summaryCalls().filter(c => c.method === 'POST')).toHaveLength(1));
 });

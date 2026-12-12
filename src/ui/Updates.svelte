@@ -87,16 +87,16 @@
 </script>
 
 {#if update || message}
-  <aside aria-label="앱 업데이트" aria-live="polite" class="mx-auto my-2 max-w-2xl rounded-lg border border-primary/50 bg-surface p-4 text-ink">
+  <aside aria-label="앱 업데이트" aria-live="polite" class="mx-auto my-2 max-w-2xl rounded-[14px] border border-[var(--primary-border)] bg-[var(--surface-1)] p-4 text-ink">
     {#if update}
-      <h2 class="text-lg font-semibold">새 버전 {update.version}</h2>
-      <p class="mt-2 whitespace-pre-line break-words text-sm">{update.summary}</p>
+      <h2 class="text-lg font-bold">새 버전 {update.version}</h2>
+      <p class="mt-2 whitespace-pre-line break-words text-sm text-[var(--ink-2)]">{update.summary}</p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <a class="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 font-semibold text-surface" href={update.download_url} target="_blank" rel="noopener noreferrer" onclick={download} aria-disabled={acting}>업데이트 내려받기</a>
-        <button type="button" class="min-h-11 rounded-lg border border-ink/40 px-4 py-2 disabled:opacity-50" disabled={acting} onclick={dismiss}>이 버전 알림 닫기</button>
+        <a class="vto-btn vto-btn-primary" href={update.download_url} target="_blank" rel="noopener noreferrer" onclick={download} aria-disabled={acting}>업데이트 내려받기</a>
+        <button type="button" class="vto-btn vto-btn-ghost" disabled={acting} onclick={dismiss}>이 버전 알림 닫기</button>
       </div>
-      <p class="mt-2 text-sm text-ink/70">브라우저에서 내려받은 뒤 직접 설치합니다. 기존 앱을 삭제하지 마세요.</p>
+      <p class="mt-2 text-sm text-[var(--ink-3)]">브라우저에서 내려받은 뒤 직접 설치합니다. 기존 앱을 삭제하지 마세요.</p>
     {/if}
-    {#if message}<p role="status" class="mt-2 text-sm {failed ? 'text-accent' : 'text-ink/70'}">{message}</p>{/if}
+    {#if message}<p role="status" class="mt-2 text-sm {failed ? 'text-accent' : 'text-[var(--ink-2)]'}">{message}</p>{/if}
   </aside>
 {/if}

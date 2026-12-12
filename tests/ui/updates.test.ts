@@ -21,15 +21,16 @@ test.each(['android-arm64', 'windows-x64'])('launch notice displays text safely 
   }});
   const root = open('/preferences');
   await vi.waitFor(() => expect(text(root)).toContain('새 버전 0.1.7'));
+  expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeTruthy();
   expect(text(root)).toContain(summary.replace(/\s+/g, ' '));
-  expect($(root, 'aside img')).toBeNull();
+  expect($(root, 'aside[aria-label="앱 업데이트"] img')).toBeNull();
   const link = button(root, '업데이트 내려받기');
   expect(link.getAttribute('href')).toBe(update('0.1.7', platform).download_url);
   link.click();
   await vi.waitFor(() => expect(invoked.some(c => c.command === 'open_update' && c.args.version === '0.1.7')).toBe(true));
   await vi.waitFor(() => expect(button(root, '이 버전 알림 닫기').disabled).toBe(false));
   button(root, '이 버전 알림 닫기').click();
-  await vi.waitFor(() => expect($(root, 'aside')).toBeNull());
+  await vi.waitFor(() => expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeNull());
   expect(invoked).toContainEqual({command: 'dismiss_update', args: {version: '0.1.7'}});
 });
 
@@ -79,11 +80,11 @@ test('automatic failure and unsafe destination never become a usable notice', as
   }});
   const root = open('/preferences');
   await new Promise(r => setTimeout(r, 40));
-  expect($(root, 'aside')).toBeNull();
+  expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeNull();
   response = answer({...update(), download_url: 'https://evil.test/app.exe'});
   window.dispatchEvent(new Event('vto-foreground'));
   await new Promise(r => setTimeout(r, 40));
-  expect($(root, 'aside')).toBeNull();
+  expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeNull();
 });
 
 test.each(['automatic', 'manual', 'queued manual', 'manual failure'])('a later dismissal wins over a pending %s check', async mode => {
@@ -103,10 +104,10 @@ test.each(['automatic', 'manual', 'queued manual', 'manual failure'])('a later d
     await vi.waitFor(() => expect(count).toBe(round * 2));
     if (mode === 'queued manual') button(root, '업데이트 확인').click();
     button(root, '이 버전 알림 닫기').click();
-    await vi.waitFor(() => expect($(root, 'aside')).toBeNull());
+    await vi.waitFor(() => expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeNull());
     release(mode === 'manual failure' ? null : answer());
     await new Promise(r => setTimeout(r, 40));
-    expect($(root, 'aside')).toBeNull();
+    expect($(root, 'aside[aria-label="앱 업데이트"]')).toBeNull();
     expect(count).toBe(round * 2);
     button(root, '업데이트 확인').click();
     await vi.waitFor(() => expect(text(root)).toContain('새 버전 0.1.7'));

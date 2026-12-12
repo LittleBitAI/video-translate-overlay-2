@@ -1,7 +1,8 @@
 // The shared subtitle-explanation reader on the app-owned watch screen:
 // right-drag selection, the keyboard path, history, follow-ups, costs, visual
 // state, return/close playback and the wide panel vs narrow sheet.
-import { expect, test, vi } from 'vitest';
+import { flushSync } from 'svelte';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import '../../src/ui/app.css';
 import { $, $$, api, button, calls, open, text, type as typeInto } from './fake';
@@ -10,6 +11,7 @@ import { PROCESS } from './visual-fixtures';
 const FILE = 'https://media.example.org/lectures/attention.mp4';
 const DIGEST = 'a'.repeat(64);
 const CUE = { seq: 0, start_ms: 12_000, end_ms: 16_000, text_ko: '어텐션만 있으면 됩니다.' };
+const NEXT = { seq: 1, start_ms: 18_000, end_ms: 22_000, text_ko: '다음 자막입니다.' };
 // "션만 있" is UTF-16 [2, 6) of the cue.
 const SELECTED = '션만 있';
 
@@ -30,20 +32,20 @@ function view(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** A ready video whose only cue runs under the source clock from 12.5 s. */
-async function ready(handle: (c: any) => [number, unknown] | Promise<[number, unknown]>, width = 1280, height = 720) {
+/** A ready video starting inside CUE at 12.5 s. */
+async function ready(handle: (c: any) => [number, unknown] | Promise<[number, unknown]>, width = 1280, height = 720, cues = [CUE]) {
   await page.viewport(width, height);
   api((c) => {
     if (c.path === '/browser') return [200, { url: FILE, job: { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null } }];
     if (c.path === '/jobs') return [200, { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null }];
-    if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] }];
+    if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues }];
     return handle(c);
   });
   const root = open('/');
   await vi.waitFor(() => expect($(root, 'video')).not.toBeNull());
   const video = $(root, 'video') as HTMLVideoElement;
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 60, set: () => {} });
-  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 12.5, set: () => {} });
+  Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: 12.5 });
   video.dispatchEvent(new Event('durationchange'));
   video.dispatchEvent(new Event('timeupdate'));
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(CUE.text_ko));
@@ -111,18 +113,16 @@ test('a right-drag selects the exact UTF-16 range, pauses, and sends one request
 
 test('an ordinary right-click or a cancelled drag sends nothing, unfreezes the cue and resumes the player', async () => {
   const { root, video } = await ready(() => [404, {}]);
-  let now = 12.5;
-  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => now, set: () => {} });
   const { play } = playback(video);
   const band = () => $(root, '[data-feature="watch-subtitles"]');
   rightClick(band()!, 2);
   expect(creates()).toHaveLength(0);
   expect(play).toHaveBeenCalledTimes(1);
   // The frozen cue is released: outside it, the band follows the clock again.
-  now = 30_000;
+  video.currentTime = 30;
   video.dispatchEvent(new Event('timeupdate'));
   await vi.waitFor(() => expect(band()).toBeNull());
-  now = 12.5;
+  video.currentTime = 12.5;
   video.dispatchEvent(new Event('timeupdate'));
   await vi.waitFor(() => expect(band()?.textContent).toBe(CUE.text_ko));
   // A cancelled drag (Escape while dragging) is the same: no request, the player
@@ -133,7 +133,7 @@ test('an ordinary right-click or a cancelled drag sends nothing, unfreezes the c
   window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: from.x, clientY: from.y, pointerId: 9, bubbles: true }));
   expect(creates()).toHaveLength(0);
   expect(play).toHaveBeenCalledTimes(2);
-  now = 30_000;
+  video.currentTime = 30;
   video.dispatchEvent(new Event('timeupdate'));
   await vi.waitFor(() => expect(band()).toBeNull());
 });
@@ -186,6 +186,123 @@ test('the keyboard action opens the same selection controls without a mouse gest
   await vi.waitFor(() => expect(created).not.toBeNull());
   expect(created).toEqual({ subtitle_version_digest: DIGEST, cue_seq: 0, start_utf16: 0, end_utf16: 3, submission_id: expect.stringMatching(/^reader-/) });
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+});
+
+test('a chip replaces a native selection in both the preview and the submitted UTF-16 range', async () => {
+  const { root } = await ready(() => [200, view()]);
+  button(root, '설명').click();
+  const cue = await vi.waitFor(() => {
+    const field = $(root, '#vto-keyboard-cue');
+    expect(field).toBeTruthy();
+    return field as HTMLTextAreaElement;
+  });
+  cue.setSelectionRange(2, 6);
+  cue.dispatchEvent(new Event('select'));
+  const preview = () => text($(root, '.vto-selection-preview')!);
+  await vi.waitFor(() => expect(preview()).toContain(SELECTED));
+  button(root, '있으면').click();
+  await vi.waitFor(() => expect(preview()).toContain('“있으면”'));
+  button(root, '선택한 부분 설명').click();
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  expect(creates()[0].body).toMatchObject({ start_utf16: 5, end_utf16: 8 });
+});
+
+test('reselecting the explanation tab preserves a pending answer, draft and player session', async () => {
+  let finish!: () => void;
+  const { root, video } = await ready(c => c.method === 'POST'
+    ? new Promise(resolve => { finish = () => resolve([200, view()]); }) : [404, {}]);
+  const { pause, play } = playback(video);
+  const tab = button($(root, '[role="tablist"]')!, '설명');
+  tab.click();
+  await vi.waitFor(() => expect(button(root, '자막 전체 설명')).toBeTruthy());
+  button(root, '자막 전체 설명').click();
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  tab.click();
+  finish();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  typeInto($(root, '#vto-follow-up'), 'More detail');
+  tab.click();
+  await vi.waitFor(() => {
+    expect($(root, '[data-feature="explanation-answer"]')).toBeTruthy();
+    expect(($(root, '#vto-follow-up') as HTMLTextAreaElement).value).toBe('More detail');
+  });
+  button(root, '영상으로 돌아가기').click();
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(creates()).toHaveLength(1);
+});
+
+test.each(['history', 'another thread'])('a pending visual change belongs to the outgoing conversation when opening %s', async destination => {
+  const first = view();
+  const second = { ...first.conversation, id: 'b'.repeat(32), selected_text: 'Other' };
+  let failSave!: () => void;
+  const { root } = await ready(c => {
+    if (c.method === 'POST') return [200, demonstration()];
+    if (c.method === 'PUT') return new Promise(resolve => { failSave = () => resolve([500, {}]); });
+    if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...second, turns: 1, cost_krw: 1 }] }];
+    if (c.path === '/explanations/' + second.id) return [200, view({ conversation: second })];
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
+  button(root, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  if (destination === 'another thread') {
+    $(root, '[data-feature="explanation-history-entry"]')!.click();
+    await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('Other'));
+  }
+  await new Promise(resolve => setTimeout(resolve, 550));
+  const saves = calls.filter(c => c.method === 'PUT');
+  expect(saves).toHaveLength(1);
+  expect(saves[0]).toMatchObject({ path: '/explanations/' + first.conversation.id + '/visual-state', body: { state: { '0:v1': { step: 1 } } } });
+  failSave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(text(root)).not.toContain('그림 상태를 저장하지 못했습니다.');
+});
+
+function demonstration() {
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
+  return view({ turns: [{ ...view().turns[0], blocks: { version: 1, blocks: [block] } }] });
+}
+
+test.each(['close', 'account change'])('a saved demonstration only writes to its original native account on %s', async transition => {
+  await page.viewport(1280, 720);
+  window.dispatchEvent(new Event('vto-account-changed'));
+  let account = 7;
+  const saves: unknown[] = [];
+  const first = demonstration();
+  const job = { stage: 'ready', video_key: 'vk', percent: 100, cost_krw: 4 };
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (cmd: string, args: Record<string, unknown>) => {
+    if (cmd === 'get_google_account') return { generation: account };
+    if (cmd === 'get_browser') return { url: FILE, job, account_generation: account };
+    if (cmd === 'get_job') return job;
+    if (cmd === 'get_subtitles') return { cues: [CUE], subtitle_version_digest: DIGEST, duration_ms: 60_000 };
+    if (cmd === 'video_explanations') return { conversations: [{ ...first.conversation, turns: 1, cost_krw: 1 }] };
+    if (cmd === 'get_explanation') return first;
+    if (cmd === 'save_explanation_visual_state') { saves.push(args); return {}; }
+    throw { status: 404 };
+  } });
+  const root = open('/');
+  await vi.waitFor(() => expect($(root, '[role="tablist"]')).toBeTruthy());
+  button($(root, '[role="tablist"]')!, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  $(root, '[data-feature="explanation-history-entry"]')!.click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
+  expect(saves).toHaveLength(0);
+  if (transition === 'close') button(root, '닫기').click();
+  else {
+    account++;
+    window.dispatchEvent(new Event('vto-account-changed'));
+  }
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  await new Promise(resolve => setTimeout(resolve, 550));
+  expect(saves).toEqual(transition === 'close' ? [{
+    account_generation: 7, conversation_id: first.conversation.id, state: { '0:v1': { step: 1 } },
+  }] : []);
 });
 
 test('history reads a stored conversation and its visual state with no model call', async () => {
@@ -333,7 +450,7 @@ test('a missing key opens the settings screen in the watch screen itself', async
 });
 
 test('an advertisement that ends before Return still invalidates the pending resume', async () => {
-  const { root, video } = await ready(() => [200, view()]);
+  const { root, video } = await ready(() => [200, view()], 1280, 720, [CUE, NEXT]);
   const player = playback(video);
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
@@ -341,10 +458,11 @@ test('an advertisement that ends before Return still invalidates the pending res
   // so the player that was playing before selection is no longer resumable.
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 30, set: () => {} });
   video.dispatchEvent(new Event('durationchange'));
-  await new Promise((r) => setTimeout(r, 100));
+  await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')).toBeNull());
+  video.currentTime = 18.5;
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 60, set: () => {} });
   video.dispatchEvent(new Event('durationchange'));
-  await new Promise((r) => setTimeout(r, 100));
+  await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(NEXT.text_ko));
   button(root, '영상으로 돌아가기').click();
   expect(player.play).not.toHaveBeenCalled();
 });
@@ -359,35 +477,95 @@ test('an account change closes the reader and leaves the player paused', async (
   expect(player.play).not.toHaveBeenCalled();
 });
 
-test('the existing YouTube embed path uses the same reader and its own player', async () => {
+async function readyEmbed(preview: boolean) {
   const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
   const job = { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null };
-  await page.viewport(1280, 720);
+  const opening = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '첫 자막' };
+  const cues = preview ? [opening, { ...CUE, seq: 1 }] : [CUE, NEXT];
+  await page.viewport(preview ? 375 : 1280, preview ? 812 : 720);
+  // Keep the frame local so we can observe commands without loading YouTube.
+  const attrs = vi.spyOn(HTMLIFrameElement.prototype, 'setAttribute').mockImplementation(function (this: HTMLIFrameElement, name, value) {
+    Element.prototype.setAttribute.call(this, name, name === 'src' ? 'about:blank' : value);
+  });
+  onTestFinished(() => attrs.mockRestore());
   api((c) => {
     if (c.path === '/browser') return [200, { url: YT, job }];
     if (c.path === '/jobs') return [200, job];
-    if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] }];
+    if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues }];
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [] }];
     if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, view()];
     return [404, {}];
   });
   const root = open('/');
   await vi.waitFor(() => expect(button(root, '▶ 유튜브 영상 재생')).not.toBeNull());
+  const stage = $(root, '.video-stage')!;
+  const selected = () => root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value;
+  if (preview) {
+    await vi.waitFor(() => expect($(stage, '[data-feature="explain-selection"]:enabled')).toBeTruthy());
+    button(stage, '설명').click();
+    await vi.waitFor(() => expect(selected()).toBe(opening.text_ko));
+  }
   button(root, '▶ 유튜브 영상 재생').click();
   await vi.waitFor(() => expect($(root, 'iframe')).not.toBeNull());
-  // The embed's own player API reports its time, length and state through postMessage.
+  const frame = root.querySelector('iframe')!.contentWindow!;
+  const commands: string[] = [];
+  const messages = vi.spyOn(frame, 'postMessage').mockImplementation(raw => {
+    const msg = JSON.parse(raw);
+    if (msg.event === 'command') commands.push(msg.func);
+  });
+  onTestFinished(() => messages.mockRestore());
+  // A message left over from another frame cannot supply the lecture clock.
   window.dispatchEvent(new MessageEvent('message', {
+    source: window,
     origin: 'https://www.youtube-nocookie.com',
-    data: JSON.stringify({ event: 'infoDelivery', info: { duration: 60, currentTime: 12.5, playerState: 1, videoData: { title: 'Attention' } } }),
+    data: JSON.stringify({ event: 'infoDelivery', info: { currentTime: 12.5 } }),
   }));
+  flushSync();
+  expect($(root, '.cue-card:enabled')).toBeNull();
+  // The embed's own player API reports its time, length and state through postMessage.
+  const report = (playerState: number, currentTime = 12.5) => window.dispatchEvent(new MessageEvent('message', {
+    source: frame,
+    origin: 'https://www.youtube-nocookie.com',
+    data: JSON.stringify({ event: 'infoDelivery', info: { duration: 60, currentTime, playerState, videoData: { title: 'Attention' } } }),
+  }));
+  report(1);
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(CUE.text_ko), { timeout: 5_000, interval: 20 });
-  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
-  await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
-  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
+  expect($(root, '.cue-card:enabled.active')).toBeTruthy();
+  return { root, stage, selected, report, commands };
+}
+
+test.each(['drag', 'preview then history', 'manual pause in history'])('YouTube selection captures the connected iframe after %s', async path => {
+  const preview = path === 'preview then history';
+  const { root, stage, selected, report, commands } = await readyEmbed(preview);
+  const manuallyPaused = path === 'manual pause in history';
+  if (manuallyPaused) {
+    button(stage, '설명').click();
+    await vi.waitFor(() => expect(selected()).toBe(CUE.text_ko));
+    report(2);
+  }
+  if (preview || manuallyPaused) {
+    button(stage, '기록').click();
+    await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
+    if (manuallyPaused) {
+      report(1);
+      report(2);
+    }
+    button(stage, '설명').click();
+    await vi.waitFor(() => expect(selected()).toBe(CUE.text_ko));
+    expect(creates()).toHaveLength(0);
+  } else {
+    rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+    await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
+    await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
+  }
+  const pauses = manuallyPaused ? ['pauseVideo', 'pauseVideo'] : ['pauseVideo'];
+  expect(commands).toEqual(pauses);
   button(root, '영상으로 돌아가기').click();
+  expect(commands).toEqual(manuallyPaused ? pauses : [...pauses, 'playVideo']);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
-test('a narrow portrait window uses an expandable bottom sheet', async () => {
+test('a narrow portrait window uses an expandable reader drawer', async () => {
   const { root } = await ready(() => [200, view()], 384, 854);
   button(root, '설명').click();
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
@@ -399,9 +577,202 @@ test('a narrow portrait window uses an expandable bottom sheet', async () => {
   expect(box.width).toBeLessThanOrEqual(384);
 });
 
-test('a wide landscape window renders the reader as a side panel without a sheet handle', async () => {
-  const { root } = await ready(() => [200, view()], 1280, 720);
-  button(root, '설명').click();
-  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  expect($(root, '[data-feature="explanation-reader"] button[aria-expanded]')).toBeNull();
+test.each([
+  { mode: 'selection', width: 1280, height: 720 },
+  { mode: 'selection', width: 1920, height: 1080 },
+  { mode: 'history', width: 1920, height: 1080 },
+  { mode: 'conversation', width: 1920, height: 1080 },
+])('the desktop player collapses and restores $mode without resetting the reader at $width', async ({ mode, width, height }) => {
+  const { root } = await ready(c => c.method === 'POST' ? [200, view()] : [200, {
+    conversations: [{ ...view().conversation, turns: 1, cost_krw: 3.4 }],
+  }], width, height);
+  button(root, mode === 'history' ? '기록' : '설명').click();
+  flushSync();
+  if (mode === 'conversation') {
+    button(root, '자막 전체 설명').click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+    typeInto($(root, '#vto-follow-up'), 'More detail');
+  } else if (mode === 'selection') {
+    button(root, '있으면').click();
+  } else {
+    await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
+  }
+  flushSync();
+  const reader = $(root, '[data-feature="explanation-reader"]')!;
+  expect($(reader, 'button[aria-expanded]')).toBeNull();
+  const toggle = $(root, '.video-stage [aria-label="설명 접기"]')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  const rect = toggle.getBoundingClientRect();
+  expect(rect.width).toBeGreaterThanOrEqual(34);
+  expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button')).toBe(toggle);
+  const bodyAndDock = () => $$(reader, '.vto-reader-body, .vto-reader-dock').filter(el => el.getClientRects().length);
+  expect(bodyAndDock()).toHaveLength(2);
+  toggle.click();
+  flushSync();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(bodyAndDock()).toHaveLength(0);
+  $(root, '[aria-label="설명 펼치기"]')!.click();
+  flushSync();
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(bodyAndDock()).toHaveLength(2);
+  if (mode === 'selection') expect(text($(reader, '.vto-selection-preview')!)).toContain('“있으면”');
+  if (mode === 'history') expect(text($(reader, '.vto-history-item')!)).toContain(SELECTED);
+  if (mode === 'conversation') expect(reader.querySelector<HTMLTextAreaElement>('#vto-follow-up')?.value).toBe('More detail');
+  expect(creates()).toHaveLength(mode === 'conversation' ? 1 : 0);
+});
+
+test.each(['collapsed history', 'expanded history', 'saved conversation'])('a subtitle drag leaves playback and the live script untouched in %s', async mode => {
+  const saved = view();
+  const { root, video } = await ready(c => {
+    if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: saved.cost_krw }] }];
+    if (c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    return [404, {}];
+  }, 1920, 1080, [CUE, NEXT]);
+  const { pause, setPlaying } = playback(video);
+  const tools = $(root, '.video-stage')!;
+  button(tools, '기록').click();
+  await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
+  if (mode === 'saved conversation') {
+    $(root, '.vto-history-item')!.click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  } else if (mode === 'collapsed history') {
+    $(tools, '[aria-label="설명 접기"]')!.click();
+    flushSync();
+    expect($(tools, '[aria-label="설명 펼치기"]')).toBeTruthy();
+  }
+
+  const band = () => $(root, '[data-feature="watch-subtitles"]');
+  rightDrag(band()!, 2, 6);
+  setPlaying(true);
+  video.dispatchEvent(new Event('play'));
+  video.currentTime = 18.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
+  expect(text($(root, '.cue-card.active .cue-card-text')!)).toBe(NEXT.text_ko);
+  video.currentTime = 24;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect(band()).toBeNull());
+  expect($(root, '.cue-card.active')).toBeNull();
+  expect(pause).not.toHaveBeenCalled();
+  expect(creates()).toHaveLength(0);
+  if (mode === 'collapsed history') {
+    video.currentTime = 18.5;
+    video.dispatchEvent(new Event('timeupdate'));
+    await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
+    button(tools, '설명').click();
+    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(NEXT.text_ko));
+    expect(pause).toHaveBeenCalledTimes(1);
+  }
+});
+
+test.each(['rail', 'player', 'drag', 'embed'])('resuming playback releases the band and script but keeps the collapsed reader selection via %s', async source => {
+  const fixture = source === 'embed' ? await readyEmbed(false) : await ready(() => [200, view()], 1920, 1080, [CUE, NEXT]);
+  const { root } = fixture;
+  const player = 'video' in fixture ? playback(fixture.video) : null;
+  const band = () => $(root, '[data-feature="watch-subtitles"]');
+  if (source === 'drag') {
+    rightDrag(band()!, 2, 6);
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  } else {
+    button($(root, source === 'rail' ? '[role="tablist"]' : '.video-stage')!, '설명').click();
+    await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
+    button(root, '있으면').click();
+  }
+  if ('report' in fixture) fixture.report(2);
+  $(root, '[aria-label="설명 접기"]')!.click();
+  flushSync();
+  expect($(root, '[aria-label="설명 펼치기"]')).toBeTruthy();
+  expect(text($(root, '.cue-card.active')!)).toContain('선택된 자막');
+
+  if ('video' in fixture) {
+    player!.setPlaying(true);
+    fixture.video.dispatchEvent(new Event('play'));
+    fixture.video.currentTime = 18.5;
+    fixture.video.dispatchEvent(new Event('timeupdate'));
+  } else fixture.report(1, 18.5);
+  await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
+  expect(text($(root, '.cue-card.active')!)).toContain('현재 자막');
+  expect(text($(root, '.cue-card-text')!)).toBe(NEXT.text_ko);
+
+  if ('video' in fixture) {
+    fixture.video.currentTime = 24;
+    fixture.video.dispatchEvent(new Event('timeupdate'));
+  } else fixture.report(1, 24);
+  await vi.waitFor(() => expect(band()).toBeNull());
+  expect($(root, '.cue-card.active')).toBeNull();
+  expect(text($(root, '.cue-card-text')!)).toBe(NEXT.text_ko);
+  $(root, '[aria-label="설명 펼치기"]')!.click();
+  flushSync();
+  if (source === 'drag') expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain(SELECTED);
+  else {
+    expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(CUE.text_ko);
+    expect(text($(root, '.vto-selection-preview')!)).toContain('“있으면”');
+  }
+  expect(creates()).toHaveLength(source === 'drag' ? 1 : 0);
+});
+
+test.each(['rail', 'player'])('after a script seek the band, script, selector and request agree on the new cue via %s', async controls => {
+  const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }], 1920, 1080, [CUE, NEXT]);
+  const { pause, play } = playback(video);
+  const band = () => $(root, '[data-feature="watch-subtitles"]')!;
+  rightDrag(band(), 2, 6);
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  $$(root, 'button.cue-card').find(card => text(card).includes(NEXT.text_ko))!.click();
+  expect(video.currentTime).toBe(18);
+  const tools = $(root, controls === 'rail' ? '[role="tablist"]' : '.video-stage')!;
+  button(tools, '기록').click();
+  flushSync();
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(NEXT.text_ko));
+  // A later clock update must not move the band or script out from under the selector.
+  video.currentTime = 12.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  flushSync();
+  expect(text(band())).toBe(NEXT.text_ko);
+  expect(text($(root, '.cue-card.active .cue-card-text')!)).toBe(NEXT.text_ko);
+  button(root, '자막 전체 설명').click();
+  await vi.waitFor(() => expect(creates()).toHaveLength(2));
+  expect(creates()[1].body).toMatchObject({ cue_seq: NEXT.seq, start_utf16: 0, end_utf16: NEXT.text_ko.length, subtitle_version_digest: DIGEST });
+  button(root, '영상으로 돌아가기').click();
+  await vi.waitFor(() => expect(text(band())).toBe(CUE.text_ko));
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(play).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { playing: true, answered: false, controls: 'rail', change: 'none' },
+  { playing: true, answered: true, controls: 'rail', change: 'none' },
+  { playing: false, answered: false, controls: 'rail', change: 'none' },
+  { playing: true, answered: true, controls: 'player', change: 'none' },
+  { playing: true, answered: false, controls: 'rail', change: 'play' },
+  { playing: false, answered: true, controls: 'player', change: 'play' },
+  { playing: true, answered: true, controls: 'rail', change: 'play then pause' },
+])('selection after history respects the latest playback state ($controls, playing=$playing, answered=$answered, $change)', async ({ playing, answered, controls, change }) => {
+  const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }]);
+  const { pause, play, setPlaying } = playback(video);
+  setPlaying(playing);
+  const tools = $(root, controls === 'rail' ? '[role="tablist"]' : '.video-stage')!;
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
+  if (answered) {
+    button(root, '자막 전체 설명').click();
+    await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  }
+  button(tools, '기록').click();
+  await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
+  if (change !== 'none') setPlaying(true);
+  if (change === 'play then pause') {
+    video.dispatchEvent(new Event('play'));
+    setPlaying(false);
+    video.dispatchEvent(new Event('pause'));
+    flushSync();
+  }
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(CUE.text_ko));
+  expect(video.paused).toBe(true);
+  expect(play).not.toHaveBeenCalled();
+  button(root, '영상으로 돌아가기').click();
+  const shouldResume = change === 'none' ? playing : change === 'play';
+  expect(play).toHaveBeenCalledTimes(shouldResume ? 1 : 0);
+  expect(pause).toHaveBeenCalledTimes(change === 'none' ? 1 : 2);
 });
