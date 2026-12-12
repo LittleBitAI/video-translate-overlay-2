@@ -188,6 +188,81 @@ test('the keyboard action opens the same selection controls without a mouse gest
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
 });
 
+test('a chip replaces a native selection in both the preview and the submitted UTF-16 range', async () => {
+  const { root } = await ready(() => [200, view()]);
+  button(root, '설명').click();
+  const cue = await vi.waitFor(() => {
+    const field = $(root, '#vto-keyboard-cue');
+    expect(field).toBeTruthy();
+    return field as HTMLTextAreaElement;
+  });
+  cue.setSelectionRange(2, 6);
+  cue.dispatchEvent(new Event('select'));
+  const preview = () => text($(root, '.vto-selection-preview')!);
+  await vi.waitFor(() => expect(preview()).toContain(SELECTED));
+  button(root, '있으면').click();
+  await vi.waitFor(() => expect(preview()).toContain('“있으면”'));
+  button(root, '선택한 부분 설명').click();
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  expect(creates()[0].body).toMatchObject({ start_utf16: 5, end_utf16: 8 });
+});
+
+test('reselecting the explanation tab preserves a pending answer, draft and player session', async () => {
+  let finish!: () => void;
+  const { root, video } = await ready(c => c.method === 'POST'
+    ? new Promise(resolve => { finish = () => resolve([200, view()]); }) : [404, {}]);
+  const { pause, play } = playback(video);
+  const tab = button($(root, '[role="tablist"]')!, '설명');
+  tab.click();
+  await vi.waitFor(() => expect(button(root, '자막 전체 설명')).toBeTruthy());
+  button(root, '자막 전체 설명').click();
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  tab.click();
+  finish();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  typeInto($(root, '#vto-follow-up'), 'More detail');
+  tab.click();
+  await vi.waitFor(() => {
+    expect($(root, '[data-feature="explanation-answer"]')).toBeTruthy();
+    expect(($(root, '#vto-follow-up') as HTMLTextAreaElement).value).toBe('More detail');
+  });
+  button(root, '영상으로 돌아가기').click();
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(creates()).toHaveLength(1);
+});
+
+test.each(['history', 'another thread'])('a pending visual change belongs to the outgoing conversation when opening %s', async destination => {
+  const first = view();
+  const second = { ...first.conversation, id: 'b'.repeat(32), selected_text: 'Other' };
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
+  let failSave!: () => void;
+  const { root } = await ready(c => {
+    if (c.method === 'POST') return [200, view({ turns: [{ ...first.turns[0], blocks: { version: 1, blocks: [block] } }] })];
+    if (c.method === 'PUT') return new Promise(resolve => { failSave = () => resolve([500, {}]); });
+    if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...second, turns: 1, cost_krw: 1 }] }];
+    if (c.path === '/explanations/' + second.id) return [200, view({ conversation: second })];
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
+  button(root, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  if (destination === 'another thread') {
+    $(root, '[data-feature="explanation-history-entry"]')!.click();
+    await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('Other'));
+  }
+  await new Promise(resolve => setTimeout(resolve, 550));
+  const saves = calls.filter(c => c.method === 'PUT');
+  expect(saves).toHaveLength(1);
+  expect(saves[0]).toMatchObject({ path: '/explanations/' + first.conversation.id + '/visual-state', body: { state: { '0:v1': { step: 1 } } } });
+  failSave();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(text(root)).not.toContain('그림 상태를 저장하지 못했습니다.');
+});
+
 test('history reads a stored conversation and its visual state with no model call', async () => {
   const program = "function init(input){return {state:input,view:{tag:'div',text:'값 '+String(input&&input.n)}};} function update(state,event){return {state:state,view:{tag:'div',text:'값 '+String(state&&state.n)}};}";
   const saved = view({
@@ -374,12 +449,14 @@ test('the existing YouTube embed path uses the same reader and its own player', 
   await vi.waitFor(() => expect(button(root, '▶ 유튜브 영상 재생')).not.toBeNull());
   button(root, '▶ 유튜브 영상 재생').click();
   await vi.waitFor(() => expect($(root, 'iframe')).not.toBeNull());
+  expect($(root, '.cue-card:enabled')).toBeNull();
   // The embed's own player API reports its time, length and state through postMessage.
   window.dispatchEvent(new MessageEvent('message', {
     origin: 'https://www.youtube-nocookie.com',
     data: JSON.stringify({ event: 'infoDelivery', info: { duration: 60, currentTime: 12.5, playerState: 1, videoData: { title: 'Attention' } } }),
   }));
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(CUE.text_ko), { timeout: 5_000, interval: 20 });
+  expect($(root, '.cue-card:enabled.active')).toBeTruthy();
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
   await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
@@ -387,7 +464,7 @@ test('the existing YouTube embed path uses the same reader and its own player', 
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
-test('a narrow portrait window uses an expandable bottom sheet', async () => {
+test('a narrow portrait window uses an expandable reader drawer', async () => {
   const { root } = await ready(() => [200, view()], 384, 854);
   button(root, '설명').click();
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());

@@ -188,7 +188,7 @@
 
 {#snippet handle(kind: 'playlist'|'entry', key: string)}
   <!-- Pointer only; 위로 and 아래로 beside it are the keyboard path. -->
-  <span aria-hidden="true" title="끌어서 옮기기" class="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[var(--ink-2)] hover:bg-ink/10"
+  <span aria-hidden="true" title="끌어서 옮기기" class="lead-slot cursor-grab touch-none rounded-lg text-[var(--ink-2)] hover:bg-ink/10"
     onpointerdown={e => dragStart(e, kind, key)}>
     <svg viewBox="0 0 16 16" class="size-4" fill="currentColor"><circle cx="5" cy="3" r="1.5"/><circle cx="11" cy="3" r="1.5"/><circle cx="5" cy="8" r="1.5"/><circle cx="11" cy="8" r="1.5"/><circle cx="5" cy="13" r="1.5"/><circle cx="11" cy="13" r="1.5"/></svg>
   </span>
@@ -207,7 +207,7 @@
 {/snippet}
 
 {#snippet rowLabel(title: string, count: number)}
-  <span class="pl-text"><span class="pl-name">{title}</span><span class="pl-count">영상 {count}개</span></span>
+  <span class="pl-text"><span class="pl-name">{title}</span> <span class="pl-count">영상 {count}개</span></span>
 {/snippet}
 
 {#snippet toolbar()}
@@ -293,7 +293,7 @@
       <form class="studio-card" onsubmit={e => { e.preventDefault(); change({action:'create_playlist', name}); }}>
         <h4 class="card-title">새 주제 재생목록</h4>
         <label class="field-label">
-          <span>재생목록 이름</span>
+          <span>새 재생목록 이름</span>
           <input class="field-input" bind:value={name} maxlength="200" required disabled={busy} placeholder="예: 트랜스포머 구현" />
         </label>
         <button type="submit" class="vto-btn vto-btn-tinted self-start" disabled={busy || !name.trim()}>+ 새 재생목록</button>
@@ -351,7 +351,7 @@
           <button type="button" class="vto-btn vto-btn-ghost" disabled={busy} onclick={() => importing = false}>취소</button>
         </div>
       {:else}
-        <button type="button" class="vto-btn vto-btn-tinted" disabled={busy} onclick={() => importing = true}>기존 보관함 가져오기</button>
+        <button type="button" class="vto-btn vto-btn-tinted min-h-11" disabled={busy} onclick={() => importing = true}>기존 보관함 가져오기</button>
       {/if}
     </section>
   {/if}

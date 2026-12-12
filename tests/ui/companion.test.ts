@@ -2,6 +2,7 @@
 // the caret even when a report arrives mid-drag, and an account change closes
 // the old reader while the next account can open a new one.
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { flushSync, mount, unmount } from 'svelte';
 import '../../src/ui/app.css';
 import Companion from '../../src/companion/Companion.svelte';
@@ -406,4 +407,35 @@ test('a deleted video closes its band and reader; another video leaves them alon
   window.dispatchEvent(new CustomEvent('vto-video-deleted', { detail: 'vk' }));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(band(root)).toBeNull();
+});
+
+test('the desktop companion centers its reader and collapses against the bottom of a transparent host', async () => {
+  await page.viewport(1920, 1080);
+  serve();
+  const root = openCompanion();
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const end = pointAt(band(root)!, 2, 'end');
+  downAt(pointAt(band(root)!, 0, 'start'), 31);
+  moveTo(end, 31);
+  upAt(end, 31);
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  const shell = $(root, '.companion-shell')!;
+  const expanded = shell.getBoundingClientRect();
+  expect(expanded).toMatchObject({ width: 720, left: 600, top: 0, height: 1080 });
+  expect(getComputedStyle($(root, '.vto-companion')!).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  $(shell, '[aria-label="설명 접기"]')!.click();
+  flushSync();
+  const collapsed = shell.getBoundingClientRect();
+  expect(collapsed.bottom).toBe(1080);
+  expect(collapsed.height).toBeLessThan(540);
+  expect(button(shell, '영상으로 돌아가기').getBoundingClientRect().bottom).toBeLessThanOrEqual(1080);
+  $(shell, '[aria-label="설명 펼치기"]')!.click();
+  flushSync();
+  expect(shell.getBoundingClientRect().toJSON()).toEqual(expanded.toJSON());
+  await page.viewport(375, 812);
+  await vi.waitFor(() => expect(shell.getBoundingClientRect().width).toBe(375));
+  expect(shell.getBoundingClientRect().height).toBeLessThanOrEqual(812 * 0.82 + 1);
+  expect(shell.getBoundingClientRect().bottom).toBe(812);
+  expect($(root, '#vto-follow-up')).toBeTruthy();
 });

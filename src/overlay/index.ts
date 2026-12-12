@@ -659,8 +659,8 @@ async function playlistMs(url: string, depth = 0): Promise<number | null> {
   return ms > 0 ? ms : null;
 }
 
-/** The cue under `ms` (cues sorted by start, not overlapping). */
-export function findCue(cues: Cue[], ms: number): Cue | undefined {
+/** Last cue to start by this position, including during the silence after it. */
+export function cueIndexAtOrBefore(cues: Cue[], ms: number): number {
   let lo = 0;
   let hi = cues.length - 1;
   while (lo <= hi) {
@@ -668,6 +668,11 @@ export function findCue(cues: Cue[], ms: number): Cue | undefined {
     if (cues[mid].start_ms <= ms) lo = mid + 1;
     else hi = mid - 1;
   }
-  const c = cues[hi];
+  return hi;
+}
+
+/** The cue under `ms` (cues sorted by start, not overlapping). */
+export function findCue(cues: Cue[], ms: number): Cue | undefined {
+  const c = cues[cueIndexAtOrBefore(cues, ms)];
   return c && ms < c.end_ms ? c : undefined;
 }

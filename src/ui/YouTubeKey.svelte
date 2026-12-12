@@ -2,8 +2,8 @@
   import { onDestroy } from 'svelte';
   import { request } from './api';
 
-  let { saved, masked, ready, onchanged }: {
-    saved: boolean; masked?: string | null; ready: boolean;
+  let { saved, masked, ready, badge, onchanged }: {
+    saved: boolean; masked?: string | null; ready: boolean; badge: string;
     onchanged: (saved: boolean, masked: string | null) => void;
   } = $props();
   let key = $state('');
@@ -39,7 +39,7 @@
   <div class="card-head">
     <div class="card-title-row">
       <h2 class="card-title">YouTube Data API 키</h2>
-      <span class="state-chip" class:state-chip-neutral={!saved}>{saved ? '저장됨' : '미설정'}</span>
+      <span class="state-chip" class:state-chip-neutral={!saved}>{badge}</span>
     </div>
     <p class="card-desc">재생목록 추천에서 영상과 채널 정보를 확인할 때 씁니다. 키는 이 기기에 저장됩니다.</p>
   </div>
@@ -55,7 +55,7 @@
   {#if saved}
     <dl class="meta-dl">
       <dt>저장된 키</dt>
-      <dd class="mono break-all">{masked}<span class="muted-note">끝 네 글자만 보입니다</span></dd>
+      <dd class="mono break-all">{masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
     </dl>
   {/if}
 

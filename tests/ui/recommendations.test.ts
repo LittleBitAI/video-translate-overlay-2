@@ -75,6 +75,7 @@ test('a running recommendation reopens, reports a failure, and can be retried an
   finish!();
   await vi.waitFor(() => expect(text($(recommendation(root), '[role="alert"]')!)).toContain('응답을 읽지 못했습니다.'), { timeout: 2500 });
   expect(text(recommendation(root))).not.toContain('조건을 통과한 새 영상이 없습니다.');
+  expect(text(recommendation(root))).toContain('요약 사용 1개 · 요약 없음 1개 · 추천 비용 22원');
   button(recommendation(root), '다시 시도').click();
   await vi.waitFor(() => expect(text(recommendation(root))).toContain('추천 영상 1개'));
   expect(text(recommendation(root))).toContain('응답에 보고된 검색어 기준 추정');
@@ -100,7 +101,7 @@ test('settings checks and removes only the YouTube Data API key', async () => {
   type($(root, '#youtube-key'), 'youtube-api-key-test-value');
   await vi.waitFor(() => expect(button(root, '확인하고 저장').disabled).toBe(false));
   button(root, '확인하고 저장').click();
-  await vi.waitFor(() => expect(text(root)).toContain('••••alue'));
+  await vi.waitFor(() => expect(text(root)).toContain('••••alue 끝 네 글자만 보입니다'));
   button(root, 'YouTube Data API 키 지우기').click();
   await vi.waitFor(() => expect($(root, '[role="alertdialog"]')).not.toBeNull());
   button($(root, '[role="alertdialog"]')!, '지우기').click();

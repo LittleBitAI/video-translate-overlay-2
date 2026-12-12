@@ -25,7 +25,8 @@ test.each([
 test('local subtitles scale with their player and wrap inside a letterboxed image', async () => {
   await page.viewport(1920, 1080);
   const cue = '이 강의에서는 트랜스포머의 어텐션 메커니즘이 긴 문맥에서 어떻게 계산량을 줄이는지 차례대로 설명합니다.\n두 번째 줄도 영상 안에 표시합니다.';
-  api(() => [200, {duration_ms: 600000, cues: [{seq: 0, start_ms: 1000, end_ms: 4000, text_ko: cue}]}]);
+  const job = {stage: 'ready', percent: 100, cost_krw: 3, failure_reason: null, video_key: 'vk'};
+  api(c => c.path === '/jobs' ? [200, job] : [200, {duration_ms: 600000, cues: [{seq: 0, start_ms: 1000, end_ms: 4000, text_ko: cue}]}]);
   const target = document.body.appendChild(document.createElement('div'));
   target.style.cssText = 'position:fixed;inset:0 auto auto 0;width:640px;height:360px';
   const video = target.appendChild(document.createElement('video'));
@@ -33,7 +34,7 @@ test('local subtitles scale with their player and wrap inside a letterboxed imag
   Object.defineProperty(video, 'videoWidth', {value: 1440});
   Object.defineProperty(video, 'videoHeight', {value: 1080});
   shown = mount(Overlay, {target, props: {pageUrl: 'https://talks.example.org/7', video, timeMs: 1500, durationMs: 600000,
-    initial: {stage: 'ready', percent: 100, cost_krw: 3, failure_reason: null, video_key: 'vk'}}});
+    initial: job}});
   for (const [width, height] of [[640, 360], [1920, 1080], [800, 450], [384, 216]]) {
     target.style.width = `${width}px`; target.style.height = `${height}px`;
     await vi.waitFor(() => {

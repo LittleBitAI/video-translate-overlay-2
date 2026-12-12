@@ -12,7 +12,7 @@
 
 <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] {children ? 'max-md:px-3 max-md:py-2' : 'max-md:h-0 max-md:border-0 max-md:p-0'}">
   <div class="flex items-center gap-5 md:h-[52px] md:px-4">
-    <nav aria-label="주 메뉴" class="flex shrink-0 items-stretch gap-1 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:grid max-md:h-[calc(56px+env(safe-area-inset-bottom))] max-md:grid-cols-3 max-md:gap-0 max-md:border-t max-md:border-[var(--border-strong)] max-md:bg-[var(--surface)] max-md:pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="주 메뉴" class="flex shrink-0 items-stretch gap-1 md:h-full max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:grid max-md:h-[calc(56px+env(safe-area-inset-bottom))] max-md:grid-cols-3 max-md:gap-0 max-md:border-t max-md:border-[var(--border-strong)] max-md:bg-[var(--surface)] max-md:pb-[env(safe-area-inset-bottom)]">
       {#each tabs as [href, label]}
         {@const current = router.path === href}
         <Link {href} current={current}

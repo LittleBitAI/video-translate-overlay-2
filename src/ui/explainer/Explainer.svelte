@@ -52,7 +52,7 @@
   let retired = $state(false);
   let generation = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingVisual: Record<string, unknown> | null = null;
+  let pendingVisual: { id: string; state: Record<string, unknown> } | null = null;
   let previousFocus: HTMLElement | null = null;
   let panel = $state<HTMLElement>();
   let closeButton = $state<HTMLButtonElement>();
@@ -78,15 +78,11 @@
     if (!picked.length) return null;
     const start = Math.min(...picked.map((t) => t.start));
     const end = Math.max(...picked.map((t) => t.end));
-    return end > start ? { start, end, text: keyboardCue.text_ko.slice(start, end) } : null;
+    return end > start ? { start, end } : null;
   });
-  const activeSelectPreview = $derived.by(() => {
-    if (!keyboardCue) return '';
-    if (textareaSelection && textareaSelection.end > textareaSelection.start) {
-      return keyboardCue.text_ko.slice(textareaSelection.start, textareaSelection.end);
-    }
-    return chipSelection?.text ?? '';
-  });
+  const pickedRange = $derived(textareaSelection ?? chipSelection);
+  const activeSelectPreview = $derived(pickedRange
+    ? keyboardCue?.text_ko.slice(pickedRange.start, pickedRange.end) : '');
 
   /** The whole-window side panel from 768 px in landscape; a bottom sheet/drawer otherwise. */
   let wide = $state(false);
@@ -146,6 +142,7 @@
   }
 
   function openReader(which: Mode): void {
+    flushVisual();
     mode = which;
     view = null;
     list = which === 'history' ? null : list;
@@ -165,6 +162,7 @@
   /** The keyboard or touch action: the current cue, selectable inside the
    *  reader. False when the host has no cue or no player to capture. */
   export function selectCurrent(): boolean {
+    if (open && mode !== 'history') return true;
     const cue = host.currentCue();
     if (!cue) return false;
     if (!session && !press(cue)) return false;
@@ -210,10 +208,6 @@
   }
 
   function close(resume: boolean, silent = false): void {
-    // The pending visual state belongs to the conversation being left; save it
-    // while its id is still known.
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = undefined;
     flushVisual();
     if (resume && session?.alive() && session.wasPlaying()) session.resume();
     generation++;
@@ -404,19 +398,21 @@
     const next = { ...visualStates, [visualKey(turn, id)]: state };
     if (jsonBytes(next) > VISUAL_STATE_BYTES) return; // P26 keeps at most 16 KiB.
     visualStates = next;
-    pendingVisual = next;
+    pendingVisual = { id: view.conversation.id, state: next };
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(flushVisual, 500);
   }
 
   function flushVisual(): void {
+    if (saveTimer) clearTimeout(saveTimer);
     saveTimer = undefined;
-    const state = pendingVisual;
-    const id = view?.conversation.id;
+    const pending = pendingVisual;
     pendingVisual = null;
-    if (!state || !id) return;
+    if (!pending || retired) return;
+    const { id, state } = pending;
+    const mine = generation;
     host.request('PUT', `/explanations/${id}/visual-state`, { state }).then((r) => {
-      if (r.status !== 200 && !retired) visualNotice = '그림 상태를 저장하지 못했습니다.';
+      if (r.status !== 200 && mine === generation && !retired && view?.conversation.id === id) visualNotice = '그림 상태를 저장하지 못했습니다.';
     });
   }
 
@@ -442,6 +438,7 @@
 
   function syncTextarea(): void {
     textareaSelection = picked();
+    if (textareaSelection) pickedTokenIndices = [];
   }
 
   function toggleChip(index: number): void {
@@ -450,11 +447,12 @@
     } else {
       pickedTokenIndices = [...pickedTokenIndices, index].sort((a, b) => a - b);
     }
+    selectText?.setSelectionRange(0, 0);
     textareaSelection = null;
   }
 
   function explainPicked(): void {
-    const range = picked() ?? (chipSelection ? { start: chipSelection.start, end: chipSelection.end } : null);
+    const range = pickedRange;
     if (keyboardCue && range) explain(keyboardCue, range.start, range.end);
   }
 
@@ -517,8 +515,8 @@
     window.removeEventListener('vto-account-changed', onAccount);
     session?.retire();
     session = null;
-    if (saveTimer) clearTimeout(saveTimer);
     flushVisual();
+    generation++;
   });
 </script>
 
@@ -776,7 +774,7 @@
       aria-label="자막 설명"
       data-feature="explanation-reader"
     >
-      <section bind:this={panel} class="vto-reader" class:companion-shell={companion} class:sheet={!wide} class:collapsed={!wide && !sheetExpanded}>
+      <section bind:this={panel} class="vto-reader" class:companion-shell={companion} class:sheet={!wide} class:collapsed={!sheetExpanded && (companion || !wide)}>
         {@render readerContent()}
       </section>
     </div>
@@ -817,6 +815,15 @@
     color: var(--ink, #f2f4f7);
     pointer-events: auto;
     overflow: hidden;
+  }
+  .vto-reader.companion-shell:not(.sheet) {
+    left: 0;
+    width: min(100%, 720px);
+    margin-inline: auto;
+    border-right: 1px solid var(--border);
+  }
+  .vto-reader.companion-shell.collapsed {
+    top: auto;
   }
   .vto-reader.sheet {
     top: auto;

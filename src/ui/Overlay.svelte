@@ -43,6 +43,8 @@
   export type OverlayState = {
     host: import('./explainer/types').ExplainerHost;
     readerKey: number;
+    scriptIndex: number;
+    canSeek: boolean;
     cues: import('../overlay/index').Cue[];
     cue: import('../overlay/index').Cue | undefined;
     frozenCue: import('../overlay/index').Cue | null;
@@ -57,7 +59,7 @@
 
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { findCue, type Cue } from '../overlay/index';
+  import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
   import { videoArea, SUBTITLE_SIZE } from '../overlay/geometry';
   import { request, won } from './api';
   import Link from './Link.svelte';
@@ -73,6 +75,7 @@
     mediaUrl?: string | null;
     /** Where the stage's player is and how long it plays, in ms (0: not known yet). */
     timeMs?: number;
+    canSeek?: boolean;
     durationMs?: number;
     video?: HTMLVideoElement;
     /** A YouTube embed's player, when the stage shows one instead of a <video>. */
@@ -94,7 +97,7 @@
     onoverlay?: (state: OverlayState) => void;
   };
   let {
-    pageUrl, title = '', mediaUrl = null, timeMs = 0, durationMs = 0, video, embed, prepare,
+    pageUrl, title = '', mediaUrl = null, timeMs = 0, canSeek = false, durationMs = 0, video, embed, prepare,
     remote = false, initial, docked = false, externalExplainer = null, readerMode = 'select',
     onjob, onplaying, onoverlay,
   }: Props = $props();
@@ -172,6 +175,8 @@
   // ---- the shared explanation reader
   let digest = $state<string | null>(null);
   let frozenCue = $state<Cue | null>(null);
+  const scriptIndex = $derived(ready && !ad && !remote
+    ? cueIndexAtOrBefore(cues, frozenCue?.start_ms ?? timeMs) : -1);
   let readerOpen = $state(false);
   /** A fresh reader for the account now in use; a retired one never revives. */
   let readerKey = $state(0);
@@ -228,7 +233,9 @@
     onoverlay?.({
       host,
       readerKey,
-      cues,
+      cues: ready && !ad && !remote ? cues : [],
+      scriptIndex,
+      canSeek: canSeek && !ad && !remote,
       cue,
       frozenCue,
       ready,
@@ -377,7 +384,9 @@
   const line = 'mx-auto mb-[max(48px,calc(var(--h)*0.1))] max-w-full rounded-[8px] border border-ink/14 bg-[#090b0f]/84 px-[18px] py-2 text-center text-balance whitespace-pre-wrap wrap-anywhere [text-shadow:0_0_4px_rgb(0_0_0/0.9),0_1px_2px_#000]';
   /** A button in a notice: 44 px high, so a thumb finds it. */
   const action = 'pointer-events-auto mt-2 inline-flex min-h-11 items-center rounded-[10px] px-4';
-  const readyInline = $derived(ready && job?.stage === 'ready' && !subsError && !notice && subs !== 'loading' && look !== 'failed');
+  // Below this image width the cost pill would overlap the player actions.
+  const compact = $derived(areaWidth < 340);
+  const readyInline = $derived(!compact && ready && job?.stage === 'ready' && !subsError && !notice && subs !== 'loading' && look !== 'failed');
   onDestroy(() => {
     gone = true;
     generation++;
@@ -442,7 +451,7 @@
   {/if}
 {/snippet}
 
-<div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between gap-2 p-3.5 max-md:p-2">
+<div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between {compact ? 'gap-1 p-1' : 'gap-2 p-3.5 max-md:p-2'}">
   <div class="flex items-start justify-end gap-2.5 max-md:items-center max-md:gap-1.5">
     {#if areaWidth >= 480 || readyInline}
       <div class="mr-auto min-w-0 {readyInline ? '' : 'hidden sm:block sm:max-w-[70%]'}">{@render panel()}</div>
@@ -493,7 +502,7 @@
     <SelectionBand
       cue={frozenCue ?? cue ?? null}
       interactive={!remote && ready && !!videoKey}
-      textClass="{line} text-ink"
+      textClass="{line} text-ink {compact ? '!px-2 !py-0.5' : ''}"
       textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
       onfreeze={(c) => {
         const ok = activeExplainer?.press(c) ?? false;

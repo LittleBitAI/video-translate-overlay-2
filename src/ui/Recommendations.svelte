@@ -24,6 +24,8 @@
   let sequence = 0;
   let accountTicket: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const last = $derived(snapshot?.last);
+  const cards = $derived(last?.cards ?? last?.previous?.cards);
   const endpoint = '/library/recommendations';
   const ids = () => ({ playlist_id: playlistId, account_generation: accountTicket });
   const url = (id: string) => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
@@ -35,7 +37,6 @@
   }
 
   $effect(() => {
-    const cards = snapshot?.last?.cards ?? snapshot?.last?.previous?.cards;
     oncount?.(cards?.length ?? 0);
   });
 
@@ -101,13 +102,13 @@
 <section id="rec-block" class="rec-section" aria-label="재생목록 추천" data-feature="playlist-recommendations" aria-busy={running}>
   <div class="rec-header">
     <div class="rec-title-group">
-      {#if !running && snapshot?.last && (snapshot.last.cards ?? snapshot.last.previous?.cards)}
-        {@const last = snapshot.last}
-        {@const cards = last.cards ?? last.previous?.cards ?? []}
-        <h3 class="rec-title">{last.failure ? '이전 ' : ''}추천 영상 {cards.length}개</h3>
-        <p class="rec-cost">요약 사용 {last.summarized}개 · 요약 없음 {last.left_out}개 · 추천 비용 {won(last.cost_krw)} (응답에 보고된 검색어 기준 추정)</p>
+      {#if !running && cards}
+        <h3 class="rec-title">{last?.failure ? '이전 ' : ''}추천 영상 {cards.length}개</h3>
       {:else}
         <h3 class="rec-title">재생목록 추천</h3>
+      {/if}
+      {#if last}
+        <p class="rec-cost">요약 사용 {last.summarized}개 · 요약 없음 {last.left_out}개 · 추천 비용 {won(last.cost_krw)} (응답에 보고된 검색어 기준 추정)</p>
       {/if}
     </div>
     <button type="button" class="vto-btn vto-btn-tinted" disabled={!snapshot || !!snapshot.guidance || running || locked || !!pendingCard} onclick={start}>
@@ -133,9 +134,7 @@
     </div>
   {/if}
 
-  {#if !running && snapshot?.last}
-    {@const last = snapshot.last}
-    {@const cards = last.cards ?? last.previous?.cards}
+  {#if !running && last}
     {#if cards && (!last.failure || cards.length)}
       {#if !cards.length}
         <p class="text-sm text-[var(--ink-2)]">조건을 통과한 새 영상이 없습니다.</p>

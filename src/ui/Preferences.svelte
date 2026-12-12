@@ -11,6 +11,12 @@
   let screen = $state<'loading' | 'error' | 'ready'>('loading');
   let s = $state<Settings>({ key_set: false, key_masked: null, translation_model: '' });
 
+  function keyStatus(saved?: boolean) {
+    if (screen === 'loading') return '확인 중';
+    if (screen === 'error') return '확인 불가';
+    return saved ? '저장됨' : '미설정';
+  }
+
   let key = $state('');
   let saving = $state(false);
   let keyError = $state('');
@@ -140,8 +146,8 @@
       <p class="page-sub">API 키, 계정 연결 및 앱 업데이트</p>
     </div>
     <ul class="index-list">
-      <li><a class="index-link" class:active={activeSection === 'sec-gemini'} href="#sec-gemini" onclick={() => (activeSection = 'sec-gemini')}><span>Gemini 개인키</span><span class="idx-pill" class:idx-pill-muted={!s.key_set}>{s.key_set ? '저장됨' : '미설정'}</span></a></li>
-      <li><a class="index-link" class:active={activeSection === 'sec-yt-key'} href="#sec-yt-key" onclick={() => (activeSection = 'sec-yt-key')}><span>YouTube Data API 키</span><span class="idx-pill" class:idx-pill-muted={!s.youtube_key_set}>{s.youtube_key_set ? '저장됨' : '미설정'}</span></a></li>
+      <li><a class="index-link" class:active={activeSection === 'sec-gemini'} href="#sec-gemini" onclick={() => (activeSection = 'sec-gemini')}><span>Gemini 개인키</span><span class="idx-pill" class:idx-pill-muted={!s.key_set}>{keyStatus(s.key_set)}</span></a></li>
+      <li><a class="index-link" class:active={activeSection === 'sec-yt-key'} href="#sec-yt-key" onclick={() => (activeSection = 'sec-yt-key')}><span>YouTube Data API 키</span><span class="idx-pill" class:idx-pill-muted={!s.youtube_key_set}>{keyStatus(s.youtube_key_set)}</span></a></li>
       <li><a class="index-link" class:active={activeSection === 'sec-yt-login'} href="#sec-yt-login" onclick={() => (activeSection = 'sec-yt-login')}><span>유튜브 로그인</span><span class="idx-pill idx-pill-muted">세션</span></a></li>
       <li><a class="index-link" class:active={activeSection === 'sec-google'} href="#sec-google" onclick={() => (activeSection = 'sec-google')}><span>Google 앱 계정</span><span class="idx-pill idx-pill-muted">동기화</span></a></li>
       <li><a class="index-link" class:active={activeSection === 'sec-updates'} href="#sec-updates" onclick={() => (activeSection = 'sec-updates')}><span>앱 업데이트</span><span class="idx-pill idx-pill-muted">확인</span></a></li>
@@ -160,7 +166,7 @@
           <div class="card-head">
             <div class="card-title-row">
               <h2 class="card-title">Gemini 개인키</h2>
-              <span class="state-chip" class:state-chip-neutral={!s.key_set}>{s.key_set ? '저장됨' : '미설정'}</span>
+              <span class="state-chip" class:state-chip-neutral={!s.key_set}>{keyStatus(s.key_set)}</span>
             </div>
             <p class="card-desc">개인키는 이 기기에만 저장됩니다. 번역 비용은 개인키 주인에게 청구됩니다.</p>
           </div>
@@ -225,7 +231,7 @@
             <dl class="meta-dl">
               <dt>저장된 개인키</dt>
               {#if s.key_set}
-                <dd class="mono break-all">{s.key_masked}<span class="muted-note">끝 네 글자만 보입니다</span></dd>
+                <dd class="mono break-all">{s.key_masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
               {:else}
                 <dd class="text-[var(--ink-3)]">없음</dd>
               {/if}
@@ -247,6 +253,7 @@
 
         <YouTubeKey
           saved={s.youtube_key_set === true}
+          badge={keyStatus(s.youtube_key_set)}
           masked={s.youtube_key_masked}
           ready={screen === 'ready'}
           onchanged={(saved, masked) => (s = { ...s, youtube_key_set: saved, youtube_key_masked: masked })}
@@ -299,7 +306,7 @@
           <div class="card-head">
             <h2 class="card-title">앱 업데이트</h2>
           </div>
-          <button type="button" class="vto-btn vto-btn-tinted" onclick={() => window.dispatchEvent(new Event('vto-check-updates'))}>업데이트 확인</button>
+          <button type="button" class="vto-btn vto-btn-tinted min-h-11" onclick={() => window.dispatchEvent(new Event('vto-check-updates'))}>업데이트 확인</button>
         </div>
         <footer class="card-foot">
           <span class="foot-copy">최신 승인 버전 확인 준비됨</span>

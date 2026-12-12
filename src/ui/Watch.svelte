@@ -67,11 +67,9 @@
 
   /** Up to 3 subtitle cues around the current playback position for the desktop script dock. */
   const dockCues = $derived.by(() => {
-    const all = overlayState?.cues ?? [];
-    if (!all.length) return [];
-    const current = overlayState?.frozenCue ?? overlayState?.cue;
-    const idx = current ? Math.max(0, all.findIndex((c) => c.seq === current.seq)) : 0;
-    return all.slice(idx, idx + 3);
+    if (!overlayState) return [];
+    const start = Math.max(0, overlayState.scriptIndex);
+    return overlayState.cues.slice(start, start + 3);
   });
 
   function switchTab(tab: 'summary' | 'explain' | 'history') {
@@ -193,6 +191,14 @@
   {/if}
 </Nav>
 
+{#if readyNotice}
+  <div role="status" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--surface-1)] p-2.5 text-sm">
+    <p class="min-w-0 flex-1 break-words">{readyNotice.text}</p>
+    <button type="button" class="vto-btn vto-btn-primary !min-h-8 !px-3 !text-sm" onclick={() => (open(readyNotice!.url), (readyNotice = null))}>
+      영상 열기
+    </button>
+  </div>
+{/if}
 <main class="workbench">
   {#if screen === 'loading'}
     <section class="stage-pane" aria-label="영상 재생">
@@ -239,15 +245,6 @@
   {:else if opened}
     {#key opened}
       <section class="stage-pane" aria-label="영상 재생">
-        {#if readyNotice}
-          <div role="status" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--surface-1)] p-2.5 text-sm">
-            <p class="min-w-0 flex-1 break-words">{readyNotice.text}</p>
-            <button type="button" class="vto-btn vto-btn-primary !min-h-8 !px-3 !text-sm" onclick={() => (open(readyNotice!.url), (readyNotice = null))}>
-              영상 열기
-            </button>
-          </div>
-        {/if}
-
         <Stage
           bind:this={stageRef}
           url={opened}
@@ -273,27 +270,33 @@
             <span class="text-[13px] text-[var(--ink-3)]">
               {#if readerState.open}
                 {readerState.mode === 'history' ? '저장된 설명 기록 확인 중' : overlayState?.frozenCue ? '일시정지된 자막에서 표현을 고르는 중' : '자막 설명 보는 중'}
-              {:else if dockCues.length}
+              {:else if dockCues.length && overlayState?.canSeek}
                 자막을 누르면 해당 구간을 확인합니다
-              {:else}
+              {:else if !overlayState?.ready}
                 자막이 준비되면 이곳에 흐름이 표시됩니다
               {/if}
             </span>
           </div>
 
-          {#if dockCues.length}
+          {#if overlayState && dockCues.length}
             <div class="script-grid">
               {#each dockCues as item, index (item.seq)}
-                {@const isActive = (overlayState?.frozenCue?.seq ?? overlayState?.cue?.seq) === item.seq || (!overlayState?.cue && !overlayState?.frozenCue && index === 0)}
+                {@const isActive = overlayState.canSeek && (overlayState.frozenCue ?? overlayState.cue)?.seq === item.seq}
+                {@const previous = index === 0 && overlayState.scriptIndex >= 0 && !isActive}
                 <button
                   type="button"
                   class="cue-card"
                   class:active={isActive}
+                  disabled={!overlayState.canSeek}
                   onclick={() => stageRef?.seek(item.start_ms)}
                 >
                   <span class="cue-card-head">
                     <span>{timestamp(item.start_ms)}</span>
-                    <span>{isActive ? (readerState.open ? '선택된 자막' : '현재 자막') : '다음'}</span>
+                    {#if isActive}
+                      <span>{readerState.open ? '선택된 자막' : '현재 자막'}</span>
+                    {:else if overlayState.canSeek}
+                      <span>{previous ? '이전' : '다음'}</span>
+                    {/if}
                   </span>
                   <span class="cue-card-text">{item.text_ko}</span>
                 </button>
@@ -310,7 +313,7 @@
         aria-label="학습 패널"
       >
         <div class="rail-tabs" role="tablist" aria-label="학습 도구">
-          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'summary'} onclick={() => switchTab('summary')}>요약</button>
+          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'summary'} onclick={() => switchTab('summary')}>강의 요약</button>
           <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'explain'} onclick={() => switchTab('explain')}>설명</button>
           <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'history'} onclick={() => switchTab('history')}>기록</button>
         </div>
@@ -331,7 +334,7 @@
         {/if}
 
         <div class="rail-body" class:hidden={readerState.open}>
-          <div class:hidden={activeTab !== 'summary'}>
+          <div class={activeTab !== 'summary' ? 'md:hidden' : ''}>
             {#if stageJob && (stageJob.stage === 'ready' || playing)}
               {#key stageJob.video_key}
                 <Summary videoKey={stageJob.video_key} />
@@ -356,14 +359,14 @@
             {/if}
           </div>
 
-          <div class:hidden={activeTab !== 'explain'}>
+          <div class="max-md:hidden" class:hidden={activeTab !== 'explain'}>
             <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
               <h2 class="text-[20px] font-bold leading-[1.35]">자막 설명</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">영상 우상단의 설명 버튼을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.</p>
             </div>
           </div>
 
-          <div class:hidden={activeTab !== 'history'}>
+          <div class="max-md:hidden" class:hidden={activeTab !== 'history'}>
             <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
               <h2 class="text-[20px] font-bold leading-[1.35]">설명 기록</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">이 영상에서 설명한 자막이 아직 없습니다. 자막을 선택해 설명을 요청하면 기록이 여기에 모입니다.</p>
@@ -378,7 +381,7 @@
         <p class="text-base text-[var(--ink-2)]">영상 주소를 넣으면 여기에서 열립니다</p>
       </div>
     </section>
-    <aside class="study-rail hidden md:flex" aria-label="학습 패널">
+    <aside class="study-rail empty-rail" aria-label="학습 패널">
       <div class="rail-body">
         <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px]">
           <h2 class="text-[20px] font-bold leading-[1.35]">학습 패널</h2>
@@ -442,7 +445,10 @@
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
   }
-  .cue-card:hover {
+  .cue-card:disabled {
+    cursor: default;
+  }
+  .cue-card:enabled:hover {
     border-color: var(--border-strong);
     background: var(--surface-2);
   }
@@ -542,6 +548,9 @@
       overflow: visible;
     }
     .lecture-dock {
+      display: none;
+    }
+    .empty-rail {
       display: none;
     }
     .study-rail {

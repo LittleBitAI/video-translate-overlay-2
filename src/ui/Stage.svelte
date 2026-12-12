@@ -68,6 +68,8 @@
   // ---- a YouTube embed, read through its postMessage API (`listening` / `infoDelivery`)
   let frame = $state<HTMLIFrameElement>();
   let embed = $state(false);
+  let embedReady = $state(false);
+  const canSeek = $derived((!!video && durationMs > 0) || (!!frame && embedReady));
   let yt = { at: 0, ms: 0, playing: false };
   function listen() {
     frame?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com');
@@ -95,7 +97,10 @@
     if (typeof info.duration === 'number' && info.duration > 0) durationMs = info.duration * 1000;
     if (typeof info.videoData?.title === 'string') title = info.videoData.title;
     if (typeof info.playerState === 'number') yt.playing = info.playerState === 1;
-    if (typeof info.currentTime === 'number') yt = { ...yt, at: performance.now(), ms: info.currentTime * 1000 };
+    if (typeof info.currentTime === 'number' && frame) {
+      embedReady = true;
+      yt = { ...yt, at: performance.now(), ms: info.currentTime * 1000 };
+    }
   }
   addEventListener('message', fromYoutube);
   const ytTicker = setInterval(() => {
@@ -104,6 +109,7 @@
 
   /** Seek playback when a cue card in the lecture script dock is clicked. */
   export function seek(ms: number) {
+    if (!canSeek) return;
     if (video) {
       video.currentTime = ms / 1000;
       timeMs = ms;
@@ -179,6 +185,7 @@
     {title}
     mediaUrl={shown.kind === 'video' ? url : null}
     {timeMs}
+    {canSeek}
     {durationMs}
     {video}
     embed={shown.kind === 'youtube' ? embedPlayer : undefined}

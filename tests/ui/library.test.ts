@@ -128,6 +128,8 @@ test('playlist controls wire link addition, removal and order without creating j
   button(root,'링크 추가').click();
   await vi.waitFor(() => expect(calls.find(c => c.body?.action==='add_entry')?.body).toEqual({action:'add_entry',playlist_id:'p',page_url:'https://youtu.be/abcDEF12345',title:'',account_generation:undefined}));
   await vi.waitFor(() => expect(calls.filter(c => c.method==='GET' && c.path==='/library/data')).toHaveLength(2));
+  button($(root,'section[aria-label="추가"]')!,'닫기').click();
+  await vi.waitFor(() => expect(button(root,'편집').disabled).toBe(false));
   button(root,'편집').click();
   await vi.waitFor(() => expect(button(root,'목록에서 빼기').disabled).toBe(false));
   button(root,'목록에서 빼기').click();
