@@ -1165,13 +1165,19 @@
   }
   .studio-title-wrap {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
   }
+  .studio-head > button {
+    flex-shrink: 0;
+  }
   .target-pill {
+    min-width: 0;
+    overflow-wrap: anywhere;
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: 14px;
     background: var(--primary-soft);
     border: 1px solid var(--primary-border);
     color: var(--primary-text);

@@ -270,6 +270,7 @@
     flex-direction: column;
     gap: 10px;
     min-width: 0;
+    overflow-wrap: anywhere;
     height: 100%;
   }
   .rec-card-top {
@@ -279,13 +280,13 @@
     gap: 10px;
   }
   .rec-link {
+    min-width: 0;
     font-size: 18px;
     font-weight: 700;
     line-height: 1.42;
     letter-spacing: 0.015em;
     color: var(--ink);
     text-decoration: none;
-    overflow-wrap: break-word;
   }
   .rec-link:hover {
     color: var(--primary-text);
@@ -356,13 +357,17 @@
       grid-template-columns: 280px minmax(0, 1fr);
     }
   }
+  /* The desktop playlist rail still occupies 272px down to the phone breakpoint. */
+  @media (max-width: 960px) {
+    .rec-card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   @media (max-width: 767px) {
     .rec-grid {
-      grid-template-columns: 1fr;
       gap: 18px;
     }
     .rec-card {
-      grid-template-columns: 1fr;
       padding: 16px;
       gap: 14px;
     }

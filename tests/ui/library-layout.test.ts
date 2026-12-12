@@ -182,6 +182,40 @@ test('the default playlist view has search, 추가, 편집 and 추천; edit mode
   expect(calls.some(c => c.path === '/jobs')).toBe(false);
 });
 
+// A valid unbroken playlist name must fit beside a reachable Close button.
+test.each([[375, 48], [375, 200], [384, 200], [768, 200], [1920, 200]])(
+  'at %i px the Add header keeps Close reachable with a %i-character name', async (width, length) => {
+    await page.viewport(width, width === 375 ? 812 : 854);
+    const name = 'Topic'.repeat(40).slice(0, length);
+    api(c => c.path === '/library/data'
+      ? [200, { videos: [], playlists: [{ id: 'p', name, entries: [] }] }]
+      : [404, {}]);
+    const root = open('/library');
+    await vi.waitFor(() => expect(rows(root)).toHaveLength(2));
+    row(root, name).click();
+    button(root, '추가').click();
+    await vi.waitFor(() => expect($(root, '.target-pill')?.textContent).toBe(name));
+    const header = $(root, '.studio-head')!;
+    const close = button(header, '닫기');
+    const bounds = header.getBoundingClientRect(), rect = close.getBoundingClientRect();
+    expect(rect.right).toBeLessThanOrEqual(Math.min(bounds.right, width));
+    for (const label of $$(header, '.target-pill, .studio-title')) {
+      expect(label.getBoundingClientRect().right).toBeLessThan(rect.left);
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      // The font can extend beyond its line box. Check the rendered text inside the header.
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const ink = range.getBoundingClientRect();
+      expect(ink.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(ink.right).toBeLessThan(rect.left);
+      expect(ink.bottom).toBeLessThanOrEqual(bounds.bottom);
+      if (label.scrollHeight > label.clientHeight) expect(getComputedStyle(label).overflowY).toBe('visible');
+    }
+    await userEvent.click(close);
+    await vi.waitFor(() => expect($(root, '.add-studio')).toBeNull());
+  },
+);
+
 test('추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록', async () => {
   await page.viewport(384, 854);
   let made = false;

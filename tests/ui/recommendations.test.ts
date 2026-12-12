@@ -1,4 +1,6 @@
 import { expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import '../../src/ui/app.css';
 import { $, api, button, calls, open, text, type } from './fake';
 
 const pathway = '/library/recommendations';
@@ -11,6 +13,39 @@ const card = {
 const base = { pending: false, guidance: null, summarized: 1, left_out: 1, last: null };
 const recommendation = (root: ParentNode) => $(root, '[data-feature="playlist-recommendations"]')!;
 const choose = (root: ParentNode) => button(root, 'Attention 영상 0개').click();
+
+// Long titles and both actions must fit the card through all three grid layouts.
+test.each([375, 767, 768, 800, 900, 960, 961, 1280, 1440, 1441, 1920])(
+  'at %i px recommendation text and actions fit the available column', async width => {
+    await page.viewport(width, width === 375 ? 812 : 900);
+    const title = 'LectureTopic'.repeat(6);
+    const longCard = { ...card, title, credential: { ...card.credential, note: 'Institute'.repeat(8) } };
+    const last = { ...base, cards: [longCard], cost_krw: 4 };
+    api(c => c.path === pathway ? [200, { ...base, last }] : [200, library]);
+    const root = open('/library');
+    await vi.waitFor(() => expect(button(root, 'Attention 영상 0개')).toBeTruthy());
+    choose(root);
+    await vi.waitFor(() => expect($(root, '.rec-link')?.textContent).toBe(title));
+    const item = $(root, '.rec-card')!;
+    const bounds = item.getBoundingClientRect();
+    const thumb = $(item, '.rec-thumb-link')!.getBoundingClientRect();
+    const column = $(item, '.rec-body')!;
+    const body = column.getBoundingClientRect();
+    expect(bounds.right).toBeLessThanOrEqual(width);
+    expect(body.right).toBeLessThanOrEqual(bounds.right);
+    if (width <= 960) expect(body.top).toBeGreaterThan(thumb.bottom);
+    else expect(body.left).toBeGreaterThan(thumb.right);
+    expect(column.scrollWidth).toBeLessThanOrEqual(column.clientWidth);
+    for (const control of [$(item, '.rec-link')!, button(item, '재생목록에 추가'), button(item, '숨기기')]) {
+      const rect = control.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.left).toBeGreaterThanOrEqual(body.left);
+      expect(rect.right).toBeLessThanOrEqual(body.right);
+      expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
+      expect(control.scrollHeight).toBeLessThanOrEqual(control.clientHeight);
+    }
+  },
+);
 
 test.each([
   ['설정에서 YouTube Data API 키를 저장하면 추천을 받을 수 있습니다.', true],
