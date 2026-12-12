@@ -155,7 +155,7 @@
     resetPhrase();
     open = true;
     generation++;
-    host.expanded(true, which === 'select' ? keyboardCue : null);
+    host.expanded(true, which === 'select' && keyboardCue && session ? { cue: keyboardCue, session } : null);
     tick().then(() => closeButton?.focus());
   }
 

@@ -312,7 +312,7 @@
                   <span class="cue-card-head">
                     <span>{timestamp(item.start_ms)}</span>
                     {#if isActive}
-                      <span>{readerState.open ? '선택된 자막' : '현재 자막'}</span>
+                      <span>{overlayState.frozenCue ? '선택된 자막' : '현재 자막'}</span>
                     {:else if overlayState.canSeek}
                       <span>{previous ? '이전' : '다음'}</span>
                     {/if}

@@ -52,8 +52,8 @@ export type ExplainerHost = {
   currentCue(): Cue | null;
   /** Starts a reading session and pauses the playing subtitle there. */
   begin(): PlayerSession | null;
-  /** Watch pins the selected cue, releasing it on history or close. */
-  expanded(open: boolean, selected: Cue | null): void;
+  /** Watch pins the selected cue only for the lifetime of its pause. */
+  expanded(open: boolean, selected: { cue: Cue; session: PlayerSession } | null): void;
   /** Opens the app's settings screen where it lives, without unloading the reader. */
   openSettings(): void;
   /** The cue start for a stored conversation; null when that version is gone. */

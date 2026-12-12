@@ -31,7 +31,9 @@ A host passes an `ExplainerHost`:
   version.
 - `begin()` — a `PlayerSession` for the player the selection was made on.
 - `expanded(open, selected)` — Watch pins the selected cue in the subtitle band
-  and script. History and close release it. The companion resizes its selection surface.
+  and script while its captured pause is valid. Playback, history and close
+  release the pin. Resuming playback leaves the reader's selected text intact,
+  even when collapsed. The companion resizes its selection surface.
 - `openSettings()` — opens the app's settings screen where it lives: the watch
   screen moves its own router, and the companion asks the app's screens
   window. The reader shows this action when an explanation is refused for a

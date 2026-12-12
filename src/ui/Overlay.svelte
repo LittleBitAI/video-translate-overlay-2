@@ -179,7 +179,9 @@
 
   // ---- the shared explanation reader
   let digest = $state<string | null>(null);
-  let frozenCue = $state<Cue | null>(null);
+  // Keep a drag stable until release. An open reader pins the band only during its captured pause.
+  let pin = $state.raw<{ cue: Cue; session?: PlayerSession } | null>(null);
+  const frozenCue = $derived(pin?.session && !pin.session.alive() ? null : pin?.cue ?? null);
   const scriptIndex = $derived(ready && !ad && !remote
     ? cueIndexAtOrBefore(cues, frozenCue?.start_ms ?? timeMs) : -1);
   let readerOpen = $state(false);
@@ -244,7 +246,7 @@
     begin: beginSession,
     expanded(open, selected) {
       readerOpen = open;
-      frozenCue = preview ? null : selected;
+      pin = preview ? null : selected;
     },
     openSettings: () => go('/preferences'),
   };
@@ -268,14 +270,14 @@
 
   function dismissReader(reason?: 'account') {
     activeExplainer?.dismiss(reason);
-    frozenCue = null;
+    pin = null;
     readerOpen = false;
   }
 
   /** An empty or cancelled drag: no reader, and the band follows the live cue again. */
   function abortSelection() {
     activeExplainer?.abort();
-    frozenCue = null;
+    pin = null;
   }
 
   async function loadSubtitles(videoKey: string) {
@@ -542,7 +544,7 @@
       textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
       onfreeze={(c) => {
         const ok = activeExplainer?.press(c) ?? false;
-        if (ok) frozenCue = c;
+        if (ok) pin = { cue: c };
         return ok;
       }}
       onselect={(c, start, end) => activeExplainer?.explain(c, start, end)}
