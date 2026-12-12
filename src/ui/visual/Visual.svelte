@@ -180,43 +180,49 @@
 
 <style>
   .vto-visual {
-    margin: 16px 0 0;
-    padding: 16px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
-    border-radius: 8px;
-    background: var(--color-surface, #111418);
-    color: var(--color-ink, #f2f4f7);
+    margin: 0;
+    padding: 18px 20px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 14px;
+    background: var(--surface, #111418);
+    color: var(--ink, #f2f4f7);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   figcaption {
     font-size: 14px;
-    line-height: 1.5;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--ink-2, #c5cdd9);
   }
   .vto-visual-status,
   .vto-visual-idle {
-    margin-top: 8px;
+    margin: 0;
     font-size: 14px;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+    color: var(--ink-2, #c5cdd9);
   }
   .vto-visual-fallback {
-    margin-top: 8px;
-    font-size: 16px;
-    line-height: 1.5;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
     white-space: pre-wrap;
   }
   .vto-visual-retry,
   .vto-visual-activate {
+    align-self: flex-start;
     min-height: 44px;
-    margin-top: 8px;
     padding: 8px 16px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-ink, #f2f4f7);
+    border: 1px solid var(--primary-border, rgba(79, 140, 255, 0.50));
+    border-radius: 10px;
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    color: var(--primary-text, #9ec0ff);
     font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
   }
   .vto-visual-stage {
-    margin-top: 8px;
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
@@ -239,22 +245,26 @@
   .vto-visual :global(button) {
     min-height: 44px;
     padding: 8px 16px;
-    border: 1px solid var(--color-primary, #4f8cff);
-    border-radius: 8px;
-    background: var(--color-primary, #4f8cff);
-    color: var(--color-surface, #111418);
+    border: 1px solid var(--primary-border, rgba(79, 140, 255, 0.50));
+    border-radius: 10px;
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    color: var(--primary-text, #9ec0ff);
     font: inherit;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
   }
+  .vto-visual :global(button:hover:not(:disabled)) {
+    background: rgba(79, 140, 255, 0.24);
+  }
   .vto-visual :global(button:disabled) {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: default;
   }
   .vto-visual :global(input) {
-    color: var(--color-ink, #f2f4f7);
+    color: var(--ink, #f2f4f7);
     font: inherit;
-    accent-color: var(--color-primary, #4f8cff);
+    accent-color: var(--primary, #4f8cff);
   }
   .vto-visual :global(input[type='range']) {
     min-height: 44px;
@@ -269,9 +279,9 @@
     box-sizing: border-box;
     min-height: 44px;
     max-width: 100%;
-    padding: 8px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
-    border-radius: 8px;
-    background: var(--color-surface, #111418);
+    padding: 8px 12px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 10px;
+    background: var(--surface-1, #161b22);
   }
 </style>

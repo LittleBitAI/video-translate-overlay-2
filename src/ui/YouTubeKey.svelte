@@ -2,8 +2,8 @@
   import { onDestroy } from 'svelte';
   import { request } from './api';
 
-  let { saved, masked, ready, onchanged }: {
-    saved: boolean; masked?: string | null; ready: boolean;
+  let { saved, masked, ready, badge, onchanged }: {
+    saved: boolean; masked?: string | null; ready: boolean; badge: string;
     onchanged: (saved: boolean, masked: string | null) => void;
   } = $props();
   let key = $state('');
@@ -12,7 +12,6 @@
   let error = $state('');
   let status = $state('');
   let generation = 0;
-  const button = 'min-h-11 rounded-lg border border-ink/40 px-4 py-2 text-base disabled:opacity-50';
 
   async function update(remove: boolean) {
     if (busy || !ready) return;
@@ -36,30 +35,42 @@
   onDestroy(() => { generation++; });
 </script>
 
-<section class="settings-section min-w-0 max-lg:rounded-lg max-lg:bg-ink/5 max-lg:p-4 sm:max-lg:p-6" aria-busy={busy}>
-  <h2 class="text-lg font-semibold">YouTube Data API 키</h2>
-  <p class="my-2 text-sm text-ink/70">재생목록 추천에서 영상과 채널 정보를 확인할 때 씁니다. 키는 이 기기에 저장됩니다.</p>
-  <form class="flex max-w-[60rem] flex-wrap items-center gap-2" onsubmit={e => { e.preventDefault(); update(false); }}>
-    <label for="youtube-key" class="sr-only">YouTube Data API 키</label>
-    <input id="youtube-key" type="password" autocomplete="off" spellcheck={false} placeholder="YouTube Data API 키 입력"
-      class="min-h-11 min-w-0 flex-1 rounded-lg border border-ink/30 bg-ink/5 px-4 py-2 text-base placeholder:text-ink/50"
-      disabled={busy || !ready || confirming} bind:value={key} />
-    <button class={button} disabled={busy || !ready || confirming || !key.trim()}>확인하고 저장</button>
-  </form>
-  {#if saved}
-    <div class="mt-2 flex flex-wrap items-center gap-2">
-      <span class="break-all font-mono text-sm text-ink/70">{masked}</span>
-      {#if confirming}
-        <div class="flex flex-wrap items-center gap-2" role="alertdialog" aria-label="YouTube Data API 키를 지울까요?">
-          <span>YouTube Data API 키를 지울까요?</span>
-          <button type="button" class={button} disabled={busy} onclick={() => update(true)}>지우기</button>
-          <button type="button" class={button} disabled={busy} onclick={() => confirming = false}>그만두기</button>
-        </div>
-      {:else}
-        <button type="button" class={button} disabled={busy || !ready} onclick={() => confirming = true}>YouTube Data API 키 지우기</button>
-      {/if}
+<section id="sec-yt-key" class="settings-card settings-section" aria-busy={busy}>
+  <div class="card-head">
+    <div class="card-title-row">
+      <h2 class="card-title">YouTube Data API 키</h2>
+      <span class="state-chip" class:state-chip-neutral={!saved}>{badge}</span>
     </div>
+    <p class="card-desc">재생목록 추천에서 영상과 채널 정보를 확인할 때 씁니다. 키는 이 기기에 저장됩니다.</p>
+  </div>
+
+  <form class="key-form" onsubmit={e => { e.preventDefault(); update(false); }}>
+    <label for="youtube-key" class="sr-only">YouTube Data API 키</label>
+    <input id="youtube-key" type="password" autocomplete="off" spellcheck="false" placeholder="YouTube Data API 키 입력"
+      class="field-input"
+      disabled={busy || !ready || confirming} bind:value={key} />
+    <button class="vto-btn vto-btn-primary md:min-w-[124px]" disabled={busy || !ready || confirming || !key.trim()}>확인하고 저장</button>
+  </form>
+
+  {#if saved}
+    <dl class="meta-dl">
+      <dt>저장된 키</dt>
+      <dd class="mono break-all">{masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
+    </dl>
   {/if}
-  {#if error}<p role="alert" class="mt-2 text-sm text-accent">{error}</p>{/if}
-  {#if status}<p role="status" class="mt-2 text-sm text-ink/70">{status}</p>{/if}
+
+  {#if error}<p role="alert" class="text-sm text-accent">{error}</p>{/if}
+  {#if status}<p role="status" class="text-sm text-[var(--primary-text)]">{status}</p>{/if}
+
+  <div class="card-foot" style="justify-content:flex-end;">
+    {#if confirming}
+      <div class="flex w-full flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3" role="alertdialog" aria-label="YouTube Data API 키를 지울까요?">
+        <span class="min-w-0 flex-1 text-base text-ink">YouTube Data API 키를 지울까요?</span>
+        <button type="button" class="vto-btn vto-btn-danger !bg-accent !text-[var(--primary-ink)] !font-bold" disabled={busy} onclick={() => update(true)}>지우기</button>
+        <button type="button" class="vto-btn vto-btn-ghost" disabled={busy} onclick={() => (confirming = false)}>그만두기</button>
+      </div>
+    {:else}
+      <button type="button" class="vto-btn vto-btn-ghost" disabled={busy || !ready || !saved} onclick={() => (confirming = true)}>YouTube Data API 키 지우기</button>
+    {/if}
+  </div>
 </section>

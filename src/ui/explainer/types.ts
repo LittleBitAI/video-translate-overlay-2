@@ -22,6 +22,8 @@ export type PlayerSession = {
   pause(): void;
   /** Whether the player captured for this session is still the one on screen. */
   alive(): boolean;
+  /** Current playback, independent of what the original pause captured. */
+  playing(): boolean;
   /** The state just before `pause()`, refined by the host while the pause lands. */
   wasPlaying(): boolean;
   /** Resumes only when it was playing and `alive()`; never used for Close or Escape. */
@@ -50,8 +52,8 @@ export type ExplainerHost = {
   currentCue(): Cue | null;
   /** Starts a reading session and pauses the playing subtitle there. */
   begin(): PlayerSession | null;
-  /** The reader opened (`true`) or closed (`false`); the companion resizes itself. */
-  expanded(open: boolean): void;
+  /** Watch pins the selected cue only for the lifetime of its pause. */
+  expanded(open: boolean, selected: { cue: Cue; session: PlayerSession } | null): void;
   /** Opens the app's settings screen where it lives, without unloading the reader. */
   openSettings(): void;
   /** The cue start for a stored conversation; null when that version is gone. */

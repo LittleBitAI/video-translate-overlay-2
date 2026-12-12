@@ -45,17 +45,15 @@ export default async function scenario(session) {
       await page.getByLabel('제목 또는 주소 검색').waitFor();
     };
     const list = async () => {const r = await call(page, 'GET', '/library/data'); assert.equal(r.status, 200); return r.body;};
-    // A card by its title; a playlist row (rail item from 768 px, accordion row below) by its name.
+    // A card by its title and a playlist by its name in both layouts.
     const row = title => page.locator('li[data-video-key]').filter({hasText: title});
     const playlistRow = name => page.locator('ul[aria-label="재생목록"] li > div > button')
       .filter({hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} 영상 \\d+개\\s*$`)});
-    /** Shows a playlist's videos; tapping an open accordion row again would close it. */
+    /** Keep the current selection when switching modes. */
     const select = async name => {
       const button = playlistRow(name);
-      if (await button.getAttribute('aria-expanded') === 'true' || await button.getAttribute('aria-current') === 'true') return;
-      await button.click();
-      await page.locator('ul[aria-label="재생목록"] li > div > button[aria-expanded="true"], ul[aria-label="재생목록"] li > div > button[aria-current="true"]')
-        .filter({hasText: name}).waitFor();
+      if (await button.getAttribute('aria-current') !== 'true') await button.click();
+      await session.until(async () => await button.getAttribute('aria-current') === 'true');
     };
     /** Turns edit mode on or off with the 편집 / 완료 toggle. */
     const editing = async on => {
@@ -65,7 +63,10 @@ export default async function scenario(session) {
     };
     const addPanel = async () => {
       const panel = page.getByRole('region', {name: '추가', exact: true});
-      if (!await panel.count()) await click('추가');
+      if (!await panel.count()) {
+        await editing(false);
+        await click('추가');
+      }
       await panel.waitFor();
       return panel;
     };
@@ -80,7 +81,7 @@ export default async function scenario(session) {
       // + 새 재생목록 selects the playlist it creates, and the panel stays open on it.
       let panel = await addPanel();
       await panel.getByLabel('새 재생목록 이름').fill(name); await click('+ 새 재생목록', panel);
-      await page.locator('ul[aria-label="재생목록"] button[aria-expanded="true"], ul[aria-label="재생목록"] button[aria-current="true"]').filter({hasText: name}).waitFor();
+      await session.until(async () => await playlistRow(name).getAttribute('aria-current') === 'true');
       panel = await addPanel();
       await click('Saved attention 추가', panel);
       await session.until(async () => (await list()).playlists.find(p => p.name === name)?.entries.length === 1);
@@ -98,15 +99,23 @@ export default async function scenario(session) {
     await playlistRow('Systems topic').waitFor();
     await click('Systems topic 재생목록 위로');
     await session.until(async () => (await list()).playlists[0].name === 'Systems topic');
-    // One drag over two places is one multi-place move request.
-    await row('Untranslated lecture').getByTitle('끌어서 옮기기').dragTo(row('Saved attention'));
-    await session.until(async () => (await list()).playlists[0].entries[0] === (await list()).videos.find(v => v.title === 'Untranslated lecture')?.video_key);
+    // Move the last entry to the front using the control available at this width.
+    const untranslated = (await list()).videos.find(video => video.title === 'Untranslated lecture');
+    const movedTo = async position => (await list()).playlists[0].entries[position] === untranslated.video_key
+      && await page.evaluate(index => document.querySelectorAll('li[data-video-key]')[index]?.dataset.videoKey, position) === untranslated.video_key;
+    if (await page.evaluate(() => matchMedia('(min-width: 768px)').matches)) {
+      await row('Untranslated lecture').getByTitle('끌어서 옮기기').dragTo(row('Saved attention'));
+    } else {
+      await click('Untranslated lecture 영상 위로', row('Untranslated lecture'));
+      await session.until(() => movedTo(1));
+      await click('Untranslated lecture 영상 위로', row('Untranslated lecture'));
+    }
+    await session.until(() => movedTo(0));
     await click('목록에서 빼기', row('Unrelated systems'));
     await session.until(async () => (await list()).playlists[0].entries.length === 2);
     await editing(false);
     const organized = await list();
-    const untranslated = organized.videos.find(video => video.title === 'Untranslated lecture');
-    assert.ok(organized.playlists[0].entries.indexOf(untranslated.video_key) < organized.playlists[0].entries.indexOf(saved.video_key));
+    assert.deepEqual(organized.playlists[0].entries, [untranslated.video_key, saved.video_key]);
     session.record('organized.json', organized);
     await click('Saved attention 영상 열기', row('Saved attention'));
     const videoPage = session.platform === 'browser' ? page : await session.pageFor(saved.page_url);
@@ -135,6 +144,7 @@ export default async function scenario(session) {
     await session.observe('delete', assertions[3].expected);
     await select('Deep learning');
     panel = await addPanel();
+    assert.equal(await playlistRow('Deep learning').getAttribute('aria-current'), 'true');
     await click('Unrelated systems 추가', panel);
     await session.until(async () => (await list()).playlists.find(playlist => playlist.name === 'Deep learning')?.entries.length === 1);
     await click('닫기', panel); await editing(true);

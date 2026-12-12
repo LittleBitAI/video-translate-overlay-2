@@ -2,7 +2,7 @@
 // value kept when it is refused), deleting it and signing out of YouTube,
 // each asked once more.
 import { expect, test, vi } from 'vitest';
-import { $, api, button, calls, features, open, text, type } from './fake';
+import { $, $$, api, button, calls, features, open, text, type } from './fake';
 
 const NONE = { key_set: false, key_masked: null, translation_model: 'gemini-3.1-flash-lite', favorite_voice_available: false };
 const KEY = 'AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4OWXYZ';
@@ -89,9 +89,14 @@ test('empty: no key, why it is needed, and delete is off', async () => {
   expect(text(s2)).toContain('gemini-3.1-flash-lite');
 });
 
+const keyBadges = (root: HTMLElement) => $$(root,
+  'a[href="#sec-gemini"] .idx-pill, a[href="#sec-yt-key"] .idx-pill, #sec-gemini .state-chip, #sec-yt-key .state-chip'
+).map(text);
+
 test('loading: the cards are sketched and nothing can be sent until P3 answers', async () => {
   api(() => 'hang');
   const s2 = open('/preferences');
+  expect(keyBadges(s2)).toEqual(Array(4).fill('확인 중'));
   expect($(s2, '[aria-busy="true"]')).not.toBeNull();
   expect(button(s2, '저장').disabled).toBe(true);
   expect(features(s2)).toEqual(['delete-api-key', 'set-api-key', 'youtube-logout']);
@@ -104,9 +109,11 @@ test('a failed load says so and loads again', async () => {
   // In its own box above the field, which keeps its plain border: nothing typed is at fault.
   await vi.waitFor(() => expect(text($(s2, '[role="alert"]')!)).toBe("설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요. 다시 불러오기"));
   expect($(s2, '#api-key')!.getAttribute('aria-invalid')).toBeNull();
+  expect(keyBadges(s2)).toEqual(Array(4).fill('확인 불가'));
   fail = false;
   button(s2, '다시 불러오기').click();
   await vi.waitFor(() => expect(text(s2)).toContain('개인키를 넣어야'));
+  expect(keyBadges(s2)).toEqual(Array(4).fill('미설정'));
 });
 
 test('saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked', async () => {

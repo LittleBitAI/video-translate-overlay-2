@@ -1,10 +1,10 @@
 <!-- The shared subtitle-explanation reader (docs/design/subtitle-reader.md).
      A host gives it P23-P26 requests, the cue list with the digest P8 served,
-     and a player it can pause and resume. Selection, the reading panel or
-     bottom sheet, history, follow-ups, costs and visual state live here; the
-     watch screen and the Windows companion both mount this one component. -->
+     and a player it can pause and resume. Selection, history, follow-ups,
+     costs and visual state live here; the watch screen (dock="rail") and the
+     companion (dock="overlay") both mount this one component. -->
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
@@ -13,9 +13,24 @@
     type ExplainerHost, type PlayerSession, type Reply,
   } from './types';
 
-  let { host, terms = false, onclosed = () => {} }: { host: ExplainerHost; terms?: boolean; onclosed?: () => void } = $props();
-
   type Mode = 'select' | 'history' | 'conversation';
+
+  let {
+    host,
+    terms = false,
+    dock = 'overlay',
+    companion = false,
+    onclosed = () => {},
+    onstate = () => {},
+  }: {
+    host: ExplainerHost;
+    terms?: boolean;
+    dock?: 'overlay' | 'rail';
+    companion?: boolean;
+    onclosed?: () => void;
+    onstate?: (state: { open: boolean; mode: Mode; expanded: boolean }) => void;
+  } = $props();
+
   let open = $state(false);
   let mode = $state<Mode>('select');
   /** The cue captured by the right-press (or keyboard action) and its selection. */
@@ -37,7 +52,7 @@
   let retired = $state(false);
   let generation = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingVisual: Record<string, unknown> | null = null;
+  let pendingVisual: { id: string; state: Record<string, unknown> } | null = null;
   let previousFocus: HTMLElement | null = null;
   let panel = $state<HTMLElement>();
   let closeButton = $state<HTMLButtonElement>();
@@ -48,13 +63,28 @@
   let phraseAnchor = $state(-1);
   let phraseStart = $state(0);
   let phraseEnd = $state(0);
+  /** Web token chip selection in select mode, synced alongside #vto-keyboard-cue. */
+  let pickedTokenIndices = $state<number[]>([]);
+  let textareaSelection = $state<{ start: number; end: number } | null>(null);
+
   const tokens = $derived.by(() => termTokens(keyboardCue?.text_ko ?? ''));
   const phrase = $derived.by(() => {
     if (!keyboardCue || phraseEnd <= phraseStart) return null;
     return { start: phraseStart, end: phraseEnd, text: keyboardCue.text_ko.slice(phraseStart, phraseEnd) };
   });
+  const chipSelection = $derived.by(() => {
+    if (!keyboardCue || !pickedTokenIndices.length) return null;
+    const picked = pickedTokenIndices.map((i) => tokens[i]).filter(Boolean);
+    if (!picked.length) return null;
+    const start = Math.min(...picked.map((t) => t.start));
+    const end = Math.max(...picked.map((t) => t.end));
+    return end > start ? { start, end } : null;
+  });
+  const pickedRange = $derived(textareaSelection ?? chipSelection);
+  const activeSelectPreview = $derived(pickedRange
+    ? keyboardCue?.text_ko.slice(pickedRange.start, pickedRange.end) : '');
 
-  /** The whole-window side panel from 768 px in landscape; a bottom sheet otherwise. */
+  /** The whole-window side panel from 768 px in landscape; a bottom sheet/drawer otherwise. */
   let wide = $state(false);
   let media: MediaQueryList | undefined;
   const onMedia = (e: MediaQueryListEvent) => (wide = e.matches);
@@ -63,6 +93,10 @@
     wide = media.matches;
     media.addEventListener('change', onMedia);
   }
+
+  $effect(() => {
+    onstate({ open, mode, expanded: sheetExpanded });
+  });
 
   const conversationCostText = $derived.by(() => {
     if (!view) return '';
@@ -78,7 +112,7 @@
   /** Rows for the keyboard-selectable cue: enough to read it without a scroll bar. */
   const keyboardRows = $derived.by(() => {
     const length = keyboardCue?.text_ko.length ?? 0;
-    return Math.max(2, Math.min(6, Math.ceil(length / 26) + 1));
+    return Math.max(1, Math.min(4, Math.ceil(length / 28)));
   });
 
   /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
@@ -91,7 +125,7 @@
     next.pause();
     session = next;
     pressedIdentity = { key, digest };
-    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     keyboardCue = cue;
     selection = null;
     resetPhrase();
@@ -103,9 +137,12 @@
     phraseAnchor = -1;
     phraseStart = 0;
     phraseEnd = 0;
+    pickedTokenIndices = [];
+    textareaSelection = null;
   }
 
   function openReader(which: Mode): void {
+    flushVisual();
     mode = which;
     view = null;
     list = which === 'history' ? null : list;
@@ -118,23 +155,35 @@
     resetPhrase();
     open = true;
     generation++;
-    host.expanded(true);
+    host.expanded(true, which === 'select' && keyboardCue && session ? { cue: keyboardCue, session } : null);
     tick().then(() => closeButton?.focus());
   }
 
   /** The keyboard or touch action: the current cue, selectable inside the
    *  reader. False when the host has no cue or no player to capture. */
   export function selectCurrent(): boolean {
+    if (open && mode !== 'history') return true;
     const cue = host.currentCue();
-    if (!cue) return false;
-    if (!session && !press(cue)) return false;
+    if (!cue || retired) return false;
+    // Only an uninterrupted pause can carry its original Return behavior through history.
+    if (session && (!session.alive() || session.playing())) {
+      session.retire();
+      session = null;
+      pressedIdentity = null;
+    }
+    if (session) {
+      if (!pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
+      keyboardCue = cue;
+      selection = null;
+    } else if (!press(cue)) return false;
     openReader('select');
     return true;
   }
 
   export function history(): boolean {
-    if (open || retired || !host.videoKey()) return false;
-    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (retired || !host.videoKey()) return false;
+    if (open && mode === 'history') return true;
+    if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     openReader('history');
     loadList();
     return true;
@@ -155,19 +204,21 @@
     if (open) close(false);
   }
 
-  /** A replaced player, a navigation, or a retired account: no resume is kept. */
-  export function dismiss(): void {
+  /** Retire before close can flush a save through the replacement account. */
+  export function dismiss(reason?: 'account'): void {
+    if (reason === 'account') retired = true;
     generation++;
     session?.retire();
     session = null;
     close(false, true);
   }
 
+  /** Close the reader without resuming playback (called by rail tabs or 닫기). */
+  export function closePanel(): void {
+    if (open) close(false);
+  }
+
   function close(resume: boolean, silent = false): void {
-    // The pending visual state belongs to the conversation being left; save it
-    // while its id is still known.
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = undefined;
     flushVisual();
     if (resume && session?.alive() && session.wasPlaying()) session.resume();
     generation++;
@@ -187,7 +238,7 @@
     resetPhrase();
     visualStates = {};
     visualNotice = '';
-    if (wasOpen) host.expanded(false);
+    if (wasOpen) host.expanded(false, null);
     if (!silent) {
       const back = previousFocus;
       previousFocus = null;
@@ -234,7 +285,7 @@
 
   function handleReply(r: Reply): boolean {
     if (r.body?.error === 'account_changed') {
-      dismiss();
+      dismiss('account');
       return true;
     }
     return false;
@@ -358,32 +409,23 @@
     const next = { ...visualStates, [visualKey(turn, id)]: state };
     if (jsonBytes(next) > VISUAL_STATE_BYTES) return; // P26 keeps at most 16 KiB.
     visualStates = next;
-    pendingVisual = next;
+    pendingVisual = { id: view.conversation.id, state: next };
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(flushVisual, 500);
   }
 
   function flushVisual(): void {
+    if (saveTimer) clearTimeout(saveTimer);
     saveTimer = undefined;
-    const state = pendingVisual;
-    const id = view?.conversation.id;
+    const pending = pendingVisual;
     pendingVisual = null;
-    if (!state || !id) return;
+    if (!pending || retired) return;
+    const { id, state } = pending;
+    const mine = generation;
     host.request('PUT', `/explanations/${id}/visual-state`, { state }).then((r) => {
-      if (r.status !== 200 && !retired) visualNotice = '그림 상태를 저장하지 못했습니다.';
+      if (r.status !== 200 && mine === generation && !retired && view?.conversation.id === id) visualNotice = '그림 상태를 저장하지 못했습니다.';
     });
   }
-
-  function onAccount(): void {
-    retired = true;
-    dismiss();
-  }
-  // A host may replace this instance for the next account; a listener left on
-  // an unmounted one would keep closing a reader nobody sees.
-  onMount(() => {
-    window.addEventListener('vto-account-changed', onAccount);
-    return () => window.removeEventListener('vto-account-changed', onAccount);
-  });
 
   /** A readonly textarea reports UTF-16 offsets directly, and Shift+arrows select in it. */
   function picked(): { start: number; end: number } | null {
@@ -394,8 +436,23 @@
     return start === end ? null : { start, end };
   }
 
+  function syncTextarea(): void {
+    textareaSelection = picked();
+    if (textareaSelection) pickedTokenIndices = [];
+  }
+
+  function toggleChip(index: number): void {
+    if (pickedTokenIndices.includes(index)) {
+      pickedTokenIndices = pickedTokenIndices.filter((i) => i !== index);
+    } else {
+      pickedTokenIndices = [...pickedTokenIndices, index].sort((a, b) => a - b);
+    }
+    selectText?.setSelectionRange(0, 0);
+    textareaSelection = null;
+  }
+
   function explainPicked(): void {
-    const range = picked();
+    const range = pickedRange;
     if (keyboardCue && range) explain(keyboardCue, range.start, range.end);
   }
 
@@ -446,246 +503,303 @@
     if (!open || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    if (busy || sending) {
-      // A paid request that has gone out is never left behind by a dismissal;
-      // the answer is stored, so the reader may close and the history shows it.
-    }
     close(false);
   }
 
-  function toggleSheet(): void {
+  export function desktopExpanded(): boolean | undefined {
+    return open && wide ? sheetExpanded : undefined;
+  }
+
+  export function toggleSheet(): void {
     sheetExpanded = !sheetExpanded;
   }
 
   onDestroy(() => {
     media?.removeEventListener('change', onMedia);
-    window.removeEventListener('vto-account-changed', onAccount);
     session?.retire();
     session = null;
-    if (saveTimer) clearTimeout(saveTimer);
     flushVisual();
+    generation++;
   });
 </script>
 
 <svelte:window onkeydown={escape} />
 
-{#if open}
-  <div
-    class="vto-explainer"
-    class:vto-sheet={!wide}
-    role="dialog"
-    aria-label="자막 설명"
-    data-feature="explanation-reader"
-  >
-    <section bind:this={panel} class="vto-reader" class:sheet={!wide} class:collapsed={!wide && !sheetExpanded}>
-      {#if !wide}
-        <button
-          type="button"
-          class="vto-sheet-handle"
-          aria-expanded={sheetExpanded}
-          aria-label={sheetExpanded ? '설명 접기' : '설명 펼치기'}
-          onclick={toggleSheet}
-        ><span aria-hidden="true"></span>{sheetExpanded ? '접기' : '펼치기'}</button>
+{#snippet readerContent()}
+  <header class="vto-reader-head" class:companion-head={companion}>
+    {#if companion || !wide}
+      <button
+        type="button"
+        class={dock === 'rail' ? 'vto-rail-toggle' : 'vto-sheet-handle'}
+        aria-expanded={sheetExpanded}
+        aria-label={sheetExpanded ? '설명 접기' : '설명 펼치기'}
+        onclick={toggleSheet}
+      >
+        {#if dock === 'overlay' && !wide}
+          <span class="vto-handle-bar" aria-hidden="true"></span>
+        {/if}
+        <svg class="vto-handle-chevron" class:rotated={!sheetExpanded} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    {/if}
+
+    <div class="min-w-0 flex-1">
+      <h2 class="vto-reader-title">{mode === 'history' ? '설명 기록' : '자막 설명'}</h2>
+      {#if mode === 'history'}
+        {#if list && (wide || sheetExpanded)}
+          <p class="vto-count-meta">최근 설명 {list.length}개</p>
+        {/if}
+      {:else if view && (companion || wide || sheetExpanded)}
+        <p class="vto-selected" data-feature="explanation-selection">
+          <span class="vto-quote">“{view.conversation.selected_text}”</span>
+          {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
+        </p>
+      {:else if keyboardCue && (companion || wide || sheetExpanded)}
+        <p class="vto-selected" data-feature="explanation-selection">
+          <span class="vto-quote">“{selection ? selection.cue.text_ko.slice(selection.start, selection.end) : keyboardCue.text_ko}”</span>
+          <span class="vto-time">{timestamp(keyboardCue.start_ms)}</span>
+        </p>
       {/if}
+    </div>
+    <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
+  </header>
 
-      <header class="vto-reader-head">
-        <div class="min-w-0 flex-1">
-          <h2 class="text-lg font-semibold">자막 설명</h2>
-          {#if view}
-            <p class="vto-selected" data-feature="explanation-selection">
-              <span class="vto-quote">“{view.conversation.selected_text}”</span>
-              {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
-            </p>
-          {:else if keyboardCue}
-            <p class="vto-selected" data-feature="explanation-selection">
-              <span class="vto-quote">“{selection ? selection.cue.text_ko.slice(selection.start, selection.end) : keyboardCue.text_ko}”</span>
-              <span class="vto-time">{timestamp(keyboardCue.start_ms)}</span>
-            </p>
-          {/if}
+  {#if sheetExpanded || dock === 'rail'}
+    <div class="vto-reader-body">
+      {#if mode === 'history'}
+        <div class="vto-row">
+          <button type="button" class="vto-btn vto-btn-ghost" onclick={() => close(false)}>← 자막으로</button>
         </div>
-        <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
-      </header>
-
-      <div class="vto-reader-body">
-        {#if mode === 'history'}
-          <div class="vto-row">
-            <button type="button" class="vto-back" onclick={() => close(false)}>← 자막으로</button>
-          </div>
-          {#if busy && !list}
-            <p role="status" class="vto-muted">저장된 설명을 불러오는 중입니다.</p>
-          {:else if error}
-            <div role="alert" class="vto-error">
-              <p>{error.text}</p>
-              {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
-              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
-            </div>
-          {:else if list && list.length === 0}
-            <p class="vto-muted">이 영상에서 설명한 자막이 아직 없습니다. 자막을 끌어 선택하면 설명을 볼 수 있습니다.</p>
-          {:else if list}
-            <p class="vto-muted">최근 설명 {list.length}개</p>
-            <ul class="vto-history" aria-label="설명 기록">
-              {#each list as item (item.id)}
-                <li>
-                  <button type="button" class="vto-history-item" data-feature="explanation-history-entry" onclick={() => read(item.id)}>
-                    <span class="vto-history-text">“{item.selected_text}”</span>
-                    <span class="vto-history-meta">
-                      {timestamp(host.cueStart(item.cue_seq))} · 질문 {item.turns}개 · {won(item.cost_krw)}
-                    </span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        {:else if mode === 'select' && !selection}
-          {#if terms}
-            <!-- Touch: the frozen cue enlarged, each term a 44 px target. A tap
-                 explains that term at once; phrase mode picks a range first. -->
-            <p class="vto-muted">
-              {phraseMode
-                ? '설명할 구간의 처음 낱말과 끝 낱말을 차례로 누르세요.'
-                : '설명할 낱말을 누르면 바로 설명합니다.'}
-            </p>
-            <div class="vto-terms" data-feature="explanation-terms" role="group" aria-label="자막 낱말">
-              {#each tokens as token, index (index)}
-                <button
-                  type="button"
-                  class="vto-term"
-                  class:on={inPhrase(index)}
-                  aria-pressed={inPhrase(index)}
-                  data-feature="explanation-term"
-                  onclick={() => tapTerm(index)}
-                >{token.text}</button>
-              {/each}
-            </div>
-            {#if phraseMode && phrase}
-              <p class="vto-muted" data-feature="explanation-phrase">선택한 구간: “{phrase.text}”</p>
-            {/if}
-            <div class="vto-actions">
-              {#if phraseMode}
-                <button
-                  type="button"
-                  class="vto-primary"
-                  data-feature="explanation-explain-phrase"
-                  disabled={!phrase || busy}
-                  onclick={explainPhrase}
-                >선택한 부분 설명</button>
-                <button type="button" class="vto-secondary" aria-pressed="true" onclick={togglePhrase}>구간 선택 취소</button>
-              {:else}
-                <button type="button" class="vto-secondary" data-feature="explanation-phrase-mode" aria-pressed="false" onclick={togglePhrase}>구간 선택</button>
-                <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
-              {/if}
-            </div>
-          {:else}
-            <!-- The keyboard path: the same cue, selectable and explained without a mouse drag. -->
-            <label class="vto-muted" for="vto-keyboard-cue">설명할 부분을 선택한 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.</label>
-            <textarea
-              id="vto-keyboard-cue"
-              bind:this={selectText}
-              class="vto-keyboard-cue"
-              data-feature="explanation-keyboard-selection"
-              readonly
-              rows={keyboardRows}
-              value={keyboardCue?.text_ko ?? ''}
-            ></textarea>
-            <div class="vto-actions">
-              <button type="button" class="vto-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
-              <button type="button" class="vto-secondary" onclick={explainWhole}>자막 전체 설명</button>
-            </div>
-          {/if}
-        {:else if busy}
-          <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
-          {#if selection}
-            <p class="vto-muted">선택한 표현: “{selection.cue.text_ko.slice(selection.start, selection.end)}”</p>
-          {/if}
+        {#if busy && !list}
+          <p role="status" class="vto-muted">저장된 설명을 불러오는 중입니다.</p>
         {:else if error}
           <div role="alert" class="vto-error">
             <p>{error.text}</p>
-            <div class="vto-actions">
-              {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
-              {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
-              {#if error.stale}<button type="button" class="vto-action" onclick={() => close(false)}>닫고 다시 선택</button>{/if}
-            </div>
+            {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
+            {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
           </div>
-        {:else if view}
-          <ol class="vto-turns">
-            {#each view.turns as turn (turn.seq)}
-              <li class="vto-turn">
-                {#if turn.question}
-                  <p class="vto-question" data-feature="explanation-question">{turn.question}</p>
-                {/if}
-                {#if turn.blocks?.version === 1}
-                  <Answer
-                    blocks={turn.blocks.blocks}
-                    visualStates={statesFor(turn.seq)}
-                    onvisualstate={(id, state) => onVisual(turn.seq, id, state)}
-                  />
-                {:else}
-                  <p class="vto-muted">저장된 답변의 형식을 읽지 못했습니다.</p>
-                {/if}
+        {:else if list && list.length === 0}
+          <p class="vto-muted">이 영상에서 설명한 자막이 아직 없습니다. 자막을 끌어 선택하면 설명을 볼 수 있습니다.</p>
+        {:else if list}
+          <ul class="vto-history" aria-label="설명 기록">
+            {#each list as item (item.id)}
+              <li>
+                <button type="button" class="vto-history-item" data-feature="explanation-history-entry" onclick={() => read(item.id)}>
+                  <span class="vto-history-text">“{item.selected_text}”</span>
+                  <span class="vto-history-meta">
+                    {timestamp(host.cueStart(item.cue_seq))} · 질문 {item.turns}개 · {won(item.cost_krw)}
+                  </span>
+                </button>
               </li>
             {/each}
-          </ol>
-          {#if failedAttempts(view).length}
-            <ul class="vto-failed" aria-label="실패한 시도">
-              {#each failedAttempts(view) as attempt (attempt.id)}
-                <li>{attempt.message ?? '설명하지 못했습니다.'}{#if attempt.cost_krw != null} · {won(attempt.cost_krw)}{/if}</li>
-              {/each}
-            </ul>
-          {/if}
-          <p class="vto-cost" data-feature="explanation-cost">{conversationCostText}</p>
-          {#if visualNotice}<p role="status" class="vto-muted">{visualNotice}</p>{/if}
-          <form
-            class="vto-follow"
-            onsubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            <label class="sr-only" for="vto-follow-up">이어서 묻기</label>
-            <textarea
-              id="vto-follow-up"
-              data-feature="explanation-follow-up"
-              class="vto-follow-input"
-              rows="2"
-              maxlength="16384"
-              placeholder="이어서 묻기"
-              bind:value={follow}
-              disabled={sending}
-              onfocus={(e) => (e.currentTarget as HTMLElement).scrollIntoView({ block: 'nearest' })}
-            ></textarea>
-            <button type="submit" class="vto-primary" data-feature="explanation-send" disabled={sending || !follow.trim()}>
-              {sending ? '보내는 중' : '보내기'}
-            </button>
-          </form>
-          {#if sending}<p role="status" class="vto-muted">답변을 기다리는 중입니다.</p>{/if}
-          {#if followError}
-            <div role="alert" class="vto-error">
-              <p>{followError.text}</p>
-              {#if followError.retry && !sending}
-                <button type="button" class="vto-action" onclick={() => send(follow)}>다시 시도</button>
-              {/if}
-            </div>
-          {/if}
+          </ul>
         {/if}
-      </div>
+      {:else if mode === 'select' && !selection}
+        {#if terms}
+          <!-- Touch: the frozen cue enlarged, each term a 44 px target. A tap
+               explains that term at once; phrase mode picks a range first. -->
+          <p class="vto-muted">
+            {phraseMode
+              ? '설명할 구간의 처음 낱말과 끝 낱말을 차례로 누르세요.'
+              : '설명할 낱말을 누르면 바로 설명합니다.'}
+          </p>
+          <div class="vto-terms" data-feature="explanation-terms" role="group" aria-label="자막 낱말">
+            {#each tokens as token, index (index)}
+              <button
+                type="button"
+                class="vto-term"
+                class:on={inPhrase(index)}
+                aria-pressed={inPhrase(index)}
+                data-feature="explanation-term"
+                onclick={() => tapTerm(index)}
+              >{token.text}</button>
+            {/each}
+          </div>
+          {#if phraseMode && phrase}
+            <p class="vto-muted" data-feature="explanation-phrase">선택한 구간: “{phrase.text}”</p>
+          {/if}
+          <div class="vto-actions">
+            {#if phraseMode}
+              <button
+                type="button"
+                class="vto-btn vto-btn-primary"
+                data-feature="explanation-explain-phrase"
+                disabled={!phrase || busy}
+                onclick={explainPhrase}
+              >선택한 부분 설명</button>
+              <button type="button" class="vto-btn vto-btn-ghost" aria-pressed="true" onclick={togglePhrase}>구간 선택 취소</button>
+            {:else}
+              <button type="button" class="vto-btn vto-btn-ghost" data-feature="explanation-phrase-mode" aria-pressed="false" onclick={togglePhrase}>구간 선택</button>
+              <button type="button" class="vto-btn vto-btn-ghost" onclick={explainWhole}>자막 전체 설명</button>
+            {/if}
+          </div>
+        {:else}
+          <p class="vto-select-guide">
+            {wide
+              ? '설명할 낱말을 눌러 고른 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.'
+              : '설명할 낱말을 탭해 선택하세요.'}
+          </p>
+          <div class="vto-cue-selector" role="group" aria-label="자막 낱말 선택">
+            {#each tokens as token, index (index)}
+              <button
+                type="button"
+                class="vto-cue-token"
+                aria-pressed={pickedTokenIndices.includes(index)}
+                onclick={() => toggleChip(index)}
+              >{token.text}</button>
+            {/each}
+          </div>
+          <label class="sr-only" for="vto-keyboard-cue">자막 원문 선택</label>
+          <textarea
+            id="vto-keyboard-cue"
+            bind:this={selectText}
+            class="vto-keyboard-cue"
+            data-feature="explanation-keyboard-selection"
+            readonly
+            rows={keyboardRows}
+            value={keyboardCue?.text_ko ?? ''}
+            onselect={syncTextarea}
+            onkeyup={syncTextarea}
+            onmouseup={syncTextarea}
+          ></textarea>
+          <p class="vto-selection-preview">
+            {activeSelectPreview ? `선택한 표현: “${activeSelectPreview}”` : '낱말을 선택하거나 자막 전체 설명을 누르세요.'}
+          </p>
+          <div class="vto-select-actions">
+            <button type="button" class="vto-btn vto-btn-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
+            <button type="button" class="vto-btn vto-btn-ghost" onclick={explainWhole}>자막 전체 설명</button>
+          </div>
+        {/if}
+      {:else if busy}
+        <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
+        {#if selection}
+          <p class="vto-muted">선택한 표현: “{selection.cue.text_ko.slice(selection.start, selection.end)}”</p>
+        {/if}
+      {:else if error}
+        <div role="alert" class="vto-error">
+          <p>{error.text}</p>
+          <div class="vto-actions">
+            {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
+            {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
+            {#if error.stale}<button type="button" class="vto-action" onclick={() => close(false)}>닫고 다시 선택</button>{/if}
+          </div>
+        </div>
+      {:else if view}
+        <ol class="vto-turns">
+          {#each view.turns as turn (turn.seq)}
+            <li class="vto-turn">
+              {#if turn.question}
+                <p class="vto-question" data-feature="explanation-question">{turn.question}</p>
+              {/if}
+              {#if turn.blocks?.version === 1}
+                <Answer
+                  blocks={turn.blocks.blocks}
+                  visualStates={statesFor(turn.seq)}
+                  onvisualstate={(id, state) => onVisual(turn.seq, id, state)}
+                />
+              {:else}
+                <p class="vto-muted">저장된 답변의 형식을 읽지 못했습니다.</p>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+        {#if failedAttempts(view).length}
+          <ul class="vto-failed" aria-label="실패한 시도">
+            {#each failedAttempts(view) as attempt (attempt.id)}
+              <li>{attempt.message ?? '설명하지 못했습니다.'}{#if attempt.cost_krw != null} · {won(attempt.cost_krw)}{/if}</li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="vto-cost" data-feature="explanation-cost">{conversationCostText}</p>
+        {#if visualNotice}<p role="status" class="vto-muted">{visualNotice}</p>{/if}
+      {/if}
+    </div>
+  {/if}
 
+  {#if dock === 'rail' || sheetExpanded || companion}
+    <div class="vto-reader-dock">
+      {#if mode === 'conversation' && view}
+        <form
+          class="vto-follow"
+          onsubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <label class="sr-only" for="vto-follow-up">이어서 묻기</label>
+          <textarea
+            id="vto-follow-up"
+            data-feature="explanation-follow-up"
+            class="vto-follow-input"
+            rows="1"
+            maxlength="16384"
+            placeholder="이어서 묻기"
+            bind:value={follow}
+            disabled={sending}
+            onfocus={(e) => (e.currentTarget as HTMLElement).scrollIntoView({ block: 'nearest' })}
+          ></textarea>
+          <button type="submit" class="vto-btn vto-btn-primary" data-feature="explanation-send" disabled={sending || !follow.trim()}>
+            {sending ? '보내는 중' : '보내기'}
+          </button>
+        </form>
+        {#if sending}<p role="status" class="vto-muted">답변을 기다리는 중입니다.</p>{/if}
+        {#if followError}
+          <div role="alert" class="vto-error">
+            <p>{followError.text}</p>
+            {#if followError.retry && !sending}
+              <button type="button" class="vto-action" onclick={() => send(follow)}>다시 시도</button>
+            {/if}
+          </div>
+        {/if}
+      {/if}
       <footer class="vto-reader-foot">
-        <button type="button" class="vto-secondary" onclick={() => close(false)}>닫기</button>
-        <button type="button" class="vto-primary" data-feature="explanation-return" onclick={() => close(true)}>영상으로 돌아가기</button>
+        <button type="button" class="vto-btn vto-btn-primary w-full" data-feature="explanation-return" onclick={() => close(true)}>영상으로 돌아가기</button>
       </footer>
-    </section>
-  </div>
+    </div>
+  {/if}
+{/snippet}
+
+{#if open}
+  {#if dock === 'rail'}
+    <div
+      class="vto-rail-shell"
+      class:collapsed={!sheetExpanded}
+      role="dialog"
+      aria-label={mode === 'history' ? '설명 기록' : '자막 설명'}
+      data-feature="explanation-reader"
+    >
+      {@render readerContent()}
+    </div>
+  {:else}
+    <div
+      class="vto-explainer"
+      class:vto-sheet={!wide}
+      role="dialog"
+      aria-label="자막 설명"
+      data-feature="explanation-reader"
+    >
+      <section bind:this={panel} class="vto-reader" class:companion-shell={companion} class:sheet={!wide} class:collapsed={!sheetExpanded && (companion || !wide)}>
+        {@render readerContent()}
+      </section>
+    </div>
+  {/if}
 {/if}
 
 <style>
-  /* The host places this inside its video area; the panel covers that area's
-     right side, and a narrow portrait host gets a bottom sheet. */
+  /* Docked inside Study Rail on Watch (`/`). */
+  .vto-rail-shell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* Overlay / Companion host. */
   .vto-explainer {
     position: absolute;
     inset: 0;
     z-index: 40;
     pointer-events: none;
-    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   }
   .vto-explainer.vto-sheet {
     position: fixed;
@@ -697,14 +811,22 @@
     bottom: 0;
     display: flex;
     flex-direction: column;
-    width: min(28rem, 46%);
+    width: min(30rem, 48%);
     min-width: 18rem;
-    padding: 16px;
-    border-left: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
-    background: var(--color-surface, #111418);
-    color: var(--color-ink, #f2f4f7);
+    border-left: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    background: var(--surface-1, #161b22);
+    color: var(--ink, #f2f4f7);
     pointer-events: auto;
     overflow: hidden;
+  }
+  .vto-reader.companion-shell:not(.sheet) {
+    left: 0;
+    width: min(100%, 720px);
+    margin-inline: auto;
+    border-right: 1px solid var(--border);
+  }
+  .vto-reader.companion-shell.collapsed {
+    top: auto;
   }
   .vto-reader.sheet {
     top: auto;
@@ -713,15 +835,19 @@
     bottom: 0;
     width: 100%;
     min-width: 0;
-    max-height: 85dvh;
+    max-height: 82dvh;
     border-left: 0;
-    border-top: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 20%, transparent);
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+    box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.65);
   }
   .vto-reader.sheet.collapsed {
-    max-height: 34dvh;
+    max-height: 40dvh;
+  }
+  .vto-reader.sheet .vto-reader-head {
+    flex-wrap: wrap;
+    padding: 0 16px 12px;
   }
   .vto-sheet-handle {
     display: flex;
@@ -731,243 +857,385 @@
     min-height: 44px;
     border: 0;
     background: transparent;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 75%, transparent);
-    font: inherit;
-    font-size: 14px;
+    color: var(--ink-2, #c5cdd9);
     cursor: pointer;
+    flex-shrink: 0;
   }
-  .vto-sheet-handle span {
+  .vto-reader.sheet .vto-sheet-handle {
+    order: -1;
+    width: 100%;
+    height: 36px;
+    min-height: 36px;
+  }
+  .vto-reader.sheet .vto-handle-chevron {
+    display: none;
+  }
+  .vto-handle-bar {
     display: block;
     width: 44px;
     height: 4px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
+    border-radius: 999px;
+    background: rgba(242, 244, 247, 0.35);
   }
+  .vto-rail-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    border-radius: 8px;
+    border: 1px solid var(--primary-border, rgba(79, 140, 255, 0.50));
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    color: var(--primary-text, #9ec0ff);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .vto-handle-chevron {
+    transition: transform 0.18s ease;
+  }
+  .vto-handle-chevron.rotated {
+    transform: rotate(180deg);
+  }
+
   .vto-reader-head {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 12%, transparent);
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    background: var(--surface, #111418);
+    flex-shrink: 0;
+  }
+  .vto-rail-shell.collapsed .vto-reader-body,
+  .vto-rail-shell.collapsed .vto-reader-dock {
+    display: none;
+  }
+  .vto-rail-shell.collapsed .vto-reader-head {
+    padding: 8px 12px;
+    border-bottom: 0;
+    align-items: center;
+  }
+  .vto-reader-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+  }
+  .vto-count-meta {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--ink-3, #9aa5b5);
   }
   .vto-selected {
-    margin-top: 4px;
+    margin-top: 6px;
     font-size: 14px;
     line-height: 1.5;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 80%, transparent);
+    color: var(--ink-2, #c5cdd9);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     overflow-wrap: anywhere;
   }
   .vto-quote {
-    color: var(--color-ink, #f2f4f7);
-    font-weight: 600;
+    color: var(--ink, #f2f4f7);
+    font-weight: 700;
   }
   .vto-time {
-    margin-left: 8px;
+    padding: 2px 9px;
+    border-radius: 6px;
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    color: var(--primary-text, #9ec0ff);
+    font-size: 12px;
+    font-weight: 700;
     white-space: nowrap;
-    color: var(--color-primary, #4f8cff);
   }
   .vto-close {
     flex: none;
-    min-height: 44px;
+    min-height: 40px;
     min-width: 44px;
-    padding: 0 12px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 35%, transparent);
-    border-radius: 8px;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 10px;
     background: transparent;
-    color: var(--color-ink, #f2f4f7);
+    color: var(--ink, #f2f4f7);
     font: inherit;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
   }
+  .vto-close:hover {
+    background: var(--surface-2, #1d242e);
+  }
+
   .vto-reader-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 12px 0;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .vto-reader-dock {
+    flex-shrink: 0;
+    border-top: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    background: var(--surface, #111418);
+    padding: 14px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .vto-reader.sheet .vto-reader-dock {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   .vto-reader-foot {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 12%, transparent);
   }
   .vto-row {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
+  .vto-select-guide,
   .vto-muted {
-    margin: 8px 0;
-    font-size: 14px;
-    line-height: 1.5;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.7;
+    letter-spacing: 0.02em;
+    color: var(--ink-2, #c5cdd9);
   }
   .vto-error {
-    margin: 8px 0;
-    padding: 8px 12px;
-    border: 1px solid var(--color-accent, #ffd24a);
-    border-radius: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--accent-border, rgba(255, 210, 74, 0.48));
+    border-radius: 10px;
+    background: var(--accent-soft, rgba(255, 210, 74, 0.12));
     font-size: 14px;
-    line-height: 1.5;
-    color: var(--color-accent, #ffd24a);
+    line-height: 1.55;
+    color: var(--accent, #ffd24a);
   }
   .vto-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
     margin-top: 8px;
   }
-  .vto-primary,
-  .vto-secondary,
-  .vto-action,
-  .vto-back {
+  .vto-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-height: 44px;
     padding: 8px 16px;
-    border-radius: 8px;
-    border: 1px solid transparent;
+    border-radius: 10px;
+    border: 1px solid var(--accent-border, rgba(255, 210, 74, 0.48));
+    background: transparent;
+    color: var(--accent, #ffd24a);
     font: inherit;
-    font-size: 16px;
-    cursor: pointer;
-    text-decoration: none;
-  }
-  .vto-primary {
-    background: var(--color-primary, #4f8cff);
-    color: var(--color-surface, #111418);
+    font-size: 14px;
     font-weight: 600;
+    cursor: pointer;
   }
-  .vto-primary:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  .vto-secondary,
-  .vto-back {
-    border-color: color-mix(in srgb, var(--color-ink, #f2f4f7) 40%, transparent);
-    background: transparent;
-    color: var(--color-ink, #f2f4f7);
-  }
-  .vto-action {
-    border-color: var(--color-accent, #ffd24a);
-    background: transparent;
-    color: var(--color-accent, #ffd24a);
-  }
-  .vto-terms {
+
+  .vto-cue-selector {
+    background: var(--surface, #111418);
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 14px;
+    padding: 14px;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 8px 0;
+    gap: 10px;
   }
-  .vto-term {
+  .vto-cue-token {
     min-height: 44px;
-    padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 25%, transparent);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-ink, #f2f4f7);
+    padding: 8px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    background: var(--surface-2, #1d242e);
+    color: var(--ink, #f2f4f7);
     font: inherit;
-    font-size: 18px;
-    line-height: 1.4;
+    font-size: 17px;
+    font-weight: 600;
     cursor: pointer;
   }
-  .vto-term.on {
-    border-color: var(--color-primary, #4f8cff);
-    background: color-mix(in srgb, var(--color-primary, #4f8cff) 22%, transparent);
+  .vto-cue-token:hover {
+    border-color: var(--primary-border, rgba(79, 140, 255, 0.50));
+    background: var(--surface-3, #252e3b);
+  }
+  .vto-cue-token[aria-pressed="true"] {
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    border-color: var(--primary, #4f8cff);
+    color: var(--ink, #f2f4f7);
+    box-shadow: inset 0 0 0 1px var(--primary, #4f8cff);
   }
   .vto-keyboard-cue {
     display: block;
     box-sizing: border-box;
     width: 100%;
-    margin: 8px 0;
     padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 20%, transparent);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--color-ink, #f2f4f7) 8%, transparent);
-    color: var(--color-ink, #f2f4f7);
+    border: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    border-radius: 10px;
+    background: var(--surface, #111418);
+    color: var(--ink-2, #c5cdd9);
     font: inherit;
-    font-size: 16px;
-    line-height: 1.6;
+    font-size: 14px;
+    line-height: 1.5;
     resize: none;
     overflow-y: auto;
   }
+  .vto-selection-preview {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--primary-text, #9ec0ff);
+  }
+  .vto-select-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .vto-terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .vto-term {
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 10px;
+    background: var(--surface-2, #1d242e);
+    color: var(--ink, #f2f4f7);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vto-term.on {
+    border-color: var(--primary, #4f8cff);
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+  }
+
   .vto-turns {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 18px;
     list-style: none;
     margin: 0;
     padding: 0;
   }
   .vto-question {
-    margin-bottom: 8px;
+    margin: 0 0 8px;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.5;
-    color: var(--color-primary, #4f8cff);
+    color: var(--primary-text, #9ec0ff);
     overflow-wrap: anywhere;
   }
   .vto-failed {
-    margin: 12px 0 0;
+    margin: 0;
     padding-left: 16px;
     font-size: 14px;
-    color: color-mix(in srgb, var(--color-accent, #ffd24a) 90%, transparent);
+    color: var(--accent, #ffd24a);
   }
   .vto-cost {
-    margin: 12px 0 0;
-    font-size: 14px;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 70%, transparent);
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-3, #9aa5b5);
   }
   .vto-follow {
     display: flex;
     align-items: flex-end;
     gap: 8px;
-    margin-top: 16px;
   }
   .vto-follow-input {
     flex: 1;
+    min-width: 0;
     min-height: 44px;
-    max-height: 8rem;
-    padding: 8px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 35%, transparent);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-ink, #f2f4f7);
+    max-height: 120px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 10px;
+    background: var(--surface-1, #161b22);
+    color: var(--ink, #f2f4f7);
     font: inherit;
-    font-size: 16px;
+    font-size: 15px;
+    line-height: 1.45;
+    resize: none;
   }
   .vto-follow-input::placeholder {
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 50%, transparent);
+    color: var(--ink-3, #9aa5b5);
   }
+
   .vto-history {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin: 8px 0 0;
+    gap: 10px;
+    margin: 0;
     padding: 0;
     list-style: none;
   }
   .vto-history-item {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     width: 100%;
     min-height: 44px;
-    padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--color-ink, #f2f4f7) 15%, transparent);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-ink, #f2f4f7);
+    padding: 14px 16px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 14px;
+    background: var(--surface-2, #1d242e);
+    color: var(--ink, #f2f4f7);
     font: inherit;
     text-align: start;
     cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .vto-history-item:hover {
+    border-color: var(--primary-border, rgba(79, 140, 255, 0.50));
+    background: var(--surface-3, #252e3b);
   }
   .vto-history-text {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 700;
     overflow-wrap: anywhere;
   }
   .vto-history-meta {
-    font-size: 14px;
-    color: color-mix(in srgb, var(--color-ink, #f2f4f7) 65%, transparent);
+    font-size: 13px;
+    color: var(--ink-3, #9aa5b5);
+  }
+
+  @media (max-width: 767px) {
+    .vto-reader-head {
+      padding: 12px 16px;
+      align-items: center;
+    }
+    .vto-reader-body {
+      padding: 14px 16px;
+      gap: 14px;
+      overflow: visible;
+    }
+    .vto-reader.sheet .vto-reader-body {
+      overflow-y: auto;
+    }
+    .vto-reader-dock {
+      padding: 12px 16px 14px;
+    }
+    .vto-select-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .vto-select-actions :global(.vto-btn) {
+      width: 100%;
+      padding: 0 8px;
+      font-size: 14px;
+    }
+    .vto-follow-input {
+      font-size: 16px;
+    }
   }
 </style>

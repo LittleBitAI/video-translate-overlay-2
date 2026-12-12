@@ -6,6 +6,7 @@
 import { expect, onTestFinished, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { mainVideo, startPage } from '../../src/overlay/page';
+import { waitForFramePlayer } from './frame-player';
 
 type Box = { name: string; css: string };
 
@@ -161,9 +162,7 @@ test.each(FRAMED)('test_a_frame_video_counts_only_by_its_part_in_view_through_ev
     return (nested ? (d?.getElementById('player') as HTMLIFrameElement | null)?.contentDocument : d) ?? null;
   };
   const overlayIn = (d: Document | null) => !!d?.querySelector('[data-vto="overlay"]');
-  // Loading the fixture frames is setup, not what is checked: the test server has
-  // been measured stalling for up to 26 s while the PC's disk was busy.
-  await expect.poll(() => player()?.readyState === 'complete' && !!player()?.querySelector('video'), { timeout: 45_000 }).toBe(true);
+  await waitForFramePlayer(player);
 
   if (want === 'player') {
     await expect.poll(() => overlayIn(player()), { timeout: 10_000 }).toBe(true);

@@ -29,11 +29,38 @@
     playing(): boolean;
     alive(): boolean;
   };
+
+  export type ExplainerRef = {
+    press(cue: import('../overlay/index').Cue): boolean;
+    explain(cue: import('../overlay/index').Cue, start: number, end: number): void;
+    abort(): void;
+    dismiss(reason?: 'account'): void;
+    selectCurrent(): boolean;
+    history(): boolean;
+    closePanel(): void;
+    desktopExpanded(): boolean | undefined;
+    toggleSheet(): void;
+  };
+
+  export type OverlayState = {
+    host: import('./explainer/types').ExplainerHost;
+    readerKey: number;
+    scriptIndex: number;
+    canSeek: boolean;
+    cues: import('../overlay/index').Cue[];
+    cue: import('../overlay/index').Cue | undefined;
+    frozenCue: import('../overlay/index').Cue | null;
+    ready: boolean;
+    videoKey: string | undefined;
+    active: boolean;
+    readerOpen: boolean;
+    detect: () => void;
+  };
 </script>
 
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { findCue, type Cue } from '../overlay/index';
+  import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
   import { videoArea, SUBTITLE_SIZE } from '../overlay/geometry';
   import { request, won } from './api';
   import Link from './Link.svelte';
@@ -49,22 +76,35 @@
     mediaUrl?: string | null;
     /** Where the stage's player is and how long it plays, in ms (0: not known yet). */
     timeMs?: number;
+    playEpoch?: number;
+    canSeek?: boolean;
     durationMs?: number;
     video?: HTMLVideoElement;
     /** A YouTube embed's player, when the stage shows one instead of a <video>. */
     embed?: EmbedPlayer;
+    /** The local browser can show the opening line before playback starts. */
+    preview?: boolean;
     /** Loads the player when it is not yet, and gives its length (0 when it cannot). */
     prepare?: () => Promise<number>;
     /** In the app 영상감지 is on the site's own overlay; this one only follows the job. */
     remote?: boolean;
     /** The page's job as P9 gave it (`null`: none yet); left out, P7 is asked. */
     initial?: Job | null;
+    /** When true, the host renders Explainer in its own study rail instead of over the frame. */
+    docked?: boolean;
+    externalExplainer?: ExplainerRef | null;
+    readerMode?: 'select' | 'history' | 'conversation';
     /** Told the job this overlay shows each time it changes (`null`: none). */
     onjob?: (job: Job | null) => void;
     /** Told whether this overlay plays the video's subtitles: a ready job's, or a failed job's saved ones. */
     onplaying?: (playing: boolean) => void;
+    onoverlay?: (state: OverlayState) => void;
   };
-  let { pageUrl, title = '', mediaUrl = null, timeMs = 0, durationMs = 0, video, embed, prepare, remote = false, initial, onjob, onplaying }: Props = $props();
+  let {
+    pageUrl, title = '', mediaUrl = null, timeMs = 0, playEpoch = 0, canSeek = false, durationMs = 0, video, embed, preview = false, prepare,
+    remote = false, initial, docked = false, externalExplainer = null, readerMode = 'select',
+    onjob, onplaying, onoverlay,
+  }: Props = $props();
 
   let overlay = $state<HTMLDivElement>();
   /** The video image's width: the top panel moves below the frame when it is too narrow for both. */
@@ -126,7 +166,8 @@
   const ready = $derived((job?.stage === 'ready' || job?.stage === 'failed') && cues.length > 0);
   $effect(() => onplaying?.(ready));
   const ad = $derived(mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
-  const cue = $derived(ready && !ad ? findCue(cues, timeMs) : undefined);
+  const canSelect = $derived(!remote && !!(video || embed || preview));
+  const cue = $derived(ready && !remote && !ad ? findCue(cues, timeMs) : undefined);
   /** Counts advertisement transitions: once one happens, a reading session's
    *  pending resume is dead for good, even after the lecture comes back. */
   let adEpoch = $state(0);
@@ -138,24 +179,32 @@
 
   // ---- the shared explanation reader
   let digest = $state<string | null>(null);
-  let frozenCue = $state<Cue | null>(null);
+  // Keep a drag stable until release. An open reader pins the band only during its captured pause.
+  let pin = $state.raw<{ cue: Cue; session?: PlayerSession } | null>(null);
+  const frozenCue = $derived(pin?.session && !pin.session.alive() ? null : pin?.cue ?? null);
+  const scriptIndex = $derived(ready && !ad && !remote
+    ? cueIndexAtOrBefore(cues, frozenCue?.start_ms ?? timeMs) : -1);
   let readerOpen = $state(false);
   /** A fresh reader for the account now in use; a retired one never revives. */
   let readerKey = $state(0);
-  let explainer = $state<{
-    press(cue: Cue): boolean;
-    explain(cue: Cue, start: number, end: number): void;
-    abort(): void;
-    dismiss(): void;
-    selectCurrent(): void;
-    history(): void;
-  } | null>(null);
+  let localExplainer = $state<ExplainerRef | null>(null);
+  const activeExplainer = $derived(docked ? externalExplainer : localExplainer);
 
   /** The reading session's captured player: this <video>, or the YouTube embed. */
   function beginSession(): PlayerSession | null {
+    // Native playback is owned by the other window and its companion reader.
+    if (remote) return null;
+    // A static opening line cannot pause or resume a player started later.
+    if (preview) return {
+      pause() {}, resume() {}, retire() {},
+      playing: () => false,
+      wasPlaying: () => false,
+      alive: () => preview,
+    };
     // An advertisement before this point has already been counted into the epoch.
     const epoch = adEpoch;
-    const same = () => adEpoch === epoch && !ad;
+    const playback = playEpoch;
+    const same = () => adEpoch === epoch && !ad && playEpoch === playback;
     const el = video;
     if (el) {
       let was = false;
@@ -166,18 +215,20 @@
           try { el.pause(); } catch { /* already gone */ }
         },
         alive() { return !dead && el.isConnected && video === el && same(); },
+        playing: () => !el.paused,
         wasPlaying() { return was; },
         resume() { if (!dead && was && el.isConnected && video === el && same()) el.play().catch(() => {}); },
         retire() { dead = true; },
       };
     }
     const e = embed;
-    if (e) {
+    if (e?.alive()) {
       let was = false;
       let dead = false;
       return {
         pause() { was = e.playing(); e.pause(); },
         alive() { return !dead && e.alive() && same(); },
+        playing: () => e.playing(),
         wasPlaying() { return was; },
         resume() { if (!dead && was && e.alive() && same()) e.play(); },
         retire() { dead = true; },
@@ -193,20 +244,40 @@
     currentCue: () => (cue ?? null),
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin: beginSession,
-    expanded: (open) => (readerOpen = open),
+    expanded(open, selected) {
+      readerOpen = open;
+      pin = preview ? null : selected;
+    },
     openSettings: () => go('/preferences'),
   };
 
-  function dismissReader() {
-    explainer?.dismiss();
-    frozenCue = null;
+  $effect(() => {
+    onoverlay?.({
+      host,
+      readerKey,
+      cues: ready && !ad && !remote ? cues : [],
+      scriptIndex,
+      canSeek: canSeek && !ad && !remote,
+      cue,
+      frozenCue,
+      ready,
+      videoKey,
+      active,
+      readerOpen,
+      detect,
+    });
+  });
+
+  function dismissReader(reason?: 'account') {
+    activeExplainer?.dismiss(reason);
+    pin = null;
     readerOpen = false;
   }
 
   /** An empty or cancelled drag: no reader, and the band follows the live cue again. */
   function abortSelection() {
-    explainer?.abort();
-    frozenCue = null;
+    activeExplainer?.abort();
+    pin = null;
   }
 
   async function loadSubtitles(videoKey: string) {
@@ -264,7 +335,7 @@
     if (job) timer = setTimeout(poll, POLL_MS);
   }
 
-  async function detect() {
+  export async function detect() {
     if (accountRetired) return;
     if (deletionToken && !confirm('삭제한 영상의 자막을 새로 만듭니다. 추가 API 비용이 발생할 수 있습니다. 번역을 시작할까요?')) return;
     const mine = ++generation;
@@ -318,7 +389,7 @@
       generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
       deletionToken = null; subs = 'none'; look = 'failed';
       notice = { text:'계정 상태가 바뀌었습니다. 앱에서 영상을 다시 열어 주세요.' };
-      dismissReader();
+      dismissReader('account');
       readerKey++;
       if (timer) clearTimeout(timer);
     };
@@ -327,13 +398,16 @@
     return () => { channel.close(); window.removeEventListener('vto-video-deleted', invalidate); window.removeEventListener('vto-account-changed', accountChanged); };
   });
 
-  const box = 'rounded-lg bg-surface/90 p-2 text-sm';
-  const label = 'text-sm text-ink/60';
+  const box = 'rounded-[12px] bg-[#0c1016]/85 border border-ink/16 backdrop-blur-md p-2.5 text-sm';
+  const label = 'text-[13px] text-[var(--ink-3)]';
   const value = 'font-semibold text-ink';
   /** The subtitle line: a dark band and a shadow, so it reads over a bright scene too; a cue of two lines gets two of about the same length. */
-  const line = 'mx-auto mb-[max(48px,calc(var(--h)*0.1))] max-w-full rounded-md bg-black/60 px-3 py-1 text-center text-balance whitespace-pre-wrap wrap-anywhere [text-shadow:0_0_4px_rgb(0_0_0/0.9),0_1px_2px_#000]';
+  const line = 'mx-auto mb-[max(48px,calc(var(--h)*0.1))] max-w-full rounded-[8px] border border-ink/14 bg-[#090b0f]/84 px-[18px] py-2 text-center text-balance whitespace-pre-wrap wrap-anywhere [text-shadow:0_0_4px_rgb(0_0_0/0.9),0_1px_2px_#000]';
   /** A button in a notice: 44 px high, so a thumb finds it. */
-  const action = 'pointer-events-auto mt-2 inline-flex min-h-11 items-center rounded-lg px-4';
+  const action = 'pointer-events-auto mt-2 inline-flex min-h-11 items-center rounded-[10px] px-4';
+  // Below this image width the cost pill would overlap the player actions.
+  const compact = $derived(areaWidth < 340);
+  const readyInline = $derived(!compact && ready && job?.stage === 'ready' && !subsError && !notice && subs !== 'loading' && look !== 'failed');
   onDestroy(() => {
     gone = true;
     generation++;
@@ -352,7 +426,7 @@
   </div>
 {/snippet}
 
-<!-- The job's state: over the video on wider screens, under it on a phone, where the frame is too small to hold it. -->
+<!-- The job's state: over the video on wider screens (and compact ready pill on every width); detailed progress/alerts below on narrow phones. -->
 {#snippet panel()}
   {#if look === 'checking'}
     <div class="h-6"></div>
@@ -365,18 +439,19 @@
       <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/25"><div class="vto-indeterminate h-1.5 w-1/3 rounded-full bg-primary"></div></div>
     </div>
   {:else if ready && job?.stage === 'ready'}
-    <p data-feature="job-progress" role="status" class="w-fit rounded-lg bg-surface/90 px-2 py-1 text-sm text-ink/80">
-      자막 준비됨 · {won(job.cost_krw)}
-    </p>
+    <div data-feature="job-progress" role="status" class="inline-flex w-fit items-center gap-[7px] rounded-full border border-ink/16 bg-[#0c1016]/80 px-[11px] py-[5px] text-[13px] font-semibold text-[var(--ink-2)] backdrop-blur-md whitespace-nowrap max-md:px-2 max-md:py-1 max-md:text-[11px]">
+      <span class="size-[7px] shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+      <span>자막 준비됨 · {won(job.cost_krw)}</span>
+    </div>
   {:else if subs === 'failed' || notice || look === 'failed' || job?.stage === 'failed'}
     <!-- The reason; trying again is 영상감지, or the settings when the key is missing. -->
-    <div data-feature="job-progress" role="alert" class="{box} pointer-events-auto w-full border border-accent sm:w-auto">
+    <div data-feature="job-progress" role="alert" class="{box} pointer-events-auto w-full border border-[var(--accent-border)] sm:w-auto">
       {#if subs === 'failed'}
         <p class="text-accent">{subsError}</p>
       {:else if notice}
         <p class="text-accent">{notice.text}</p>
         {#if notice.settings}
-          <Link href="/preferences" class="{action} bg-primary font-semibold text-surface">설정으로 가기</Link>
+          <Link href="/preferences" class="{action} bg-primary font-bold text-[var(--primary-ink)]">설정으로 가기</Link>
         {/if}
       {:else if look === 'failed'}
         <p class="text-accent">진행 상태를 불러오지 못했습니다. 영상감지 버튼을 다시 눌러 주세요.</p>
@@ -390,52 +465,73 @@
     </div>
   {:else if look === 'done'}
     <!-- No job yet: where its progress and cost will show. -->
-    <div data-feature="job-progress" role="status" class="{box} w-full sm:w-40">
+    <div data-feature="job-progress" role="status" class="{box} w-full sm:w-44">
       <p><span class={label}>진행 상태</span> <span class={value}>작업 전</span></p>
       <p><span class={label}>든 비용</span> <span class={value}>{won(0)}</span></p>
     </div>
   {/if}
 {/snippet}
 
-<div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between gap-2 p-2">
-  <div class="flex items-start justify-end gap-2">
-    {#if areaWidth >= 480}
-      <div class="mr-auto hidden min-w-0 sm:block sm:max-w-[70%]">{@render panel()}</div>
+{#snippet readerToggle()}
+  {@const expanded = externalExplainer?.desktopExpanded()}
+  {#if expanded !== undefined}
+    <button
+      type="button"
+      class="pointer-events-auto inline-flex size-[34px] shrink-0 items-center justify-center rounded-[8px] text-[var(--primary-text)] hover:bg-ink/12"
+      aria-label={expanded ? '설명 접기' : '설명 펼치기'}
+      aria-expanded={expanded}
+      onclick={() => externalExplainer?.toggleSheet()}
+    >
+      <svg class:rotate-180={!expanded} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  {/if}
+{/snippet}
+
+<div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between {compact ? 'gap-1 p-1' : 'gap-2 p-3.5 max-md:p-2'}">
+  <div class="flex items-start justify-end gap-2.5 max-md:items-center max-md:gap-1.5">
+    {#if areaWidth >= 480 || readyInline}
+      <div class="mr-auto min-w-0 {readyInline ? '' : 'hidden sm:block sm:max-w-[70%]'}">{@render panel()}</div>
     {/if}
 
     {#if remote}
+      {@render readerToggle()}
       {#if !active && !ready && look !== 'checking'}
-        <p class="max-w-[50%] rounded-lg bg-surface/90 px-2 py-1 text-sm">영상 창의 영상감지 버튼을 누르세요</p>
+        <p class="max-w-[50%] rounded-full border border-ink/16 bg-[#0c1016]/80 px-3 py-1 text-sm text-[var(--ink-2)] backdrop-blur-md">영상 창의 영상감지 버튼을 누르세요</p>
       {/if}
     {:else}
-      <div class="flex flex-wrap items-start justify-end gap-2">
+      <div class="pointer-events-auto inline-flex flex-wrap items-center justify-end gap-1.5 rounded-[12px] border border-ink/18 bg-[#0c1016]/80 p-1 backdrop-blur-md max-md:gap-0.5 max-md:rounded-[10px] max-md:p-0.5" aria-label="영상 도구">
+        <!-- Always on the overlay on desktop; on narrow phones folds when the explainer drawer is open. -->
+        <button
+          type="button"
+          data-feature="detect-video"
+          class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen ? 'max-md:hidden' : ''} {ready
+            ? 'border border-transparent bg-transparent text-ink hover:bg-ink/12'
+            : 'bg-primary text-[var(--primary-ink)] font-bold shadow'}"
+          disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
+          onclick={detect}>{starting ? '확인하는 중' : '영상감지'}</button
+        >
         {#if ready && videoKey}
           <button
             type="button"
             data-feature="explain-selection"
             aria-label="자막 설명"
-            class="pointer-events-auto min-h-11 shrink-0 rounded-lg border border-ink/30 bg-surface/80 px-3 py-2 text-sm text-ink disabled:opacity-50"
-            disabled={!cue || readerOpen}
-            onclick={() => explainer?.selectCurrent()}>설명</button
+            class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
+              ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+              : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
+            disabled={!cue || !canSelect || (readerOpen && readerMode !== 'history')}
+            onclick={() => activeExplainer?.selectCurrent()}>설명</button
           >
           <button
             type="button"
             data-feature="explain-history"
             aria-label="설명 기록"
-            class="pointer-events-auto min-h-11 shrink-0 rounded-lg border border-ink/30 bg-surface/80 px-3 py-2 text-sm text-ink"
-            onclick={() => explainer?.history()}>기록</button
+            class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] {readerOpen && readerMode === 'history'
+              ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
+              : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
+            onclick={() => activeExplainer?.history()}>기록</button
           >
         {/if}
-        <!-- Always on the overlay: off while a job runs or its subtitles load; on a ready video it is a quiet outline, since it only shows the saved subtitles again (R25). -->
-        <button
-          type="button"
-          data-feature="detect-video"
-          class="pointer-events-auto min-h-11 shrink-0 rounded-lg px-4 py-2 text-base font-semibold disabled:bg-ink/15 disabled:text-ink/50 disabled:shadow-none {ready
-            ? 'border border-ink/30 bg-surface/80 text-ink'
-            : 'bg-primary text-surface shadow'}"
-          disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
-          onclick={detect}>{starting ? '확인하는 중' : '영상감지'}</button
-        >
+        {@render readerToggle()}
       </div>
     {/if}
   </div>
@@ -443,28 +539,33 @@
   {#if frozenCue || cue}
     <SelectionBand
       cue={frozenCue ?? cue ?? null}
-      interactive={!remote && ready && !!videoKey}
-      textClass="{line} text-ink"
+      interactive={canSelect && ready && !!videoKey}
+      textClass="{line} text-ink {compact ? '!px-2 !py-0.5' : ''}"
       textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
       onfreeze={(c) => {
-        const ok = explainer?.press(c) ?? false;
-        if (ok) frozenCue = c;
+        if (readerOpen) return false;
+        const ok = activeExplainer?.press(c) ?? false;
+        if (ok) pin = { cue: c };
         return ok;
       }}
-      onselect={(c, start, end) => explainer?.explain(c, start, end)}
+      onselect={(c, start, end) => activeExplainer?.explain(c, start, end)}
       onempty={abortSelection}
       oncancel={abortSelection}
     />
   {:else if !ready && look === 'done' && subs === 'none'}
     <!-- Where the subtitles will be; they come only once the whole job is done (R11). -->
-    <p data-feature="watch-subtitles" class="{line} text-sm text-ink/70">
+    <p data-feature="watch-subtitles" class="{line} text-sm text-[var(--ink-2)]">
       {active ? '자막은 작업이 다 끝나면 여기에 뜹니다' : '한국어 자막이 여기에 뜹니다'}
     </p>
   {/if}
 
-  {#key readerKey}
-    <Explainer bind:this={explainer} {host} onclosed={() => (frozenCue = null)} />
-  {/key}
+  {#if !docked}
+    {#key readerKey}
+      <Explainer bind:this={localExplainer} {host} />
+    {/key}
+  {/if}
 </div>
-<!-- A narrow video image cannot hold the status panel and the controls on one row: it goes below the frame, as on a phone. -->
-<div class="mt-2 {areaWidth >= 480 ? 'sm:hidden' : ''}">{@render panel()}</div>
+<!-- A narrow video image cannot hold a multi-line status panel and the controls on one row: it goes below the frame, as on a phone. -->
+{#if !readyInline}
+  <div class="mt-2 {areaWidth >= 480 ? 'sm:hidden' : ''}">{@render panel()}</div>
+{/if}

@@ -2,10 +2,12 @@
 // the caret even when a report arrives mid-drag, and an account change closes
 // the old reader while the next account can open a new one.
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { flushSync, mount, unmount } from 'svelte';
 import '../../src/ui/app.css';
 import Companion from '../../src/companion/Companion.svelte';
 import { $, api, button, calls, text } from './fake';
+import { PROCESS } from './visual-fixtures';
 
 const DIGEST = 'a'.repeat(64);
 const CUE = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '어텐션만 있으면 됩니다.' };
@@ -62,11 +64,11 @@ function upAt(point: { x: number; y: number }, pointerId: number) {
   window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: point.x, clientY: point.y, pointerId, bubbles: true }));
 }
 
-function serve() {
+function serve(answer: unknown = view()) {
   api((c) => {
     if (c.path === '/companion/action') return [200, {}];
     if (c.method === 'GET' && c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', subtitle_version_digest: DIGEST, cues: [CUE, OTHER] }];
-    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, view()];
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, answer];
     return [404, {}];
   });
 }
@@ -186,6 +188,24 @@ test('each selection on the same player names its own reading session', async ()
   expect(readings[1]).toBeGreaterThan(readings[0]);
 });
 
+test('a companion selection after resumed playback uses a fresh pause and ignores the old acknowledgement', async () => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  const actions = (action: string) => calls.filter(c => c.path === '/companion/action' && c.body.action === action).map(c => c.body);
+  send(report({ action: 'open_select', playing: false }));
+  const [first] = actions('pause');
+  send(report({ action: 'open_history', playing: false }));
+  send(report({ action: 'open_select', playing: true, cue_seq: OTHER.seq, cue_text: OTHER.text_ko, cue_start_ms: OTHER.start_ms, cue_end_ms: OTHER.end_ms }));
+  expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(OTHER.text_ko);
+  expect(actions('pause')).toHaveLength(2);
+  const second = actions('pause')[1];
+  expect(second.reading).toBeGreaterThan(first.reading);
+  send(report({ playing: false, reading: first.reading, page: first.page, was_playing: false }));
+  button(root, '영상으로 돌아가기').click();
+  expect(actions('play')).toMatchObject([{ reading: second.reading, page: second.page }]);
+});
+
 test('the pressed subtitle version is submitted even when a report names a replacement', async () => {
   serve();
   const root = openCompanion();
@@ -235,7 +255,9 @@ test('a missing key opens the screens window and leaves the companion reader loa
 });
 
 test('an account change closes the reader and the next account opens a new one', async () => {
-  serve();
+  const answer = view();
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림', program: PROCESS, initial_state: { step: 0 } };
+  serve({ ...answer, turns: [{ ...answer.turns[0], blocks: { version: 1, blocks: [block] } }] });
   const root = openCompanion();
   await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
   send(report());
@@ -249,9 +271,14 @@ test('an account change closes the reader and the next account opens a new one',
   await vi.waitFor(() => expect(creates()).toHaveLength(1));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
 
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 1'), { timeout: 10_000 });
+  button(root, '다음').click();
+  await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
   window.dispatchEvent(new Event('vto-account-changed'));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(band(root)).toBeNull();
+  await new Promise(resolve => setTimeout(resolve, 550));
+  expect(calls.filter(c => c.method === 'PUT')).toHaveLength(0);
 
   // The site page, reopened for the account now in use, reports a cue again.
   send(report());
@@ -406,4 +433,39 @@ test('a deleted video closes its band and reader; another video leaves them alon
   window.dispatchEvent(new CustomEvent('vto-video-deleted', { detail: 'vk' }));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(band(root)).toBeNull();
+});
+
+test('the desktop companion centers its reader and collapses against the bottom of a transparent host', async () => {
+  await page.viewport(1920, 1080);
+  serve();
+  const root = openCompanion();
+  send(report());
+  await vi.waitFor(() => expect(band(root)?.textContent).toBe(CUE.text_ko));
+  const end = pointAt(band(root)!, 2, 'end');
+  downAt(pointAt(band(root)!, 0, 'start'), 31);
+  moveTo(end, 31);
+  upAt(end, 31);
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  const shell = $(root, '.companion-shell')!;
+  const expanded = shell.getBoundingClientRect();
+  expect(expanded).toMatchObject({ width: 720, left: 600, top: 0, height: 1080 });
+  expect(getComputedStyle($(root, '.vto-companion')!).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  $(shell, '[aria-label="설명 접기"]')!.click();
+  flushSync();
+  const collapsed = shell.getBoundingClientRect();
+  expect(collapsed.bottom).toBe(1080);
+  expect(collapsed.height).toBeLessThan(540);
+  expect(button(shell, '영상으로 돌아가기').getBoundingClientRect().bottom).toBeLessThanOrEqual(1080);
+  $(shell, '[aria-label="설명 펼치기"]')!.click();
+  flushSync();
+  expect(shell.getBoundingClientRect().toJSON()).toEqual(expanded.toJSON());
+  await page.viewport(375, 812);
+  // The desktop shell also fills a narrow viewport before the media query switches to the sheet.
+  await vi.waitFor(() => {
+    const phone = shell.getBoundingClientRect();
+    expect(phone.width).toBe(375);
+    expect(phone.height).toBeLessThanOrEqual(812 * 0.82 + 1);
+    expect(phone.bottom).toBe(812);
+  });
+  expect($(root, '#vto-follow-up')).toBeTruthy();
 });
