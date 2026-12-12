@@ -6,3 +6,14 @@ review_dir = "artifacts/review"
 scratch_dirs = "artifacts/"
 live_cmd = "node scripts/live.mjs --stand-ins"
 server_stop = ""
+
+[release]
+version_source = "package.json"
+
+[release.package]
+build = "pwsh -NoProfile -File scripts/package-release.ps1 -Prepare"
+product_name = "video-translate-overlay"
+publisher = "vto"
+application_id = "dev.vto.overlay"
+abi = "arm64-v8a"
+certificate = "fa6da2233c2062b48baf20b3562eacacce774da80f2e4bb3d20ec3a6a527ec28"
