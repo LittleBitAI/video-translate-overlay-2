@@ -1,6 +1,6 @@
 {
-  "head": "5a1b81f402f651723e32839025bbb695e0813f95",
-  "sha256": "767609c44dedcbcdb7b52e6f68f839c456f9d11d92a8d70c210cd94de1e94071",
+  "head": "be4c162ccbde3ca74428f4590027dbd1777ca58c",
+  "sha256": "39f0f8c6925ace82fcaf802453c37e9b31f5109ad30ee9c3af48b4e409608584",
   "states": [
     {
       "name": "restored",
@@ -10,7 +10,7 @@
         "height": 800,
         "fullscreen": false,
         "playing": true,
-        "time": 236.6983,
+        "time": 237.1012,
         "area": {
           "x": 0,
           "y": 40,
@@ -76,7 +76,7 @@
         "height": 800,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0609,
+        "time": 240.0613,
         "area": {
           "x": 0,
           "y": 40,
@@ -142,7 +142,7 @@
         "height": 760,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0647,
+        "time": 240.0582,
         "area": {
           "x": 0,
           "y": 92,
@@ -208,7 +208,7 @@
         "height": 720,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0573,
+        "time": 240.0591,
         "area": {
           "x": 0,
           "y": 0,
@@ -274,7 +274,7 @@
         "height": 1017,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0605,
+        "time": 240.0576,
         "area": {
           "x": 56,
           "y": 0,
@@ -340,7 +340,7 @@
         "height": 1080,
         "fullscreen": true,
         "playing": true,
-        "time": 240.076,
+        "time": 240.06,
         "area": {
           "x": 0,
           "y": 0,
@@ -406,7 +406,7 @@
         "height": 1080,
         "fullscreen": true,
         "playing": false,
-        "time": 240.0983,
+        "time": 240.0675,
         "area": {
           "x": 0,
           "y": 0,
@@ -464,5 +464,31 @@
         "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
       }
     }
-  ]
+  ],
+  "environment": {
+    "os": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "webview": "158.0.4370.61",
+    "profileSha256": "70858de0afb51438d8782756c5ca023422d8adbd6f7ef1f82f6d50ddd00fdacb",
+    "at": "2026-12-13T03:22:00.561Z",
+    "pid": 58700,
+    "fixture": "http://127.0.0.1:19023/saved.mp4"
+  },
+  "expected": {
+    "head": "be4c162ccbde3ca74428f4590027dbd1777ca58c",
+    "text": {
+      "50": "ViT 저자들이 언급했듯이, 이미지 하나는 16x16개의 단어와 맞먹습니다.",
+      "51": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+    },
+    "fullscreen": [
+      1920,
+      1080
+    ],
+    "dragOffsets": [
+      0,
+      52
+    ]
+  }
 }

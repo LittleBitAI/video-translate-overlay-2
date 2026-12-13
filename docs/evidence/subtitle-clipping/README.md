@@ -11,7 +11,7 @@ paragraph's scroll and client heights agreed. Compare [the clipped band](with-gu
 with [the same cue after removing the gutter](restored.png).
 
 The [measurements](result.json) record the build revision and executable
-SHA-256 from the run at `5a1b81f`. The local collector used a fresh
+SHA-256 from the review repair at `be4c162`. The local collector used a fresh
 `WIKI_NATIVE_PROFILE` and WebView2 data directory, a loopback 260-second black
 MP4, and copies of the saved cues with their original times. It opened the
 site through Tauri, sought and played the video muted at 0.125×, then captured
@@ -34,6 +34,46 @@ captures look identical. During the drag the player paused and the DOM range
 covered offsets 0–52, including the first and last glyphs. The collector
 cancelled the drag with Escape before releasing the button.
 
-The Chromium tests cover the full 1920×1080 viewport and 384×854 phone
-viewport as well as the two restored sizes. Run them with
-`npx vitest run -c vitest.ui.config.ts tests/ui/companion.test.ts tests/ui/subtitles.test.svelte.ts`.
+## Review round 1
+
+An interval or reader action could report the next cue with the previous
+cue's box. Before the repair, the interval test measured a 34.875 px box
+where the next render needed 61.75 px. The ten cases in
+`tests/overlay/reporter.test.ts` advance the clock between renders and compare
+the first report with the next render, including gaps and advertisements.
+
+The [browser and API receipt](browser-api.json) records a separate Windows
+run with Chromium and the built Watch screen. The collector started
+`target/debug/vto-web.exe --stand-ins` with a fresh data directory seeded
+by `scripts/verification/seed.py`. The isolated fixture used a loopback
+video URL, a 260-second black MP4 and copies of cues 50 and 51. The local
+server reported its own process ID and build revision at `/build`. Both
+matched the launched process and checkout. The page's build metadata
+also matched that revision.
+
+Before and after playback, the collector requested the job by page URL
+and subtitles by video key over HTTP. Both job responses were ready and
+both subtitle responses matched the saved Korean text, sequence numbers
+and times. The SHA-256 of the JSON response also matched the response
+received by Watch when the collector filled in the address and clicked
+Open. It played and paused the video, resized the browser and sought to
+237 and 240 seconds at each size.
+
+| Watch viewport | 3:57 | 4:00 | Text area, scroll and client size |
+| --- | --- | --- | --- |
+| 1024×760 | [50](1024-50.png) | [51](1024-51.png) | 555×65 |
+| 1280×720 | [50](1280-50.png) | [51](1280-51.png) | 787×85 |
+| 1920×1080 | [50](1920-50.png) | [51](1920-51.png) | 1222×121 |
+| 384×854 | [50](384-50.png) | [51](384-51.png) | 362×43 |
+
+The browser rectangles list left, top, right and bottom in CSS pixels.
+Each glyph range fit inside its box, and each box fit inside the visible
+video with at least 48 px or 10% of the image height below it, whichever
+was larger. The phone check used a browser viewport.
+
+Run `node docs/evidence/subtitle-clipping/check.mjs` from the repository
+root to check the measurements, API replies and revision binding. The check
+allows only this evidence directory and wiki metadata to differ from the
+measured commit. The Windows captures were repeated after the timing fix
+and produced byte-identical PNGs. The earlier clipped example is retained
+for comparison.
