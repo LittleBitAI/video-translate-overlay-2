@@ -9,6 +9,7 @@
      itself calls P23-P26; the site page never sees or spends anything. -->
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { SUBTITLE_TEXT } from '../overlay/geometry';
   import { androidCompanion, request } from './transport';
   import Explainer from '../ui/explainer/Explainer.svelte';
   import SelectionBand from '../ui/explainer/SelectionBand.svelte';
@@ -76,7 +77,7 @@
 
   const bandStyle = $derived.by(() => {
     const size = report?.font_px ?? 16;
-    return `font-size:${size}px;line-height:1.4`;
+    return `font-size:${size}px;${SUBTITLE_TEXT}`;
   });
 
   function action(body: Record<string, unknown>): void {
@@ -366,25 +367,22 @@
   .vto-companion.panel {
     background: transparent;
   }
-  /* The band the page reported: same band as the injected overlay's, in that box. */
+  /* The desktop screen reserves a scrollbar gutter. In a non-scrolling
+     WebView2 band it would take 15px from the width measured by the site. */
+  :global(html:has(.vto-companion .vto-cue)) {
+    scrollbar-gutter: auto;
+  }
   .vto-companion :global(.vto-cue) {
     box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     width: 100%;
-    height: 100%;
+    min-height: 100%;
     margin: 0;
-    padding: 4px 10px;
+    /* Allow for fractional CSS pixels lost when WebView2 sizes the child.
+       The measured page band has 4px vertical and 10px horizontal padding. */
+    padding: 3px 9px;
     border-radius: 4px;
     background: rgba(0, 0, 0, 0.78);
     color: #fff;
-    font-family: system-ui, 'Noto Sans KR', 'Malgun Gothic', sans-serif;
-    text-align: center;
-    overflow-wrap: anywhere;
-    word-break: keep-all;
-    white-space: pre-wrap;
-    text-wrap: balance;
     user-select: none;
   }
 </style>

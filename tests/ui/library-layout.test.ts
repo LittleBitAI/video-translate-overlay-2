@@ -30,7 +30,10 @@ test.each([[1280, 720], [1009, 720], [1920, 1080], [2560, 1440]])('at %i px the 
   row(root, 'Systems').click();
   await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
   expect(row(root, '전체 영상').hasAttribute('aria-current')).toBe(false);
-  expect(getComputedStyle(row(root, 'Systems')).backgroundColor).not.toBe(getComputedStyle(row(root, 'Later')).backgroundColor);
+  // aria-current changes before the selected row's background finishes fading in.
+  const selected = row(root, 'Systems');
+  await Promise.all(selected.getAnimations().map(animation => animation.finished));
+  expect(getComputedStyle(selected).backgroundColor).not.toBe(getComputedStyle(row(root, 'Later')).backgroundColor);
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   const first = cards(root)[0].getBoundingClientRect();
   expect(scrollY).toBe(0);

@@ -1,0 +1,494 @@
+{
+  "head": "903c53099cbbd8f2b3c20adb0cb8b5314485774c",
+  "sha256": "7257d456db3ac980fb2cde336e7161c0eb6d1ba9ac63b5405421656e84ab8f0f",
+  "states": [
+    {
+      "name": "restored",
+      "seq": 50,
+      "page": {
+        "width": 1280,
+        "height": 800,
+        "fullscreen": false,
+        "playing": true,
+        "time": 236.6948,
+        "area": {
+          "x": 0,
+          "y": 40,
+          "width": 1280,
+          "height": 720,
+          "top": 40,
+          "right": 1280,
+          "bottom": 760,
+          "left": 0
+        },
+        "box": {
+          "x": 15.96875,
+          "y": 618.234375,
+          "width": 1248.0625,
+          "height": 61.765625,
+          "top": 618.234375,
+          "right": 1264.03125,
+          "bottom": 680,
+          "left": 15.96875
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1248,
+          62
+        ],
+        "client": [
+          1248,
+          62
+        ]
+      },
+      "band": {
+        "width": 1248,
+        "height": 62,
+        "scroll": [
+          1248,
+          62
+        ],
+        "client": [
+          1248,
+          62
+        ],
+        "font": "38.4px",
+        "lines": 1,
+        "edges": [
+          9.96875,
+          4,
+          9.96875,
+          7
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "ViT 저자들이 언급했듯이, 이미지 하나는 16x16개의 단어와 맞먹습니다."
+      }
+    },
+    {
+      "name": "wrapped",
+      "seq": 51,
+      "page": {
+        "width": 1280,
+        "height": 800,
+        "fullscreen": false,
+        "playing": true,
+        "time": 240.0581,
+        "area": {
+          "x": 0,
+          "y": 40,
+          "width": 1280,
+          "height": 720,
+          "top": 40,
+          "right": 1280,
+          "bottom": 760,
+          "left": 0
+        },
+        "box": {
+          "x": 8,
+          "y": 564.46875,
+          "width": 1264,
+          "height": 115.53125,
+          "top": 564.46875,
+          "right": 1272,
+          "bottom": 680,
+          "left": 8
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1264,
+          116
+        ],
+        "client": [
+          1264,
+          116
+        ]
+      },
+      "band": {
+        "width": 1264,
+        "height": 116,
+        "scroll": [
+          1264,
+          116
+        ],
+        "client": [
+          1264,
+          116
+        ],
+        "font": "38.4px",
+        "lines": 2,
+        "edges": [
+          222.5,
+          4,
+          213.203125,
+          7.234375
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    },
+    {
+      "name": "restored-1024",
+      "seq": 51,
+      "page": {
+        "width": 1024,
+        "height": 760,
+        "fullscreen": false,
+        "playing": true,
+        "time": 240.0584,
+        "area": {
+          "x": 0,
+          "y": 92,
+          "width": 1024,
+          "height": 576,
+          "top": 92,
+          "right": 1024,
+          "bottom": 668,
+          "left": 0
+        },
+        "box": {
+          "x": 8,
+          "y": 508.40625,
+          "width": 1008,
+          "height": 94,
+          "top": 508.40625,
+          "right": 1016,
+          "bottom": 602.40625,
+          "left": 8
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1008,
+          94
+        ],
+        "client": [
+          1008,
+          94
+        ]
+      },
+      "band": {
+        "width": 1008,
+        "height": 94,
+        "scroll": [
+          1008,
+          94
+        ],
+        "client": [
+          1008,
+          94
+        ],
+        "font": "30.72px",
+        "lines": 2,
+        "edges": [
+          176.390625,
+          4,
+          168.953125,
+          7
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    },
+    {
+      "name": "restored-1280",
+      "seq": 51,
+      "page": {
+        "width": 1280,
+        "height": 720,
+        "fullscreen": false,
+        "playing": true,
+        "time": 240.0581,
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720,
+          "left": 0
+        },
+        "box": {
+          "x": 8,
+          "y": 524.46875,
+          "width": 1264,
+          "height": 115.53125,
+          "top": 524.46875,
+          "right": 1272,
+          "bottom": 640,
+          "left": 8
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1264,
+          116
+        ],
+        "client": [
+          1264,
+          116
+        ]
+      },
+      "band": {
+        "width": 1264,
+        "height": 116,
+        "scroll": [
+          1264,
+          116
+        ],
+        "client": [
+          1264,
+          116
+        ],
+        "font": "38.4px",
+        "lines": 2,
+        "edges": [
+          222.5,
+          4,
+          213.203125,
+          7.234375
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    },
+    {
+      "name": "maximized",
+      "seq": 51,
+      "page": {
+        "width": 1920,
+        "height": 1017,
+        "fullscreen": false,
+        "playing": true,
+        "time": 240.0576,
+        "area": {
+          "x": 56,
+          "y": 0,
+          "width": 1808,
+          "height": 1017,
+          "top": 0,
+          "right": 1864,
+          "bottom": 1017,
+          "left": 56
+        },
+        "box": {
+          "x": 64,
+          "y": 747.46875,
+          "width": 1792,
+          "height": 159.84375,
+          "top": 747.46875,
+          "right": 1856,
+          "bottom": 907.3125,
+          "left": 64
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1792,
+          160
+        ],
+        "client": [
+          1792,
+          160
+        ]
+      },
+      "band": {
+        "width": 1792,
+        "height": 160,
+        "scroll": [
+          1792,
+          160
+        ],
+        "client": [
+          1792,
+          160
+        ],
+        "font": "54.24px",
+        "lines": 2,
+        "edges": [
+          317.578125,
+          4,
+          304.4375,
+          8.078125
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    },
+    {
+      "name": "fullscreen",
+      "seq": 51,
+      "page": {
+        "width": 1920,
+        "height": 1080,
+        "fullscreen": true,
+        "playing": true,
+        "time": 240.0594,
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "left": 0
+        },
+        "box": {
+          "x": 8,
+          "y": 794.75,
+          "width": 1904,
+          "height": 169.25,
+          "top": 794.75,
+          "right": 1912,
+          "bottom": 964,
+          "left": 8
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1904,
+          169
+        ],
+        "client": [
+          1904,
+          169
+        ]
+      },
+      "band": {
+        "width": 1904,
+        "height": 169,
+        "scroll": [
+          1904,
+          169
+        ],
+        "client": [
+          1904,
+          169
+        ],
+        "font": "57.6px",
+        "lines": 2,
+        "edges": [
+          337.75,
+          4,
+          323.796875,
+          7.375
+        ],
+        "selected": "",
+        "offsets": [
+          0,
+          0
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    },
+    {
+      "name": "drag",
+      "seq": 51,
+      "page": {
+        "width": 1920,
+        "height": 1080,
+        "fullscreen": true,
+        "playing": false,
+        "time": 240.0669,
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "left": 0
+        },
+        "box": {
+          "x": 8,
+          "y": 794.75,
+          "width": 1904,
+          "height": 169.25,
+          "top": 794.75,
+          "right": 1912,
+          "bottom": 964,
+          "left": 8
+        },
+        "hidden": "hidden",
+        "scroll": [
+          1904,
+          169
+        ],
+        "client": [
+          1904,
+          169
+        ]
+      },
+      "band": {
+        "width": 1904,
+        "height": 169,
+        "scroll": [
+          1904,
+          169
+        ],
+        "client": [
+          1904,
+          169
+        ],
+        "font": "57.6px",
+        "lines": 2,
+        "edges": [
+          337.75,
+          4,
+          323.796875,
+          7.375
+        ],
+        "selected": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다.",
+        "offsets": [
+          0,
+          52
+        ],
+        "text": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+      }
+    }
+  ],
+  "environment": {
+    "os": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "webview": "158.0.4370.61",
+    "profileSha256": "b24ee95a6f15dfb0d57b527e0d97a581e199df477d3f28d6f3529fcc007a1030",
+    "at": "2026-12-13T03:41:17.418Z",
+    "pid": 39660,
+    "fixture": "http://127.0.0.1:19127/saved.mp4"
+  },
+  "expected": {
+    "head": "903c53099cbbd8f2b3c20adb0cb8b5314485774c",
+    "text": {
+      "50": "ViT 저자들이 언급했듯이, 이미지 하나는 16x16개의 단어와 맞먹습니다.",
+      "51": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
+    },
+    "fullscreen": [
+      1920,
+      1080
+    ],
+    "dragOffsets": [
+      0,
+      52
+    ]
+  }
+}
