@@ -7,6 +7,8 @@ import { flushSync, mount, unmount } from 'svelte';
 import '../../src/ui/app.css';
 import Companion from '../../src/companion/Companion.svelte';
 import { $, api, button, calls, text } from './fake';
+import { mountOverlay } from '../../src/overlay';
+import { expectSubtitleFits, lineWidths, VIT_CUES } from '../subtitle-lines';
 import { PROCESS } from './visual-fixtures';
 
 const DIGEST = 'a'.repeat(64);
@@ -92,6 +94,49 @@ function send(payload: Record<string, unknown>) {
 
 const band = (root: ParentNode) => $(root, '[data-feature="companion-subtitle"]');
 const creates = () => calls.filter((c) => c.method === 'POST' && c.path === '/videos/vk/explanations');
+
+test.each(VIT_CUES)('the companion fits the site measurement immediately after seeking to cue $seq', async (cue) => {
+  serve();
+  const root = openCompanion();
+  await vi.waitFor(() => expect(typeof (window as any).vtoReport).toBe('function'));
+  const video = document.body.appendChild(document.createElement('video'));
+  video.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:contain';
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 }, videoHeight: { value: 1080 }, duration: { value: 600 },
+  });
+  const reports: {cue_seq: number; subtitle_rect: DOMRect; video_rect: DOMRect; font_px: number}[] = [];
+  const overlay = mountOverlay({
+    video, pageUrl: 'https://talks.example.org/vit', title: 'ViT', mediaUrl: null,
+    request: async (_, path, body) => {
+      if (path === '/jobs') return { status: 200, body: { stage: 'ready', video_key: 'vk', job_id: 'j' } };
+      if (path === '/videos/vk/subtitles') return { status: 200, body: { duration_ms: 600000, cues: [CUE, ...VIT_CUES] } };
+      if (path === '/player/report') reports.push(body as typeof reports[number]);
+      return { status: 200, body: { overlay_subtitles: false } };
+    },
+  });
+  onTestFinished(() => { overlay.destroy(); video.remove(); });
+  await vi.waitFor(() => expect(reports.at(-1)?.cue_seq).toBe(CUE.seq));
+  const sub = document.querySelector('[data-vto="overlay"]')!.shadowRoot!.querySelector<HTMLElement>('.sub')!;
+  for (const [w, h] of [[1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
+    await page.viewport(w, h);
+    video.currentTime = 1;
+    video.dispatchEvent(new Event('seeked'));
+    video.currentTime = cue.start_ms / 1000 + 1;
+    video.dispatchEvent(new Event('seeked'));
+    const { cue_seq, subtitle_rect, video_rect, font_px } = reports.at(-1)!;
+    expect(cue_seq).toBe(cue.seq);
+    expect(sub.textContent).toBe(cue.text_ko);
+    expectSubtitleFits(sub, new DOMRect(video_rect.left, video_rect.top, video_rect.width, video_rect.height));
+    expect(subtitle_rect.height).toBe(sub.getBoundingClientRect().height);
+    const lines = lineWidths(sub).length;
+    if (cue.seq === 51) expect(lines).toBeGreaterThan(1);
+    await page.viewport(Math.floor(subtitle_rect.width), Math.floor(subtitle_rect.height));
+    send(report({ cue_seq, subtitle_rect, font_px, cue_text: cue.text_ko }));
+    const line = band(root)!;
+    expect(lineWidths(line)).toHaveLength(lines);
+    expectSubtitleFits(line, new DOMRect(0, 0, innerWidth, innerHeight));
+  }
+});
 
 test('a report during the drag does not replace the cue the gesture started on', async () => {
   serve();

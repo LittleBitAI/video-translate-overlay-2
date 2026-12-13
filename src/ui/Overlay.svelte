@@ -61,7 +61,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
-  import { videoArea, SUBTITLE_SIZE } from '../overlay/geometry';
+  import { videoArea, SUBTITLE_SIZE, SUBTITLE_TEXT } from '../overlay/geometry';
   import { request, won } from './api';
   import Link from './Link.svelte';
   import { go } from './router.svelte';
@@ -540,8 +540,8 @@
     <SelectionBand
       cue={frozenCue ?? cue ?? null}
       interactive={canSelect && ready && !!videoKey}
-      textClass="{line} text-ink {compact ? '!px-2 !py-0.5' : ''}"
-      textStyle="font-size:{SUBTITLE_SIZE};line-height:1.4"
+      textClass="{line} text-ink {areaWidth < 480 ? '!px-2 !py-0.5' : ''}"
+      textStyle="font-size:{SUBTITLE_SIZE};{SUBTITLE_TEXT}"
       onfreeze={(c) => {
         if (readerOpen) return false;
         const ok = activeExplainer?.press(c) ?? false;

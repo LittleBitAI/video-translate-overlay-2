@@ -1,3 +1,32 @@
+import { expect } from 'vitest';
+
+// Diffusion Transformers (jNPmSjrxGtY), the cue playing at 3:57 and its successor.
+export const VIT_CUES = [{
+  seq: 50, start_ms: 234080, end_ms: 238460,
+  text_ko: 'ViT 저자들이 언급했듯이, 이미지 하나는 16x16개의 단어와 맞먹습니다.',
+}, {
+  seq: 51, start_ms: 239160, end_ms: 244560,
+  text_ko: '픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다.',
+}];
+
+export function expectSubtitleFits(line: HTMLElement, area: DOMRect) {
+  const box = line.getBoundingClientRect();
+  expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight);
+  expect(box.left).toBeGreaterThanOrEqual(area.left);
+  expect(box.right).toBeLessThanOrEqual(area.right);
+  expect(box.top).toBeGreaterThanOrEqual(area.top);
+  expect(box.bottom).toBeLessThanOrEqual(area.bottom);
+  // Centered overflow can escape the top and left without adding scroll extent.
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  const text = range.getBoundingClientRect();
+  expect(text.left).toBeGreaterThan(box.left);
+  expect(text.right).toBeLessThan(box.right);
+  expect(text.top).toBeGreaterThan(box.top);
+  expect(text.bottom).toBeLessThan(box.bottom);
+}
+
 /** The widths of the lines `el`'s text is laid out on, top to bottom. */
 export function lineWidths(el: Element): number[] {
   const range = document.createRange();

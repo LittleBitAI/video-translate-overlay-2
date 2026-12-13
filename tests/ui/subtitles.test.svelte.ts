@@ -7,7 +7,7 @@ import Overlay from '../../src/ui/Overlay.svelte';
 import '../../src/ui/app.css';
 import { page } from 'vitest/browser';
 import { api, calls, text } from './fake';
-import { LONG_CUE, lineWidths } from '../subtitle-lines';
+import { LONG_CUE, lineWidths, expectSubtitleFits, VIT_CUES } from '../subtitle-lines';
 
 let shown: ReturnType<typeof mount> | null = null;
 
@@ -49,6 +49,27 @@ test('local subtitles scale with their player and wrap inside a letterboxed imag
       expect(r.bottom).toBeLessThanOrEqual(height - Math.max(48, height * 0.1));
       expect(sub.scrollWidth).toBeLessThanOrEqual(sub.clientWidth + 1);
       expect(sub.scrollHeight).toBeLessThanOrEqual(sub.clientHeight + 1);
+    });
+  }
+});
+
+test.each(VIT_CUES)('the 3:57 region stays inside the stage above the player controls for cue $seq', async (cue) => {
+  api(() => [200, {duration_ms: 600000, cues: VIT_CUES}]);
+  const target = document.body.appendChild(document.createElement('div'));
+  const video = target.appendChild(document.createElement('video'));
+  video.style.cssText = 'width:100%;height:100%';
+  shown = mount(Overlay, {target, props: {pageUrl: 'https://talks.example.org/vit', video, timeMs: cue.start_ms + 1000, durationMs: 600000,
+    initial: {stage: 'ready', percent: 100, cost_krw: 3, failure_reason: null, video_key: 'vk'}}});
+  for (const [w, h] of [[1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
+    await page.viewport(w, h);
+    target.style.cssText = `position:fixed;top:0;left:0;width:${w}px;aspect-ratio:16/9`;
+    await vi.waitFor(() => {
+      const sub = target.querySelector<HTMLElement>('[data-feature="watch-subtitles"]')!;
+      expect(sub.textContent).toBe(cue.text_ko);
+      const area = video.getBoundingClientRect();
+      expect(parseFloat(getComputedStyle(sub).fontSize)).toBeCloseTo(Math.max(14, w * 0.03), 1);
+      expectSubtitleFits(sub, area);
+      expect(sub.getBoundingClientRect().bottom).toBeLessThanOrEqual(area.bottom - Math.max(48, area.height * 0.1));
     });
   }
 });

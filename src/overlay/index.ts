@@ -8,7 +8,7 @@
 
 export type Reply = { status: number; body: any };
 import { watchPlayback } from './playback';
-import { videoArea, SUBTITLE_SIZE } from './geometry';
+import { videoArea, SUBTITLE_SIZE, SUBTITLE_TEXT } from './geometry';
 export type Request = (method: string, path: string, body?: unknown) => Promise<Reply>;
 export type Cue = { seq: number; start_ms: number; end_ms: number; text_ko: string };
 
@@ -61,8 +61,7 @@ const CSS = `
 .root.loose { justify-content: flex-end; align-items: center; padding: 0 16px; }
 .sub { pointer-events: none; align-self: center; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 4px;
   margin-bottom: max(48px, calc(var(--h, 0px) * 0.1));
-  background: rgba(0, 0, 0, 0.78); color: #fff; font-size: ${SUBTITLE_SIZE}; line-height: 1.4;
-  text-align: center; overflow-wrap: anywhere; word-break: keep-all; white-space: pre-wrap; text-wrap: balance; }
+  background: rgba(0, 0, 0, 0.78); color: #fff; font-size: ${SUBTITLE_SIZE}; ${SUBTITLE_TEXT} }
 .loose .sub { order: -1; margin-bottom: 0; }
 /* A touch on the subtitle would otherwise land on the video's own media
    controls, whose native handling never reaches the page, so the two taps
@@ -157,8 +156,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     }
   };
   place();
-  // The report rides the same cadence: a changed cue or geometry reaches the
-  // companion within 250 ms, and an unchanged one repeats once a second.
+  // Poll for geometry changes and heartbeat reports between cue changes.
   const placer = setInterval(() => { place(); report(); }, 250);
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   resized?.observe(video);
@@ -319,7 +317,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     const t = video.currentTime * 1000;
     const cue = cues.length && !isAd() ? findCue(cues, t) : undefined;
     const text = cue?.text_ko ?? '';
-    if (sub.textContent !== text) {
+    const changed = sub.textContent !== text;
+    if (changed) {
       sub.textContent = text;
       // A new line under the clock is not the line being tapped twice.
       lastTap = null;
@@ -331,6 +330,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     explain.hidden = !ready;
     history.hidden = !ready;
     explain.disabled = !cue;
+    // Measure after text, visibility and the toolbar have all settled.
+    if (changed) report();
     // timeupdate fires only ~4 times a second; tick faster while playing so cues land on time.
     if (!video.paused && cues.length && !ticker) ticker = setInterval(render, 100);
     if ((video.paused || !cues.length) && ticker) {
@@ -375,7 +376,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       say('');
       button.disabled = false;
       render();
-      report(undefined, true);
+      report();
     } else {
       say(r.body?.message ?? '자막을 아직 받을 수 없습니다.');
     }

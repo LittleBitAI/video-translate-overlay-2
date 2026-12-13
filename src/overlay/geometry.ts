@@ -21,5 +21,11 @@ export function videoArea(video: HTMLVideoElement): DOMRect {
   return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 }
 
+// The site measures the box that the companion receives. Both must break
+// lines at the same glyphs, independent of the host document's typography.
+export const SUBTITLE_TEXT = `font-family:system-ui,"Noto Sans KR","Malgun Gothic",sans-serif;
+  font-weight:400;line-height:1.4;letter-spacing:normal;word-spacing:normal;
+  text-align:center;overflow-wrap:anywhere;word-break:keep-all;white-space:pre-wrap;text-wrap:balance;`;
+
 // Width sets the reading size; height limits it in wide, shallow players.
 export const SUBTITLE_SIZE = 'max(14px, min(calc(var(--w) * 0.03), calc(var(--h) * 0.055)))';
