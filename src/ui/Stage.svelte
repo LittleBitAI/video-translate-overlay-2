@@ -53,6 +53,9 @@
     const accountGeneration = owner;
     const page = url;
     const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+    const pane = node.closest<HTMLElement>('.stage-pane');
+    const header = document.querySelector<HTMLElement>('[data-app-header]');
+    const menu = header?.querySelector('nav');
     let previous = '';
     let frame = 0;
     function publish(bounds: number[] | null) {
@@ -64,13 +67,18 @@
     }
     function update() {
       const rect = node.getBoundingClientRect();
-      const left = Math.max(0, rect.left);
-      const top = Math.max(0, rect.top);
-      const right = Math.min(innerWidth, rect.right);
-      const bottom = Math.min(innerHeight, rect.bottom);
-      publish(right > left && bottom > top && !document.hidden
-        ? [left, top, right, bottom].map(edge => Math.round(edge * devicePixelRatio))
-        : null);
+      // Native children sit above CSS stacking and overflow. Intersect with
+      // the pane's scrollport and reserve the actual bars, including safe areas.
+      const clip = pane && getComputedStyle(pane).overflowY !== 'visible'
+        ? pane.getBoundingClientRect() : null;
+      const menuTop = menu && getComputedStyle(menu).position === 'fixed'
+        ? menu.getBoundingClientRect().top : innerHeight;
+      const dpr = devicePixelRatio;
+      const left = Math.ceil(Math.max(0, rect.left, clip?.left ?? 0) * dpr);
+      const top = Math.ceil(Math.max(0, rect.top, clip?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0) * dpr);
+      const right = Math.floor(Math.min(innerWidth, rect.right, clip && pane ? clip.left + pane.clientWidth : innerWidth) * dpr);
+      const bottom = Math.floor(Math.min(innerHeight, rect.bottom, menuTop, clip && pane ? clip.top + pane.clientHeight : innerHeight) * dpr);
+      publish(right > left && bottom > top && !document.hidden ? [left, top, right, bottom] : null);
       frame = requestAnimationFrame(update);
     }
     function visibility() {

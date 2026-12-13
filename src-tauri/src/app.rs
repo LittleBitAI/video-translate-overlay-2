@@ -119,6 +119,26 @@ struct SavedReport {
 }
 
 impl CompanionSlot {
+    fn accept_stage(&mut self, sequence: u64, account: u64, current: Option<u64>) -> bool {
+        if sequence <= self.stage_sequence || current != Some(account) { return false; }
+        self.stage_sequence = sequence;
+        true
+    }
+
+    // Reading the saved URL is needed only for a visible page without a matching live child.
+    fn allow_stage(&self, page: &str, visible: bool,
+        saved: impl FnOnce() -> Result<Option<String>, String>) -> Result<bool, String> {
+        Ok(!visible || self.stage_page.as_deref() == Some(page) || saved()?.as_deref() == Some(page))
+    }
+
+    fn detach_stage(&mut self) {
+        self.clear();
+        self.stage = None;
+        self.stage_page = None;
+        self.stage_key = None;
+        // Keep the sequence watermark across child replacement.
+    }
+
     /// Drops a webview whose window has gone (or whose calls fail): the next
     /// report makes a new one if the main window still exists. The
     /// next page's mode updates start over with its own identity and sequence.
@@ -679,6 +699,20 @@ impl TauriBrowser {
         tauri::LogicalSize::new(css.width * k, css.height * k)
     }
 
+    #[cfg(windows)]
+    fn in_stage([x, y, right, bottom]: [u32; 4], scale: f64,
+        mut position: tauri::LogicalPosition<f64>, mut size: tauri::LogicalSize<f64>)
+        -> Option<(tauri::LogicalPosition<f64>, tauri::LogicalSize<f64>)> {
+        size.width = size.width.min((right - x) as f64 / scale - position.x);
+        size.height = size.height.min((bottom - y) as f64 / scale - position.y);
+        if size.width < 1.0 || size.height < 1.0 || position.x < 0.0 || position.y < 0.0 {
+            return None;
+        }
+        position.x += x as f64 / scale;
+        position.y += y as f64 / scale;
+        Some((position, size))
+    }
+
     /// Applies the last report's geometry: the whole stage while the
     /// reader is open, otherwise the subtitle band the page reported.
     #[cfg(windows)]
@@ -689,7 +723,7 @@ impl TauriBrowser {
         let window = app.get_window("main").ok_or("no main window")?;
         let scale = window.scale_factor().unwrap_or(1.0);
         let dpr = report["dpr"].as_f64();
-        let (mut position, mut size) = if slot.panel {
+        let (position, size) = if slot.panel {
             let inner = tauri::PhysicalSize::new(right - x, bottom - y).to_logical::<f64>(scale);
             (tauri::LogicalPosition::new(0.0, 0.0), tauri::LogicalSize::new(inner.width, inner.height))
         } else {
@@ -709,13 +743,9 @@ impl TauriBrowser {
             }
             (Self::bounds(rect, dpr, scale), Self::logical_size(rect, dpr, scale))
         };
-        size.width = size.width.min((right - x) as f64 / scale - position.x);
-        size.height = size.height.min((bottom - y) as f64 / scale - position.y);
-        if size.width < 1.0 || size.height < 1.0 || position.x < 0.0 || position.y < 0.0 {
+        let Some((position, size)) = Self::in_stage([x,y,right,bottom], scale, position, size) else {
             return view.hide().map_err(|e| e.to_string());
-        }
-        position.x += x as f64 / scale;
-        position.y += y as f64 / scale;
+        };
         view.set_position(position).map_err(|e| e.to_string())?;
         view.set_size(size).map_err(|e| e.to_string())?;
         view.show().map_err(|e| e.to_string())?;
@@ -852,14 +882,20 @@ impl TauriBrowser {
 
 #[cfg(any(windows, target_os = "android"))]
 impl TauriBrowser {
+    fn stage_rect(bounds: Option<[u32; 4]>, fullscreen: Option<[u32; 2]>) -> Option<[u32; 4]> {
+        let rect = bounds.filter(|[x, y, r, b]| x < r && y < b)?;
+        Some(fullscreen.map_or(rect, |[w,h]| [0,0,w,h]))
+    }
+
     fn position_stage(&self, slot: &mut CompanionSlot, bounds: Option<[u32; 4]>) -> Result<(), String> {
         #[cfg(windows)]
         let app = app(&self.0)?;
-        let bounds = bounds.filter(|[x, y, r, b]| x < r && y < b);
+        #[cfg(target_os = "android")]
+        let fullscreen = None;
         #[cfg(windows)]
-        let bounds = {
+        let fullscreen = {
             let main = app.get_window("main").ok_or("no main window")?;
-            let full = bounds.is_some() && main.is_fullscreen().map_err(|e| e.to_string())?;
+            let full = Self::stage_rect(bounds, None).is_some() && main.is_fullscreen().map_err(|e| e.to_string())?;
             if slot.stage_fullscreen != full {
                 if let Some(view) = app.get_webview("main") {
                     view.eval(format!("window.dispatchEvent(new CustomEvent('vto-stage-fullscreen',{{detail:{full}}}))"))
@@ -869,9 +905,10 @@ impl TauriBrowser {
             }
             if full {
                 let size = main.inner_size().map_err(|e| e.to_string())?;
-                Some([0, 0, size.width, size.height])
-            } else { bounds }
+                Some([size.width, size.height])
+            } else { None }
         };
+        let bounds = Self::stage_rect(bounds, fullscreen);
         slot.stage = bounds;
         #[cfg(windows)]
         {
@@ -930,9 +967,7 @@ impl TauriBrowser {
         if slot.stage_page.is_none() { return Ok(()); }
         self.position_stage(slot, None)?;
         self.companion_close_surface(slot);
-        slot.clear();
-        slot.stage_page = None;
-        slot.stage_key = None;
+        slot.detach_stage();
         #[cfg(windows)]
         {
             let app = app(&self.0)?;
@@ -955,16 +990,13 @@ impl Browser for TauriBrowser {
     #[cfg(any(windows, target_os = "android"))]
     fn stage_bounds(&self, account: u64, page: &str, sequence: u64, bounds: Option<[u32; 4]>) -> Result<(), String> {
         let mut slot = self.slot();
-        if sequence <= slot.stage_sequence || self.current_account() != Some(account) { return Ok(()); }
-        slot.stage_sequence = sequence;
-        if bounds.is_some() && slot.stage_page.as_deref() != Some(page) {
-            // Restore P9 on startup only for the current account and URL.
-            // A live sign-in page may already have redirected to the video.
+        if !slot.accept_stage(sequence, account, self.current_account()) { return Ok(()); }
+        if !slot.allow_stage(page, bounds.is_some(), || {
             let core = app(&self.0)?.state::<Arc<Core>>();
             let library = core.library(Some(account)).map_err(|e| e.error)?;
-            if !library.run(|store| Ok(store.opened_url()?.as_deref() == Some(page))).map_err(|e| e.error)? {
-                return Ok(());
-            }
+            library.run(|store| Ok(store.opened_url()?)).map_err(|e| e.error)
+        })? { return Ok(()); }
+        if bounds.is_some() && slot.stage_page.as_deref() != Some(page) {
             self.load_stage(&mut slot, page)?;
         }
         self.position_stage(&mut slot, bounds)
@@ -2044,6 +2076,65 @@ fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::Window<Wry>, updat
 #[cfg(test)]
 mod window_tests {
     use super::*;
+
+    #[test]
+    fn stage_measurements_require_current_account_and_increasing_sequence() {
+        let mut slot = CompanionSlot::default();
+        for (seq, current, allowed) in [
+            (2, Some(1), true), (2, Some(1), false), (1, Some(1), false),
+            (4, None, false), (4, Some(2), false), (3, Some(1), true),
+        ] {
+            assert_eq!(slot.accept_stage(seq, 1, current), allowed);
+        }
+    }
+
+    #[test]
+    fn stage_restore_requires_the_saved_page_but_hiding_and_live_updates_skip_storage() {
+        let mut slot = CompanionSlot::default();
+        for (saved, allowed) in [(None, false), (Some("other"), false), (Some("lecture"), true)] {
+            assert_eq!(slot.allow_stage("lecture", true, || Ok(saved.map(String::from))), Ok(allowed));
+        }
+        assert_eq!(slot.allow_stage("lecture", false, || panic!()), Ok(true));
+        slot.stage_page = Some("lecture".into());
+        assert_eq!(slot.allow_stage("lecture", true, || panic!()), Ok(true));
+    }
+
+    #[test]
+    fn stage_fullscreen_expands_only_a_visible_stage() {
+        let rect = Some([20, 70, 620, 400]);
+        let screen = Some([1920, 1080]);
+        assert_eq!(TauriBrowser::stage_rect(rect, None), rect);
+        assert_eq!(TauriBrowser::stage_rect(rect, screen), Some([0,0,1920,1080]));
+        for hidden in [None, Some([20,70,20,400]), Some([20,70,620,69])] {
+            assert_eq!(TauriBrowser::stage_rect(hidden, screen), None);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn stage_offsets_and_clips_the_companion_in_logical_pixels() {
+        let place = |x,y| TauriBrowser::in_stage([40,140,640,540], 2.0,
+            tauri::LogicalPosition::new(x,y), tauri::LogicalSize::new(300.0,200.0));
+        let (pos, size) = place(10.0,180.0).unwrap();
+        assert_eq!((pos.x,pos.y,size.width,size.height), (30.0,250.0,290.0,20.0));
+        for (x,y) in [(-1.0,0.0),(300.0,0.0),(0.0,200.0)] {
+            assert!(place(x,y).is_none());
+        }
+    }
+
+    #[test]
+    fn stage_retirement_forgets_child_and_reader_state_but_rejects_old_measurements() {
+        let mut slot = CompanionSlot {
+            stage: Some([20,70,620,400]), stage_sequence: 7, stage_page: Some("lecture".into()),
+            stage_key: Some("key".into()), panel: true, ready: true, last: Some(serde_json::json!({})),
+            ..Default::default()
+        };
+        slot.detach_stage();
+        slot.drop_webview();
+        assert!(slot.stage.is_none() && slot.stage_page.is_none() && slot.stage_key.is_none());
+        assert!(!slot.panel && !slot.ready && slot.last.is_none());
+        assert!(!slot.accept_stage(6, 1, Some(1)));
+    }
 
     /// The site document's lifetime, over the two page-load events: Started
     /// revokes the person's confirmation before the replacement document's
