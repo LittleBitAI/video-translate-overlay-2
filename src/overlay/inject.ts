@@ -1,6 +1,6 @@
 // The app's initialization script for site pages, run in every frame: mounts
 // the overlay on the page's main <video> (`page.ts`) and bridges its requests
-// to the Tauri commands P6-P8. Built into one IIFE by
+// to the site commands P6-P8 and P27. Built into one IIFE by
 // `vite build -c vite.overlay.config.ts` (the app's build.rs).
 
 import type { Reply, Request } from './index';
@@ -12,7 +12,31 @@ type Invoke = (cmd: string, args?: unknown) => Promise<unknown>;
 /** Google's sign-in pages never get the overlay, only the skip button (R22, R23). */
 const SIGN_IN_HOSTS = ['accounts.google.com', 'accounts.youtube.com'];
 
-const invoke = (): Invoke | undefined => (window as any).__TAURI_INTERNALS__?.invoke;
+// Only the top frame has a native request channel. Child players forward
+// through page.ts so the host can bind every request to the top document.
+function siteInvoke(): Invoke | undefined {
+  const port = (window as any).vtoSite;
+  if (window !== window.top || !port?.postMessage) return;
+  let next = 0;
+  const pending = new Map<number, (reply: any) => void>();
+  port.onmessage = (event: MessageEvent) => {
+    const reply = JSON.parse(event.data);
+    pending.get(reply.id)?.(reply);
+  };
+  return (cmd, args) => new Promise((resolve, reject) => {
+    const id = ++next;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('Site request timed out')); }, 120000);
+    pending.set(id, reply => {
+      clearTimeout(timer);
+      pending.delete(id);
+      if (reply.ok) resolve(reply.body);
+      else reject(reply.error);
+    });
+    port.postMessage(JSON.stringify({ id, cmd, args }));
+  });
+}
+const android = siteInvoke();
+const invoke = (): Invoke | undefined => android ?? (window as any).__TAURI_INTERNALS__?.invoke;
 let owner: number | undefined;
 let retired = false;
 window.addEventListener('vto-account-changed', () => { retired = true; });

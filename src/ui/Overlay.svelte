@@ -398,6 +398,25 @@
     return () => { channel.close(); window.removeEventListener('vto-video-deleted', invalidate); window.removeEventListener('vto-account-changed', accountChanged); };
   });
 
+  let fullscreen = $state(false);
+  onMount(() => {
+    let native = false;
+    const sync = () => { fullscreen = native || !!(document.fullscreenElement || (document as any).webkitFullscreenElement); };
+    const stage = (event: Event) => {
+      native = (event as CustomEvent).detail === true;
+      sync();
+    };
+    window.addEventListener('vto-stage-fullscreen', stage);
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    return () => {
+      window.removeEventListener('vto-stage-fullscreen', stage);
+      document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('webkitfullscreenchange', sync);
+    };
+  });
+
   const box = 'rounded-[12px] bg-[#0c1016]/85 border border-ink/16 backdrop-blur-md p-2.5 text-sm';
   const label = 'text-[13px] text-[var(--ink-3)]';
   const value = 'font-semibold text-ink';
@@ -422,7 +441,7 @@
     <div class="my-1 h-1.5 rounded-full bg-ink/25">
       <div class="h-1.5 rounded-full bg-primary" style:width="{Math.min(100, Math.max(0, percent))}%"></div>
     </div>
-    <p><span class={label}>든 비용</span> <span class={value}>{won(cost)}</span></p>
+    {#if !fullscreen}<p><span class={label}>든 비용</span> <span class={value}>{won(cost)}</span></p>{/if}
   </div>
 {/snippet}
 
@@ -435,13 +454,13 @@
   {:else if subs === 'loading' && job}
     <!-- The job is done; only its subtitles are on their way (there is no stage or percent left to show). -->
     <div data-feature="job-progress" role="status" class="{box} w-full sm:w-56">
-      <p><span class={value}>자막 불러오는 중</span> <span class={label}>· {won(job.cost_krw)}</span></p>
+      <p><span class={value}>자막 불러오는 중</span> {#if !fullscreen}<span class={label}>· {won(job.cost_krw)}</span>{/if}</p>
       <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/25"><div class="vto-indeterminate h-1.5 w-1/3 rounded-full bg-primary"></div></div>
     </div>
   {:else if ready && job?.stage === 'ready'}
     <div data-feature="job-progress" role="status" class="inline-flex w-fit items-center gap-[7px] rounded-full border border-ink/16 bg-[#0c1016]/80 px-[11px] py-[5px] text-[13px] font-semibold text-[var(--ink-2)] backdrop-blur-md whitespace-nowrap max-md:px-2 max-md:py-1 max-md:text-[11px]">
       <span class="size-[7px] shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
-      <span>자막 준비됨 · {won(job.cost_krw)}</span>
+      <span>자막 준비됨{fullscreen ? '' : ' · ' + won(job.cost_krw)}</span>
     </div>
   {:else if subs === 'failed' || notice || look === 'failed' || job?.stage === 'failed'}
     <!-- The reason; trying again is 영상감지, or the settings when the key is missing. -->
@@ -459,7 +478,7 @@
         <p class="text-accent">작업이 멈췄습니다. {STOPPED[job.failure_reason ?? ''] ?? job.failure_reason ?? ''}</p>
         {#if ready}
           <!-- A failed re-make: the saved subtitles still play, and the video's cost (its summary's included) is P7's. -->
-          <p><span class={label}>든 비용</span> <span class={value}>{won(job.cost_krw)}</span></p>
+          {#if !fullscreen}<p><span class={label}>든 비용</span> <span class={value}>{won(job.cost_krw)}</span></p>{/if}
         {/if}
       {/if}
     </div>
@@ -467,7 +486,7 @@
     <!-- No job yet: where its progress and cost will show. -->
     <div data-feature="job-progress" role="status" class="{box} w-full sm:w-44">
       <p><span class={label}>진행 상태</span> <span class={value}>작업 전</span></p>
-      <p><span class={label}>든 비용</span> <span class={value}>{won(0)}</span></p>
+      {#if !fullscreen}<p><span class={label}>든 비용</span> <span class={value}>{won(0)}</span></p>{/if}
     </div>
   {/if}
 {/snippet}
@@ -496,7 +515,7 @@
     {#if remote}
       {@render readerToggle()}
       {#if !active && !ready && look !== 'checking'}
-        <p class="max-w-[50%] rounded-full border border-ink/16 bg-[#0c1016]/80 px-3 py-1 text-sm text-[var(--ink-2)] backdrop-blur-md">영상 창의 영상감지 버튼을 누르세요</p>
+        <p class="max-w-[50%] rounded-full border border-ink/16 bg-[#0c1016]/80 px-3 py-1 text-sm text-[var(--ink-2)] backdrop-blur-md">영상 위의 영상감지 버튼을 누르세요</p>
       {/if}
     {:else}
       <div class="pointer-events-auto inline-flex flex-wrap items-center justify-end gap-1.5 rounded-[12px] border border-ink/18 bg-[#0c1016]/80 p-1 backdrop-blur-md max-md:gap-0.5 max-md:rounded-[10px] max-md:p-0.5" aria-label="영상 도구">

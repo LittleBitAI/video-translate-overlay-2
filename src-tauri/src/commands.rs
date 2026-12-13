@@ -1,7 +1,7 @@
 //! The Tauri side: commands P1-P11, P19 and P23-P26, and the capabilities that decide who may call them.
 //!
 //! The app's own screen (local origin) may call every command. Site pages in
-//! the in-app browser, where the overlay runs, may call only P6-P8, so a site
+//! the in-app browser, where the overlay runs, may call only P6-P8 and P27, so a site
 //! can never read or replace the key (A1).
 
 use crate::api::{self, ApiError, ApiResult};
@@ -14,8 +14,8 @@ use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Re
 use tauri::{Runtime, State};
 
 /// Every registered command, P1 to P28 and the companion's settings request.
-pub const COMMANDS: [&str; 29] =
-    ["browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
+pub const COMMANDS: [&str; 30] =
+    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
 /// The commands a site page (the overlay) may call. The last one reports the
 /// player so the app can follow it; it cannot spend, read a conversation or
@@ -24,7 +24,7 @@ pub const OVERLAY_COMMANDS: [&str; 4] = ["create_job", "get_job", "get_subtitles
 
 pub const MAIN_CAPABILITY: &str = include_str!("../capabilities/main.json");
 pub const OVERLAY_CAPABILITY: &str = include_str!("../capabilities/overlay.json");
-/// Android shows site pages in the one `main` window; resolved only on Android.
+/// Android uses a separate native site channel with the same command list.
 pub const OVERLAY_ANDROID_CAPABILITY: &str = include_str!("../capabilities/overlay-android.json");
 pub const OVERLAY_IOS_CAPABILITY: &str = include_str!("../capabilities/overlay-ios.json");
 /// The app-owned companion webview over the Windows site window; resolved only on Windows.
@@ -59,6 +59,51 @@ fn authority_acl() -> BTreeMap<String, Manifest> {
     }))
     .expect("app ACL manifest");
     BTreeMap::from([(APP_ACL_KEY.to_string(), manifest)])
+}
+
+#[tauri::command(async)]
+pub async fn stage_bounds(core: Shared<'_>, account_generation: u64, page: String, sequence: u64, bounds: Option<[u32; 4]>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || {
+        core.svc.browser.stage_bounds(account_generation, &page, sequence, bounds)?;
+        Ok(Value::Null)
+    }).await
+}
+
+/// Android supplies the caller separately from the untrusted request body.
+/// Capture this on the channel thread, before dispatching any blocking work.
+pub struct SiteRequest {
+    caller: String,
+    document: u64,
+    command: String,
+    args: Value,
+}
+
+impl SiteRequest {
+    pub fn capture(core: &Core, caller: &str, message: &str) -> Result<Self, ApiError> {
+        let denied = || api::err(403, "command_not_available", "허용되지 않은 요청입니다.");
+        let document = core.svc.browser.document_generation();
+        let url = url::Url::parse(caller).map_err(|_| denied())?;
+        if !matches!(url.scheme(), "http" | "https") || crate::screens::is_app_url(caller) {
+            return Err(denied());
+        }
+        let body: Value = serde_json::from_str(message).map_err(|_| denied())?;
+        let command = body["cmd"].as_str().ok_or_else(denied)?;
+        if !OVERLAY_COMMANDS.contains(&command) { return Err(denied()); }
+        Ok(Self { caller: url.to_string(), document, command: command.into(), args: body["args"].clone() })
+    }
+
+    pub fn dispatch(self, core: &Core) -> ApiResult {
+        let generation = self.args["account_generation"].as_u64();
+        if self.document != core.svc.browser.document_generation() {
+            return Err(api::err(403, "unknown_caller", "이 페이지가 바뀌었습니다."));
+        }
+        match self.command.as_str() {
+            "player_report" => crate::companion::report(core, generation, Some(&self.caller), Some(self.document), &self.args["report"]),
+            "create_job" | "get_job" | "get_subtitles" => api::library_request(core, generation, &self.command, &self.args),
+            _ => Err(api::err(403, "command_not_available", "허용되지 않은 요청입니다.")),
+        }
+    }
 }
 
 async fn blocking(f: impl FnOnce() -> ApiResult + Send + 'static) -> ApiResult {
@@ -358,6 +403,7 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         google_sign_in,
         google_sign_out,
         open_privacy_policy,
+        stage_bounds,
         browser_open,
         clear_site_data,
         get_settings,
@@ -473,6 +519,11 @@ mod tests {
         let mut want: Vec<String> = OVERLAY_COMMANDS.iter().map(|s| s.to_string()).collect();
         want.sort();
         assert_eq!(granted, want);
+        assert!(cap.windows.is_empty());
+        assert_eq!(cap.webviews, ["site"]);
+        let main: Capability = serde_json::from_str(MAIN_CAPABILITY).unwrap();
+        assert!(main.windows.is_empty());
+        assert_eq!(main.webviews, ["main"]);
         assert!(!cap.local, "the overlay capability must not apply to the app's own screen");
         // The one added report must stay unable to touch explanations or settings.
         for forbidden in ["video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
@@ -490,6 +541,7 @@ mod tests {
         let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
         granted.sort();
         assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "open_preferences", "save_explanation_visual_state", "video_explanations"]);
+        assert!(cap.windows.is_empty());
         assert_eq!(cap.webviews, vec!["companion".to_string()]);
     }
 
@@ -597,6 +649,9 @@ mod tests {
             "viewport": {"left": 0, "top": 0, "width": 1600, "height": 900},
             "dpr": 1.25, "font_px": 48,
         });
+        let raw = json!({"cmd":"player_report","url":PAGE,"args":{"report":body}}).to_string();
+        assert_eq!(SiteRequest::capture(&core, LECTURE, &raw).unwrap().dispatch(&core).unwrap_err().status, 403);
+        assert_eq!(SiteRequest::capture(&core, PAGE, &raw).unwrap().dispatch(&core).unwrap()["active"], true);
         let ask = || tauri::async_runtime::block_on(create_job(app.state::<Arc<Core>>(), app.get_webview("site").unwrap(), PAGE.into(), None, None, Some(60_000), None, None, None)).unwrap();
         // A page report as P27 sends it: the document is read before dispatch.
         let report_now = |caller: &str, body: &Value| crate::companion::report(&core, None, Some(caller), Some(core.svc.browser.document_generation()), body);
@@ -680,6 +735,7 @@ mod tests {
         .collect();
         seen.sort();
         let mut all = COMMANDS.to_vec();
+        all.retain(|name| *name != "stage_bounds"); // Native geometry has no HTTP route.
         all.sort();
         assert_eq!(seen, all);
         assert!(route("GET", "/videos/a/b/subtitles", &Value::Null).is_none());

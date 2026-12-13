@@ -1,4 +1,9 @@
 <script lang="ts" module>
+  let sequence = 0;
+  function stageSequence() {
+    sequence = Math.max(sequence + 1, Math.floor((performance.timeOrigin + performance.now()) * 1000));
+    return sequence;
+  }
   const MEDIA = /\.(mp4|m4v|m4a|mov|webm|mkv|mp3|aac|wav|ogg|oga|opus|m3u8)$/i;
 
   /** How the first screen shows a page: a media file in its own player, a YouTube video in its embed, or neither. */
@@ -27,10 +32,11 @@
   import Overlay, { type EmbedPlayer, type ExplainerRef, type Job, type OverlayState } from './Overlay.svelte';
 
   let {
-    url, job, docked = false, externalExplainer = null, readerMode = 'select',
+    url, owner, job, docked = false, externalExplainer = null, readerMode = 'select',
     onjob, onplaying, onoverlay, onmeta,
   }: {
     url: string;
+    owner?: number;
     job?: Job | null;
     docked?: boolean;
     externalExplainer?: ExplainerRef | null;
@@ -40,6 +46,59 @@
     onoverlay?: (state: OverlayState) => void;
     onmeta?: (meta: { title: string; durationMs: number }) => void;
   } = $props();
+
+  // Watch keys this mount by the P9 account and URL. Geometry carries that
+  // ticket for its entire lifetime. Only the newest measurement may be applied.
+  function host(node: HTMLElement) {
+    const accountGeneration = owner;
+    const page = url;
+    const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+    const pane = node.closest<HTMLElement>('.stage-pane');
+    const header = document.querySelector<HTMLElement>('[data-app-header]');
+    const menu = header?.querySelector('nav');
+    let previous = '';
+    let frame = 0;
+    function publish(bounds: number[] | null) {
+      const key = JSON.stringify(bounds);
+      if (key === previous) return;
+      previous = key;
+      invoke('stage_bounds', { accountGeneration, page, bounds, sequence: stageSequence() })
+        .catch((error: unknown) => console.error('stage_bounds', error));
+    }
+    function update() {
+      const rect = node.getBoundingClientRect();
+      // Native children sit above CSS stacking and overflow. Intersect with
+      // the pane's scrollport and reserve the actual bars, including safe areas.
+      const clip = pane && getComputedStyle(pane).overflowY !== 'visible'
+        ? pane.getBoundingClientRect() : null;
+      const menuTop = menu && getComputedStyle(menu).position === 'fixed'
+        ? menu.getBoundingClientRect().top : innerHeight;
+      const dpr = devicePixelRatio;
+      const left = Math.ceil(Math.max(0, rect.left, clip?.left ?? 0) * dpr);
+      const top = Math.ceil(Math.max(0, rect.top, clip?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0) * dpr);
+      const right = Math.floor(Math.min(innerWidth, rect.right, clip && pane ? clip.left + pane.clientWidth : innerWidth) * dpr);
+      const bottom = Math.floor(Math.min(innerHeight, rect.bottom, menuTop, clip && pane ? clip.top + pane.clientHeight : innerHeight) * dpr);
+      publish(right > left && bottom > top && !document.hidden ? [left, top, right, bottom] : null);
+      frame = requestAnimationFrame(update);
+    }
+    function visibility() {
+      cancelAnimationFrame(frame);
+      update();
+    }
+    function resize() {
+      previous = '';
+      visibility();
+    }
+    window.addEventListener('vto-stage-resize', resize);
+    document.addEventListener('visibilitychange', visibility);
+    update();
+    return { destroy() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('vto-stage-resize', resize);
+      document.removeEventListener('visibilitychange', visibility);
+      publish(null);
+    }};
+  }
 
   const shown = $derived(stageKind(url));
   let timeMs = $state(0);
@@ -146,9 +205,7 @@
 <div class="video-stage relative mx-auto w-full flex-none">
   <div class="relative aspect-video w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[radial-gradient(circle_at_50%_42%,#181f29_0%,#090b0f_75%)] shadow-[0_18px_42px_rgba(0,0,0,0.45)] max-md:rounded-none max-md:border-x-0 max-md:shadow-none">
     {#if inApp()}
-      <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-base text-[var(--ink-2)]">
-        <p>영상은 앱의 영상 창에 열렸습니다. 그 영상 위에 영상감지 버튼과 자막이 뜹니다.</p>
-      </div>
+      <div use:host class="absolute inset-0"></div>
     {:else if shown.kind === 'video'}
       <!-- svelte-ignore a11y_media_has_caption: the Korean subtitles are drawn over it by the overlay -->
       <video

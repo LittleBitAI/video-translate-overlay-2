@@ -24,6 +24,20 @@ pub fn plugin() -> TauriPlugin<Wry> {
 }
 
 impl Mobile {
+    pub fn site(&self, method: &str, args: Value) -> Result<(), String> {
+        self.call(method, args).map(drop)
+    }
+
+    pub fn site_bridge(&self, handler: impl Fn(Value) + Send + Sync + 'static) -> Result<(), String> {
+        let channel: Channel<Value> = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(raw) = body {
+                if let Ok(event) = serde_json::from_str(&raw) { handler(event); }
+            }
+            Ok(())
+        });
+        self.site("siteBridge", json!({"channel":channel}))
+    }
+
     pub fn register_sync(&self, owner: &str) -> Result<(), String> {
         self.call("registerSync", json!({"owner":owner})).map(drop)
     }

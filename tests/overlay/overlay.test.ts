@@ -142,6 +142,25 @@ function readyBackend() {
   });
 }
 
+test('player fullscreen hides the injected amount and restores the current job cost', async () => {
+  const player = makePlayer(MAIN_MS / 1000);
+  const backend = readyBackend();
+  await mountOverlay({video: player.video, pageUrl: YT, title: TITLE, mediaUrl: null, request: backend.request});
+  const cost = () => deepAll('[data-vto="cost"]')[0] as HTMLElement;
+  await expect.poll(() => cost()?.innerText).toContain('원');
+  const amount = cost().textContent;
+  try {
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: player.video.parentElement });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    await expect.poll(() => cost().hidden).toBe(true);
+  } finally {
+    Reflect.deleteProperty(document, 'fullscreenElement');
+    document.dispatchEvent(new Event('fullscreenchange'));
+  }
+  await expect.poll(() => cost().hidden).toBe(false);
+  expect(cost().textContent).toBe(amount);
+});
+
 test('an account change clears visible subtitles and rejects a late subtitle reply until the video is reopened', async () => {
   const player = makePlayer(MAIN_MS / 1000);
   player.seek(2);

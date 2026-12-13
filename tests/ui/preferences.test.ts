@@ -2,6 +2,7 @@
 // value kept when it is refused), deleting it and signing out of YouTube,
 // each asked once more.
 import { expect, test, vi } from 'vitest';
+import '../../src/ui/app.css';
 import { $, $$, api, button, calls, features, open, text, type } from './fake';
 
 const NONE = { key_set: false, key_masked: null, translation_model: 'gemini-3.1-flash-lite', favorite_voice_available: false };
@@ -25,14 +26,18 @@ test.each([
   expect(input.getAttribute('aria-invalid')).toBe('true');
 });
 
-test('YouTube can be connected once from settings', async () => {
+test('YouTube sign-in from settings reveals the native stage once the page opens', async () => {
   let release: (value: unknown) => void = () => {};
+  const url = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
+  const placements: unknown[] = [];
   vi.stubGlobal('__TAURI_INTERNALS__', {
     invoke: (command: string, args: unknown) => {
+      if (command === 'get_browser') return Promise.resolve({ url, job: null, account_generation: 0 });
+      if (command === 'stage_bounds') { placements.push(args); return Promise.resolve(); }
+      if (command !== 'browser_open' && command !== 'get_settings' && command !== 'get_google_account') return Promise.resolve({});
       if (command === 'get_settings') return Promise.resolve(NONE);
       if (command === 'get_google_account') return Promise.resolve({ generation: 0, state: 'unsupported', email: null, error: null, sync_ready: false });
-      expect(command).toBe('browser_open');
-      expect(args).toEqual({ url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F', account_generation: 0 });
+      expect(args).toEqual({ url, account_generation: 0 });
       return new Promise((r) => (release = r));
     },
   });
@@ -41,8 +46,12 @@ test('YouTube can be connected once from settings', async () => {
   button(s2, '유튜브 계정 연결').click();
   await vi.waitFor(() => expect(button(s2, '계정 화면 여는 중').disabled).toBe(true));
   expect(button(s2, '유튜브 로그아웃').disabled).toBe(true);
-  release({ opened_url: 'https://accounts.google.com/ServiceLogin', account_gate: true, account_generation: 0 });
-  await vi.waitFor(() => expect(text(s2)).toContain('유튜브 계정 화면을 열었습니다'));
+  expect(location.pathname).toBe('/preferences');
+  release({ opened_url: url, account_gate: true, account_generation: 0 });
+  await vi.waitFor(() => expect(placements).toContainEqual(expect.objectContaining({
+    page: url, accountGeneration: 0, bounds: expect.any(Array),
+  })));
+  expect(location.pathname).toBe('/');
 });
 
 test('a failed YouTube connection can be retried', async () => {
@@ -55,28 +64,34 @@ test('a failed YouTube connection can be retried', async () => {
   await vi.waitFor(() => expect(button(s2, '유튜브 계정 연결').disabled).toBe(false));
   button(s2, '유튜브 계정 연결').click();
   await vi.waitFor(() => expect(text(s2)).toContain('연결 실패'));
+  expect(location.pathname).toBe('/preferences');
   expect(button(s2, '유튜브 계정 연결').disabled).toBe(false);
 });
 
-test('a late connection result belongs only to the settings screen that started it', async () => {
-  let reject: (reason: unknown) => void = () => {};
+test.each([true, false])('a retired settings screen ignores a late connection result (success %s)', async (success) => {
+  let finish: (() => void) | undefined;
   vi.stubGlobal('__TAURI_INTERNALS__', {
     invoke: (command: string) => {
       if (command === 'get_settings') return Promise.resolve(NONE);
       if (command === 'get_google_account') return Promise.resolve({ generation: 0, state: 'unsupported', email: null, error: null, sync_ready: false });
       if (command === 'get_browser') return Promise.resolve({ url: null, job: null });
-      return new Promise((_, r) => (reject = r));
+      if (command === 'browser_open') return new Promise((resolve, reject) => {
+        finish = () => success ? resolve({account_generation: 0}) : reject({ status: 503, message: '늦게 도착한 연결 오류' });
+      });
+      return Promise.resolve({});
     },
   });
   const s2 = open('/preferences');
   await vi.waitFor(() => expect(button(s2, '유튜브 계정 연결').disabled).toBe(false));
   button(s2, '유튜브 계정 연결').click();
+  await vi.waitFor(() => expect(finish).toBeDefined());
   button(s2, '영상').click();
   await vi.waitFor(() => expect(text(s2)).toContain('영상 주소를 넣으면'));
   button(s2, '설정').click();
   await vi.waitFor(() => expect(button(s2, '유튜브 계정 연결').disabled).toBe(false));
-  reject({ status: 503, message: '늦게 도착한 연결 오류' });
+  finish!();
   await new Promise((r) => setTimeout(r, 50));
+  expect(location.pathname).toBe('/preferences');
   expect(text(s2)).not.toContain('늦게 도착한 연결 오류');
 });
 

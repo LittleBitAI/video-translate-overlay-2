@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { inApp, request } from './api';
+  import { go } from './router.svelte';
   import Nav from './Nav.svelte';
   import GoogleAccount from './GoogleAccount.svelte';
   import YouTubeKey from './YouTubeKey.svelte';
@@ -42,7 +43,7 @@
     const r = await request('POST', '/browser/open', { url: youtubeSignIn });
     if (generation !== connectionGeneration) return;
     connecting = false;
-    if (r.status === 200) done = '유튜브 계정 화면을 열었습니다. 로그인하면 유튜브로 돌아갑니다.';
+    if (r.status === 200) go('/');
     else failed = r.body?.message ?? '유튜브 계정 화면을 열지 못했습니다. 다시 시도해 주세요.';
   }
 

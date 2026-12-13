@@ -9,6 +9,45 @@ import { $, $$, api, button, calls, features, open, text, type } from './fake';
 const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
 const FILE = 'https://media.example.org/lectures/attention.mp4';
 
+test.each([[1280, 720], [384, 300]])('native stage stays inside the visible pane at %i by %i', async (width, height) => {
+  await page.viewport(width, height);
+  let bounds: number[] | null | undefined;
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (command: string, args: any) => {
+    if (command === 'get_google_account') return { generation: 0, state: 'unsupported' };
+    if (command === 'get_browser') return { url: FILE, job: null, account_generation: 0 };
+    if (command === 'stage_bounds') bounds = args.bounds;
+    return {};
+  } });
+  const root = open('/');
+  await vi.waitFor(() => expect(bounds).toBeInstanceOf(Array));
+  const pane = $(root, '.stage-pane')!;
+  const stage = $(pane, '.video-stage > div > div')!;
+  const header = $(root, 'header')!;
+  const nav = $(header, 'nav')!;
+  const desktop = width >= 768;
+  const spacer = document.createElement('div');
+  spacer.style.minHeight = '150vh';
+  pane.append(spacer);
+  const scroll = (y: number) => (desktop ? pane : window).scrollTo(0, y);
+  const top = () => Math.max(header.getBoundingClientRect().bottom, desktop ? pane.getBoundingClientRect().top : 0);
+  if (!desktop) {
+    const limit = nav.getBoundingClientRect().top;
+    expect(stage.getBoundingClientRect().bottom).toBeGreaterThan(limit);
+    expect(bounds![3]).toBe(Math.floor(limit * devicePixelRatio));
+  }
+  scroll(90);
+  await vi.waitFor(() => {
+    const rect = stage.getBoundingClientRect();
+    expect(rect.top).toBeLessThan(top());
+    expect(bounds![1]).toBe(Math.ceil(top() * devicePixelRatio));
+    expect(bounds![3]).toBe(Math.floor(rect.bottom * devicePixelRatio));
+  });
+  scroll(900);
+  await vi.waitFor(() => expect(bounds).toBeNull());
+  scroll(0);
+  await vi.waitFor(() => expect(bounds).toBeInstanceOf(Array));
+});
+
 test('a remote deletion refresh waits for a pending open and then clears only the resulting browser pointer', async () => {
   let opened: string | null = null;
   let answer: ((value: any) => void) | undefined;

@@ -2,8 +2,9 @@
   "identifier": "main",
   "description": "The app's own screen: settings, the address bar, and every command.",
   "local": true,
-  "windows": ["main"],
+  "webviews": ["main"],
   "permissions": [
+    "allow-stage-bounds",
     "allow-open-privacy-policy",
     "allow-get-google-account",
     "allow-google-sign-in",

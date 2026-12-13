@@ -206,6 +206,9 @@ pub struct CompanionBinding {
 
 /// The in-app webview that shows video sites.
 pub trait Browser: Send + Sync {
+    /// Physical client edges, or None when Watch leaves the viewport.
+    fn stage_bounds(&self, _account: u64, _page: &str, _sequence: u64, _bounds: Option<[u32; 4]>) -> Result<(), String> { Ok(()) }
+
     fn refresh_library(&self) -> Result<(), String> { Ok(()) }
     fn invalidate_account(&self, _generation: u64) -> Result<(), String> { Ok(()) }
     fn open_download(&self, _url: &str) -> Result<(), String> { Err("external downloads are unavailable".into()) }
