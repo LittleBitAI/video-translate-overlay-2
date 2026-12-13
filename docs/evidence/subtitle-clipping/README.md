@@ -11,7 +11,9 @@ paragraph's scroll and client heights agreed. Compare [the clipped band](with-gu
 with [the same cue after removing the gutter](restored.png).
 
 The [measurements](result.json) record the build revision and executable
-SHA-256 from the review repair at `be4c162`. The local collector used a fresh
+SHA-256 from `903c530`. The browser, API and Windows checks were repeated
+after the library test began waiting for the playlist highlight transition.
+The application source is unchanged since `be4c162`. The local collector used a fresh
 `WIKI_NATIVE_PROFILE` and WebView2 data directory, a loopback 260-second black
 MP4, and copies of the saved cues with their original times. It opened the
 site through Tauri, sought and played the video muted at 0.125×, then captured

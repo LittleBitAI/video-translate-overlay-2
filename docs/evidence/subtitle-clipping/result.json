@@ -1,6 +1,6 @@
 {
-  "head": "be4c162ccbde3ca74428f4590027dbd1777ca58c",
-  "sha256": "39f0f8c6925ace82fcaf802453c37e9b31f5109ad30ee9c3af48b4e409608584",
+  "head": "903c53099cbbd8f2b3c20adb0cb8b5314485774c",
+  "sha256": "7257d456db3ac980fb2cde336e7161c0eb6d1ba9ac63b5405421656e84ab8f0f",
   "states": [
     {
       "name": "restored",
@@ -10,7 +10,7 @@
         "height": 800,
         "fullscreen": false,
         "playing": true,
-        "time": 237.1012,
+        "time": 236.6948,
         "area": {
           "x": 0,
           "y": 40,
@@ -76,7 +76,7 @@
         "height": 800,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0613,
+        "time": 240.0581,
         "area": {
           "x": 0,
           "y": 40,
@@ -142,7 +142,7 @@
         "height": 760,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0582,
+        "time": 240.0584,
         "area": {
           "x": 0,
           "y": 92,
@@ -208,7 +208,7 @@
         "height": 720,
         "fullscreen": false,
         "playing": true,
-        "time": 240.0591,
+        "time": 240.0581,
         "area": {
           "x": 0,
           "y": 0,
@@ -340,7 +340,7 @@
         "height": 1080,
         "fullscreen": true,
         "playing": true,
-        "time": 240.06,
+        "time": 240.0594,
         "area": {
           "x": 0,
           "y": 0,
@@ -406,7 +406,7 @@
         "height": 1080,
         "fullscreen": true,
         "playing": false,
-        "time": 240.0675,
+        "time": 240.0669,
         "area": {
           "x": 0,
           "y": 0,
@@ -471,13 +471,13 @@
     "arch": "x64",
     "node": "v24.18.0",
     "webview": "158.0.4370.61",
-    "profileSha256": "70858de0afb51438d8782756c5ca023422d8adbd6f7ef1f82f6d50ddd00fdacb",
-    "at": "2026-12-13T03:22:00.561Z",
-    "pid": 58700,
-    "fixture": "http://127.0.0.1:19023/saved.mp4"
+    "profileSha256": "b24ee95a6f15dfb0d57b527e0d97a581e199df477d3f28d6f3529fcc007a1030",
+    "at": "2026-12-13T03:41:17.418Z",
+    "pid": 39660,
+    "fixture": "http://127.0.0.1:19127/saved.mp4"
   },
   "expected": {
-    "head": "be4c162ccbde3ca74428f4590027dbd1777ca58c",
+    "head": "903c53099cbbd8f2b3c20adb0cb8b5314485774c",
     "text": {
       "50": "ViT 저자들이 언급했듯이, 이미지 하나는 16x16개의 단어와 맞먹습니다.",
       "51": "픽셀 대신 패치 단위로 연산하면 셀프 어텐션의 계산량을 수십억 회에서 대폭 줄일 수 있습니다."
