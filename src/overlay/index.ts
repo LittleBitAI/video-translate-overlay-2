@@ -157,7 +157,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   };
   place();
   // Poll for geometry changes and heartbeat reports between cue changes.
-  const placer = setInterval(() => { place(); report(); }, 250);
+  const placer = setInterval(() => report(), 250);
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
   resized?.observe(video);
   const moves: [EventTarget, string][] = [
@@ -212,19 +212,21 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   // whose subtitles are not made yet still tells the companion to stand down,
   // and reporting stays on for the job that may come later.
   const report = (action?: string, force = false, bare = false): void => {
+    sendReport(syncBand(), action, force, bare);
+  };
+  const sendReport = (band: ReturnType<typeof syncBand>, action?: string, force = false, bare = false): void => {
     if (reporterOff || destroyed) return;
     if (!bare && (!ready || !videoKey)) return;
     if (location.href !== lastHref) { lastHref = location.href; navigation++; }
-    const text = sub.textContent ?? '';
-    const subRect = text ? sub.getBoundingClientRect() : null;
+    const subRect = band.cue?.text_ko ? sub.getBoundingClientRect() : null;
     const area = videoArea(video);
     const body = {
       page_url: pageUrl,
       navigation,
       player: playerId,
       playing: !video.paused && !video.ended,
-      ad: isAd(),
-      cue_seq: cues.length && !isAd() ? (findCue(cues, video.currentTime * 1000)?.seq ?? null) : null,
+      ad: band.ad,
+      cue_seq: band.cue?.seq ?? null,
       subtitle_version_digest: digest,
       video_rect: rectOf(area),
       subtitle_rect: subRect ? rectOf(subRect) : null,
@@ -312,10 +314,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   window.addEventListener('pointerdown', tap, true);
   window.addEventListener('pointercancel', tapCancelled, true);
 
-  const render = () => {
+  // A timer, playback acknowledgement or reader gesture can report between
+  // renders. Lay out the cue from the same clock sample that names it.
+  function syncBand() {
     place();
-    const t = video.currentTime * 1000;
-    const cue = cues.length && !isAd() ? findCue(cues, t) : undefined;
+    const ad = isAd();
+    const cue = cues.length && !ad ? findCue(cues, video.currentTime * 1000) : undefined;
     const text = cue?.text_ko ?? '';
     const changed = sub.textContent !== text;
     if (changed) {
@@ -330,8 +334,12 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     explain.hidden = !ready;
     history.hidden = !ready;
     explain.disabled = !cue;
-    // Measure after text, visibility and the toolbar have all settled.
-    if (changed) report();
+    return { ad, cue, changed };
+  }
+
+  const render = () => {
+    const band = syncBand();
+    if (band.changed) sendReport(band);
     // timeupdate fires only ~4 times a second; tick faster while playing so cues land on time.
     if (!video.paused && cues.length && !ticker) ticker = setInterval(render, 100);
     if ((video.paused || !cues.length) && ticker) {

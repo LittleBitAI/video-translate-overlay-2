@@ -2,7 +2,9 @@
 // whose subtitles are not made yet, or whose job was deleted, still reports
 // once a job exists. Only the page going away or the account changing ends
 // reporting for good.
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { mountOverlay } from '../../src/overlay';
+import { VIT_CUES } from '../subtitle-lines';
 import { page } from 'vitest/browser';
 import { startPage } from '../../src/overlay/page';
 
@@ -23,6 +25,64 @@ function lecture() {
   Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
   onTestFinished(() => (document.body.innerHTML = ''));
 }
+
+test.each(['interval', 'pause', 'play', 'explain', 'history', 'double tap', 'gap end', 'gap start', 'ad start', 'ad end'])(
+  'between ticks the reported cue and box describe the same frame: %s', async (trigger) => {
+    await page.viewport(1280, 720);
+    lecture();
+    const video = document.querySelector('video')!;
+    let time = trigger === 'gap end' ? 9 : 3.95;
+    video.classList.toggle('ad-showing', trigger === 'ad end');
+    Object.defineProperty(video, 'currentTime', { get: () => time });
+    Object.defineProperty(video, 'paused', { get: () => false });
+    video.play = async () => {};
+    const next = { ...VIT_CUES[1], start_ms: 4000, end_ms: 8000 };
+    const reports: any[] = [];
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => vi.useRealTimers());
+    const overlay = mountOverlay({
+      video, pageUrl: location.href, title: 'Lecture', mediaUrl: null,
+      request: async (_, path, body) => {
+        if (path === '/jobs') return { status: 200, body: { stage: 'ready', job_id: 'j', video_key: 'vk' } };
+        if (path === '/videos/vk/subtitles') return { status: 200, body: { duration_ms: 60000, cues: [CUE, next] } };
+        if (path === '/player/report') reports.push(body);
+        return { status: 200, body: { overlay_subtitles: trigger === 'double tap' } };
+      },
+    });
+    onTestFinished(() => overlay.destroy());
+    await expect.poll(() => reports.length).toBeGreaterThan(0);
+    const root = document.querySelector('[data-vto="overlay"]')!.shadowRoot!;
+    const sub = root.querySelector<HTMLElement>('.sub')!;
+    vi.advanceTimersByTime(200);
+    const before = reports.at(-1);
+    time = trigger === 'gap start' ? 9 : 4.02;
+    video.classList.toggle('ad-showing', trigger === 'ad start');
+    if (trigger === 'pause' || trigger === 'play') {
+      window.dispatchEvent(new MessageEvent('message', { data: { __vtoPlayback: {
+        action: trigger, player: before.player, navigation: before.navigation,
+      } } }));
+    } else if (trigger === 'double tap') {
+      const box = sub.getBoundingClientRect();
+      for (let i = 0; i < 2; i++) window.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerType: 'touch', isPrimary: true, clientX: box.left + 5, clientY: box.top + 5,
+      }));
+    } else if (trigger === 'explain' || trigger === 'history') {
+      root.querySelector<HTMLButtonElement>(`[data-vto="${trigger}"]`)!.click();
+    } else {
+      vi.advanceTimersByTime(50);
+    }
+    const posted = reports.at(-1);
+    expect(posted).not.toBe(before);
+    const empty = trigger === 'gap start' || trigger === 'ad start';
+    expect(posted).toMatchObject({ ad: trigger === 'ad start', cue_seq: empty ? null : next.seq });
+    // Compare the first report with the layout at the next normal render.
+    vi.advanceTimersByTime(100);
+    expect(sub.textContent).toBe(empty ? '' : next.text_ko);
+    const { left, top, width, height } = sub.getBoundingClientRect();
+    expect(posted.subtitle_rect).toEqual(empty ? null : { left, top, width, height });
+    if (!empty && before.subtitle_rect) expect(height).toBeGreaterThan(before.subtitle_rect.height);
+  },
+);
 
 const MISSING: { form: string; status: number; denied?: boolean }[] = [
   { form: 'a 404 answer', status: 404 },
