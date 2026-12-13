@@ -133,6 +133,9 @@ test.each(VIT_CUES)('the companion fits the site measurement immediately after s
     await page.viewport(Math.floor(subtitle_rect.width), Math.floor(subtitle_rect.height));
     send(report({ cue_seq, subtitle_rect, font_px, cue_text: cue.text_ko }));
     const line = band(root)!;
+    // Headless Chromium uses overlay scrollbars even with a stable gutter.
+    expect(getComputedStyle(document.documentElement).scrollbarGutter).toBe('auto');
+    expect(line.clientWidth).toBe(innerWidth);
     expect(lineWidths(line)).toHaveLength(lines);
     expectSubtitleFits(line, new DOMRect(0, 0, innerWidth, innerHeight));
   }

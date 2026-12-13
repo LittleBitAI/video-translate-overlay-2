@@ -367,7 +367,11 @@
   .vto-companion.panel {
     background: transparent;
   }
-  /* The band the page reported: same band as the injected overlay's, in that box. */
+  /* The desktop screen reserves a scrollbar gutter. In a non-scrolling
+     WebView2 band it would take 15px from the width measured by the site. */
+  :global(html:has(.vto-companion .vto-cue)) {
+    scrollbar-gutter: auto;
+  }
   .vto-companion :global(.vto-cue) {
     box-sizing: border-box;
     width: 100%;
