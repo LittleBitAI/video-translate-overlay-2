@@ -16,12 +16,20 @@ internal fun Context.nativeVerificationProfile() =
 // No edge-to-edge: the settings screen sits below the status bar on Android 14
 // and earlier; later versions use the page's safe-area padding.
 class MainActivity : TauriActivity() {
+    private var screens: WebView? = null
+
+    internal fun stageFullscreen(full: Boolean) {
+        screens?.evaluateJavascript("window.dispatchEvent(new CustomEvent('vto-stage-fullscreen',{detail:$full}))", null)
+    }
+
+    internal var siteChrome: VideoChromeClient? = null
     private var videoChrome: VideoChromeClient? = null
     /** The app-owned companion (VtoPlugin owns it); raised over fullscreen video. */
     internal var companionView: CompanionView? = null
 
     /** While the reader covers the video, Back belongs to the reader first. */
     internal fun readerBackActive(active: Boolean) {
+        siteChrome?.yieldBack(active)
         videoChrome?.yieldBack(active)
     }
 
@@ -34,6 +42,7 @@ class MainActivity : TauriActivity() {
     }
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
+        screens = webView
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             // Google transfers the YouTube session across its sign-in origins.
@@ -65,6 +74,7 @@ class MainActivity : TauriActivity() {
     }
 
     override fun onDestroy() {
+        screens = null
         videoChrome?.onHideCustomView()
         super.onDestroy()
     }

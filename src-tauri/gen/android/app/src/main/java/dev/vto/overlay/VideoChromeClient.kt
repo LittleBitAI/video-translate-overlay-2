@@ -47,6 +47,7 @@ class VideoChromeClient(private val activity: MainActivity, private val original
         }
         wasAwake = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
         fullView = view
+        if (this === activity.siteChrome) activity.stageFullscreen(true)
         fullCallback = callback
         view.setBackgroundColor(Color.BLACK)
         decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -67,6 +68,7 @@ class VideoChromeClient(private val activity: MainActivity, private val original
         val view = fullView ?: return
         val callback = fullCallback
         fullView = null
+        if (this === activity.siteChrome) activity.stageFullscreen(false)
         fullCallback = null
         back.isEnabled = false
         (view.parent as? ViewGroup)?.removeView(view)

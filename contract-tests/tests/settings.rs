@@ -109,12 +109,17 @@ fn test_site_page_cannot_call_key_commands() {
     let opened = app.open(PAGE);
     assert_eq!(opened.status, 200, "POST /browser/open: {opened:?}");
 
+    for origin in [PAGE, "companion"] {
+        for (method, path) in [("GET", "/library/data"), ("GET", "/settings"), ("DELETE", "/settings/api-key")] {
+            let denied = app.call(origin, method, path, json!({}));
+            assert_eq!(denied.status, 403, "{origin} reached {path}: {denied:?}");
+        }
+    }
+    for (method, path) in [("GET", "/videos/lecture/explanations"), ("POST", "/companion/action")] {
+        assert_eq!(app.call(PAGE, method, path, json!({})).status, 403);
+    }
     let put = app.call(PAGE, "PUT", "/settings/api-key", json!({ "api_key": OTHER_KEY }));
-    assert!(put.status >= 400, "the site page replaced the key: {put:?}");
-    let del = app.call(PAGE, "DELETE", "/settings/api-key", json!(null));
-    assert!(del.status >= 400, "the site page deleted the key: {del:?}");
-    let get = app.call(PAGE, "GET", "/settings", json!(null));
-    assert!(get.status >= 400, "the site page read the settings: {get:?}");
+    assert_eq!(put.status, 403, "the site page replaced the key: {put:?}");
     for (method, path, body) in [
         ("GET", "/account", json!(null)),
         ("POST", "/account/sign-in", json!({"generation":0})),

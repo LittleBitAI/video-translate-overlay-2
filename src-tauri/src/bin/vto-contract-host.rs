@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
 use tauri::webview::InvokeRequest;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use vto::media::{refuse, Refusal};
 use vto::{commands, gemini, http, AudioExtractor, Browser, Config, Core, KeyStore, Notifier, Segment, Services, Transcriber};
 
@@ -231,18 +231,23 @@ fn main() {
     let mut ctx = mock_context(noop_assets());
     *ctx.runtime_authority_mut() = commands::authority();
     let app = commands::register(mock_builder(), core.clone()).build(ctx).expect("build the mock app");
-    let main = WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into())).build().expect("main window");
-    let site = WebviewWindowBuilder::new(&app, "site", WebviewUrl::External("https://example.invalid/".parse().unwrap()))
-        .build()
-        .expect("site window");
+    WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into())).build().expect("main window");
+    let main = app.get_webview("main").unwrap();
+    let window = app.get_window("main").unwrap();
+    let child = |label: &str, url| window.add_child(
+        tauri::webview::WebviewBuilder::new(label, url),
+        tauri::LogicalPosition::new(0., 0.), tauri::LogicalSize::new(640., 360.)
+    ).expect("stage child");
+    let site = child("site", WebviewUrl::External("https://example.invalid/".parse().unwrap()));
+    let companion = child("companion", WebviewUrl::App("companion.html".into()));
     let local_url: url::Url = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" }.parse().unwrap();
 
-    fn call_at(window: &tauri::WebviewWindow<tauri::test::MockRuntime>, url: url::Url, method: &str, path: &str, body: &Value) -> Value {
+    fn call_at(window: &tauri::Webview<tauri::test::MockRuntime>, url: url::Url, method: &str, path: &str, body: &Value) -> Value {
         match commands::route(method, path, body) {
             None => json!({"status": 404, "body": {"error": "no_route", "message": format!("{method} {path}")}}),
             Some((cmd, args)) => {
                 let r = get_ipc_response(
-                    window,
+                    &std::sync::Arc::new(window.clone()),
                     InvokeRequest {
                         cmd: cmd.into(),
                         callback: CallbackFn(0),
@@ -279,6 +284,8 @@ fn main() {
         let origin = req["origin"].as_str().unwrap_or("app");
         let (window, url) = if origin == "app" {
             (&main, local_url.clone())
+        } else if origin == "companion" {
+            (&companion, local_url.clone())
         } else {
             (&site, origin.parse().unwrap_or_else(|_| "https://invalid.example/".parse().unwrap()))
         };

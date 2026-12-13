@@ -241,20 +241,15 @@
         <button type="button" class="vto-btn vto-btn-ghost mt-4" onclick={() => load()}>다시 불러오기</button>
       </div>
     </section>
-  {:else if gateNext !== null}
+  {:else if gateNext !== null && !inApp()}
     <section class="stage-pane" aria-label="유튜브 계정 화면">
       <div class="rounded-[14px] border border-[var(--border)] bg-[var(--surface-1)] p-6">
         <h1 class="text-lg font-bold">유튜브 계정 화면</h1>
         <p class="mt-2 text-base text-[var(--ink-2)]">
           처음 유튜브를 열 때는 구글의 로그인 화면이 먼저 뜹니다. 로그인은 구글의 화면에서 하고, 이 앱은 비밀번호를 받지 않습니다.
         </p>
-        {#if inApp()}
-          <p class="mt-2 text-base text-[var(--ink-2)]">영상 창에 구글의 로그인 화면이 열렸습니다. 로그인하면 그 계정으로 영상이 열립니다.</p>
-        {/if}
         <div class="mt-4 flex flex-wrap gap-2">
-          {#if !inApp()}
-            <a class="vto-btn vto-btn-primary" href={opened} target="_blank" rel="noopener noreferrer">구글 로그인 화면 열기</a>
-          {/if}
+          <a class="vto-btn vto-btn-primary" href={opened} target="_blank" rel="noopener noreferrer">구글 로그인 화면 열기</a>
           {#if gateNext}
             <button type="button" class="vto-btn vto-btn-ghost" onclick={() => open(gateNext)}>유튜브 영상으로 가기</button>
           {/if}
@@ -267,6 +262,7 @@
         <Stage
           bind:this={stageRef}
           url={opened}
+          {owner}
           job={openedJob}
           docked={true}
           externalExplainer={railExplainer}

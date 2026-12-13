@@ -1,3 +1,4 @@
+import { won } from '../ui/api';
 // The overlay the in-app browser attaches to video pages: the 영상감지 button,
 // the job's progress while it runs, and the Korean subtitle of the moment.
 //
@@ -78,6 +79,9 @@ button[data-vto="explain"], button[data-vto="history"] { min-height: 44px; borde
 button[data-vto="explain"]:disabled { background: rgba(0, 0, 0, 0.4); color: rgba(255, 255, 255, 0.6); }
 .status { font-size: 13px; color: #fff; background: rgba(0, 0, 0, 0.6); padding: 3px 8px; border-radius: 4px;
   overflow-wrap: anywhere; min-width: 0; }
+.compact .bar { gap: 4px; }
+.compact button { padding-inline: 5px; }
+.compact [data-vto="cost"] { padding-inline: 3px; }
 .status:empty { display: none; }
 `;
 
@@ -106,6 +110,8 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   fullscreen.type = 'button';
   fullscreen.textContent = '전체화면';
   fullscreen.setAttribute('aria-label', '영상과 자막 전체화면');
+  const cost = el('span', 'status');
+  cost.dataset.vto = 'cost';
   const status = el('div', 'status');
   status.dataset.vto = 'status';
   status.dataset.feature = 'job-progress';
@@ -123,7 +129,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   history.type = 'button';
   history.textContent = '설명 기록';
   history.hidden = true;
-  bar.append(button, fullscreen, explain, history, status);
+  bar.append(cost, button, fullscreen, explain, history, status);
   root.append(bar, sub);
   shadow.append(root);
 
@@ -134,11 +140,13 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   const place = () => {
     const d = document as Document & { webkitFullscreenElement?: Element | null };
     const full = d.fullscreenElement ?? d.webkitFullscreenElement ?? null;
+    cost.hidden = !!full;
     fullscreen.textContent = full ? '화면복귀' : '전체화면';
     // Request the player container from our button: video-only fullscreen cannot paint sibling subtitles.
     const parent = full && full !== video && full.contains(video) ? full : document.body ?? document.documentElement;
     if (host.parentNode !== parent) parent.append(host);
     const { left, top, width: w, height: h } = videoArea(video);
+    root.classList.toggle('compact', w < 480);
     const loose = !(w >= 160 && h >= 90);
     const key = loose ? 'loose' : `${left},${top},${w},${h}`;
     if (key === placed) return;
@@ -396,6 +404,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   };
 
   const retireAccount = () => {
+    cost.textContent = '';
     generation++; cues = []; ready = false; loadedJob = ''; deletionToken = null; digest = null;
     overlaySubtitles = true;
     stopPolling(); button.disabled = true; render();
@@ -412,6 +421,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     if (destroyed || mine !== generation) return;
     if (r.body?.error === 'account_changed') { retireAccount(); return; }
     if (r.status === 404 || r.status === 410) {
+      cost.textContent = '';
       generation++; cues = []; ready = false; loadedJob = ''; digest = null; render();
       // No job yet is not a retired page: the missing job hides the companion
       // through the report itself, and a job made later reports again.
@@ -425,6 +435,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     const j = r.body;
     videoKey = j.video_key;
     if (deletedKeys.has(j.video_key)) return;
+    cost.textContent = Number.isFinite(j.cost_krw) ? won(j.cost_krw) : '';
     const version = `${j.job_id}:${j.stage}`;
     if (j.stage === 'ready') {
       if (loadedJob !== version) { loadedJob = version; await loadSubtitles(j.video_key); }
@@ -524,6 +535,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   const invalidate = (event: Event) => {
     const key = (event as CustomEvent).detail;
     if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
+    cost.textContent = '';
     deletedKeys.add(key);
     if (!videoKey) return;
     // A deleted video can be made again from this page, so the companion stands

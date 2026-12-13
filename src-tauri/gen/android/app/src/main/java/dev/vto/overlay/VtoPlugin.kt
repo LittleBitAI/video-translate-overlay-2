@@ -18,6 +18,17 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 import android.util.Base64
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -35,6 +46,34 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+// Only a top document at its native HTTP(S) origin can submit a request.
+// Treat explicit default ports the same way as the browser's serialized origin.
+internal fun siteCaller(main: Boolean, url: String, origin: String): Boolean {
+    if (!main) return false
+    fun port(uri: java.net.URI) = when {
+        uri.port != -1 -> uri.port
+        uri.scheme == "https" -> 443
+        else -> 80
+    }
+    return runCatching {
+        val page = java.net.URI(url)
+        val source = java.net.URI(origin)
+        page.scheme in setOf("http", "https") && page.host != null &&
+            page.host.lowercase() !in setOf("tauri.localhost", COMPANION_HOST) &&
+            page.scheme == source.scheme && page.host.equals(source.host, true) && port(page) == port(source)
+    }.getOrDefault(false)
+}
+
+@InvokeArg
+class SiteArgs {
+    var url: String = ""
+    var js: String = ""
+    var bounds: IntArray = IntArray(4)
+    var panel: Boolean = false
+    var token: Long = 0
+    var message: String = ""
+}
 
 @InvokeArg
 class KeyArgs {
@@ -264,6 +303,139 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    // Activity-owned site view. Keep the reply proxy tied to the document
+    // which sent the message, never evaluate a response into a replacement.
+    @Volatile private var siteChannel: Channel? = null
+    private var site: WebView? = null
+    private var chrome: VideoChromeClient? = null
+    private var serial = 0L
+    private val replies = mutableMapOf<Long, JavaScriptReplyProxy>()
+
+    @Command
+    fun siteBridge(invoke: Invoke) = guard(invoke) {
+        siteChannel = invoke.parseArgs(WatchArgs::class.java).channel
+        invoke.resolve()
+    }
+
+    private fun allowed(url: Uri) = url.scheme in setOf("https", "http") &&
+        !url.host.isNullOrEmpty() && url.host !in setOf("tauri.localhost", COMPANION_HOST)
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun createSite(script: String): WebView {
+        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+        check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+        val owner = activity as MainActivity
+        val view = WebView(owner)
+        view.visibility = View.GONE
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        val client = VideoChromeClient(owner, WebChromeClient())
+        chrome = client
+        owner.siteChrome = client
+        owner.onBackPressedDispatcher.addCallback(owner, client.back)
+        view.webChromeClient = client
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                request.isForMainFrame && !allowed(request.url)
+
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                if (view !== site) return
+                replies.clear()
+                siteChannel?.send(JSObject().put("kind", "started").put("url", url))
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view !== site || view.url != url || !allowed(Uri.parse(url))) return
+                siteChannel?.send(JSObject().put("kind", "finished").put("url", url))
+            }
+        }
+        WebViewCompat.addWebMessageListener(view, "vtoSite", setOf("*")) { sender, message, origin, main, proxy ->
+            if (sender !== site || replies.size >= 64) return@addWebMessageListener
+            val url = sender.url ?: return@addWebMessageListener
+            if (!siteCaller(main, url, origin.toString())) return@addWebMessageListener
+            val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+            val id = runCatching { JSONObject(raw).getLong("id") }.getOrNull() ?: return@addWebMessageListener
+            val token = ++serial
+            replies[token] = proxy
+            siteChannel?.send(JSObject().put("kind", "request").put("url", url)
+                .put("token", token).put("id", id).put("message", raw))
+        }
+        WebViewCompat.addDocumentStartJavaScript(view, script, setOf("*"))
+        owner.findViewById<FrameLayout>(android.R.id.content).addView(view, FrameLayout.LayoutParams(1, 1))
+        return view
+    }
+
+    private fun siteCommand(invoke: Invoke, run: (SiteArgs) -> Unit) = onUi {
+        guard(invoke) {
+            run(invoke.parseArgs(SiteArgs::class.java))
+            invoke.resolve()
+        }
+    }
+
+    @Command
+    fun siteOpen(invoke: Invoke) = siteCommand(invoke) { args ->
+        require(allowed(Uri.parse(args.url)))
+        val view = site ?: createSite(args.js).also { site = it }
+        replies.clear()
+        view.loadUrl(args.url)
+    }
+
+    @Command
+    fun siteBounds(invoke: Invoke) = siteCommand(invoke) { args ->
+        val view = site ?: return@siteCommand
+        val (x, y, right, bottom) = args.bounds
+        if (right <= x || bottom <= y) {
+            chrome?.onHideCustomView()
+            view.visibility = View.GONE
+            companionView?.hide()
+        } else {
+            view.layoutParams = FrameLayout.LayoutParams(right - x, bottom - y).apply {
+                leftMargin = x
+                topMargin = y
+            }
+            view.visibility = View.VISIBLE
+            if (args.panel) companionView?.mode(true)
+        }
+    }
+
+    @Command
+    fun siteReply(invoke: Invoke) = siteCommand(invoke) { args ->
+        replies.remove(args.token)?.postMessage(args.message)
+    }
+
+    @Command
+    fun siteEval(invoke: Invoke) = siteCommand(invoke) { args ->
+        site?.evaluateJavascript(args.js, null)
+    }
+
+    private fun destroySite() {
+        replies.clear()
+        chrome?.onHideCustomView()
+        chrome?.back?.remove()
+        chrome = null
+        (activity as? MainActivity)?.siteChrome = null
+        val old = site
+        site = null
+        old?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+    }
+
+    @Command
+    fun siteClose(invoke: Invoke) = siteCommand(invoke) {
+        destroySite()
+        companionView?.destroy()
+        companionView = null
+        (activity as? MainActivity)?.companionView = null
+    }
+
     // The app-owned companion over the video. Its WebView is bundled content
     // outside Tauri's IPC; the page reaches Rust only through the one channel
     // installed here, after which the app serves P23-P26, P8, P28 and the
@@ -333,15 +505,18 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onPause() {
+        site?.onPause()
         companionView?.pause()
     }
 
     override fun onResume() {
+        site?.onResume()
         companionView?.resume()
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
         onUi {
+            destroySite()
             companionView?.destroy()
             companionView = null
             (activity as? MainActivity)?.companionView = null

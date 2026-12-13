@@ -11,6 +11,25 @@ import { LONG_CUE, lineWidths, expectSubtitleFits, VIT_CUES } from '../subtitle-
 
 let shown: ReturnType<typeof mount> | null = null;
 
+test('fullscreen retains job progress while hiding only the amount', async () => {
+  const job = {stage: 'writing', percent: 35, cost_krw: 12.5, failure_reason: null, video_key: 'vk'};
+  api(() => [200, job]);
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(Overlay, {target, props: {pageUrl:'https://talks.example.org/7', timeMs:0, durationMs:1000, initial:job}});
+  await vi.waitFor(() => expect(text(target)).toContain('12.5원'));
+  try {
+    Object.defineProperty(document, 'fullscreenElement', {configurable:true, value:target});
+    document.dispatchEvent(new Event('fullscreenchange'));
+    flushSync();
+    expect(text(target)).toContain('35%');
+    expect(text(target)).not.toContain('12.5원');
+  } finally {
+    Reflect.deleteProperty(document, 'fullscreenElement');
+    document.dispatchEvent(new Event('fullscreenchange'));
+  }
+  await vi.waitFor(() => expect(text(target)).toContain('12.5원'));
+});
+
 test.each([
   ['quota_exceeded', 'Gemini 할당량을 초과해 번역을 멈췄습니다.'],
   ['translation_rejected', 'Gemini가 번역 요청을 받아 주지 않았습니다.'],
