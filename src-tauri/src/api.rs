@@ -132,7 +132,9 @@ pub fn youtube_page_loaded(core: &Core, raw: &str) -> Result<(), String> {
     let Some(target) = url::Url::parse(&gate).ok().as_ref().and_then(youtube_sign_in_target) else { return Ok(()) };
     let home = target.path() == "/" && target.query().is_none() && page.path() == "/";
     if page.scheme() == "https" && youtube::is_youtube(&page) && (home || video_key(&page) == video_key(&target)) {
-        library.run(|store| Ok(store.finish_youtube_sign_in(&gate, raw)?)).map_err(|_| "account changed")?;
+        if library.run(|store| Ok(store.finish_youtube_sign_in(&gate, raw)?)).map_err(|_| "account changed")? {
+            core.svc.browser.refresh_library()?;
+        }
     }
     Ok(())
 }
