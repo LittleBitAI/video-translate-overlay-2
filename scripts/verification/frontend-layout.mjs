@@ -112,13 +112,13 @@ async function exercise(page, label, geometry) {
         if (!node?.offsetWidth) throw Error('Expected visible ' + selector);
         boxes[selector] = box(node);
       }
-      const controls = [...document.querySelectorAll('nav a, main button, main input, main a, main select')]
-        .filter(el => el.offsetWidth && !el.closest('[aria-hidden=true]'));
+      const controls = [...document.querySelectorAll('nav a, main button, main input, main a, main select, main [title="끌어서 옮기기"]')]
+        .filter(el => el.offsetWidth && (!el.closest('[aria-hidden=true]') || el.hasAttribute('title')));
       return {
         viewport: [innerWidth, innerHeight], boxes,
         overflow: Math.max(0, ...[document.documentElement, document.body, document.querySelector('main')]
           .map(el => el.scrollWidth - el.clientWidth)),
-        shortestControl: Math.min(...controls.map(el => box(el).height)),
+        shortestControl: Math.min(...controls.map(el => Math.min(box(el).width, box(el).height))),
         contentBottom: document.querySelector('main').lastElementChild.getBoundingClientRect().bottom,
       };
     }, selectors);
@@ -150,23 +150,31 @@ async function exercise(page, label, geometry) {
   if (phone) await button('전체 영상 영상 14개').click();
   const card = 'li[data-video-key]';
   await page.locator(card).first().waitFor();
-  const grid = (await capture('library', ['ol', card, 'ul[aria-label="재생목록"] button'])).boxes;
+  const grid = (await capture('library', ['ol', card, '.playlist-rail', '.lib-content'])).boxes;
   if (phone) await bottom('library');
   else {
-    check(label + ' rail aligned', grid[card].y, grid['ul[aria-label="재생목록"] button'].y);
+    check(label + ' rail width', 272, grid['.playlist-rail'].width);
+    check(label + ' rail aligned', grid['.lib-content'].y, grid['.playlist-rail'].y);
+    check(label + ' multiple columns', true, grid[card].width < grid.ol.width / 2);
     check(label + ' grid gap', '16px', grid.ol.gap);
-    check(label + ' right inset', 16, grid.main.width - grid.ol.x - grid.ol.width);
+    check(label + ' right inset', 28, grid.main.width - grid.ol.x - grid.ol.width);
   }
+  const search = page.locator('input[type=search]');
+  await search.fill('Saved attention');
+  await page.locator('.video-card:only-child').waitFor();
+  const single = await capture('single', ['.video-card', '.thumb-box', '.status-pill', '.host-pill']);
+  check(label + ' single card readable width', true, single.boxes['.video-card'].width <= 980);
+  await search.fill('');
   await button('Systems 영상 2개').click();
   const rec = page.locator('.rec-card').first();
   await rec.waitFor();
   check(label + ' result count', 10, await page.locator('.rec-card').count());
-  await rec.scrollIntoViewIfNeeded();
-  await capture('recommendations', ['.rec-section', '.rec-grid', '.rec-card', '.rec-actions']);
+  await top();
+  await capture('recommendations', ['.section-tabs', '.rec-section', '.rec-grid', '.rec-card', '.rec-actions']);
   await top();
   await button('편집').click();
   await page.locator('.video-actions').first().waitFor();
-  await capture('edit', ['.video-meta', '.video-actions']);
+  await capture('edit', ['.video-meta', '.video-actions', '.inspector-card']);
   await button('완료').click();
   await button('추가').click();
   await page.locator('input[type=url]').waitFor();
@@ -175,12 +183,15 @@ async function exercise(page, label, geometry) {
   await nav('설정');
   await page.locator('#youtube-key').waitFor();
   await top();
-  const settings = (await capture('settings', ['h1', '#api-key', '#youtube-key', 'section[aria-label="Google 앱 계정"]',
+  const settings = (await capture('settings', ['h1', '.index-rail', '#sec-gemini', '#sec-yt-key', '#api-key', '#youtube-key', 'section[aria-label="Google 앱 계정"]',
     '[data-feature=delete-api-key]', '[data-feature=youtube-logout]', 'main footer'])).boxes;
-  check(label + ' settings inset', 16, settings.h1.x);
-  if (viewport[0] >= 1024) {
-    const actions = ['delete-api-key', 'youtube-logout'].map(id => settings['[data-feature=' + id + ']']);
-    check(label + ' action bottoms', actions[0].y + actions[0].height, actions[1].y + actions[1].height);
+  check(label + ' settings inset', phone ? 16 : 26, settings.h1.x);
+  if (!phone) check(label + ' index width', 260, settings['.index-rail'].width);
+  const gemini = settings['#sec-gemini'], youtube = settings['#sec-yt-key'];
+  if (viewport[0] >= 1180) {
+    check(label + ' paired key cards', [gemini.y, gemini.height], [youtube.y, youtube.height]);
+  } else {
+    check(label + ' stacked key cards', true, youtube.y >= gemini.y + gemini.height);
   }
   if (phone) await bottom('settings');
   await button('유튜브 로그아웃').click();

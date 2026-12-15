@@ -21,26 +21,14 @@ with a blue top bar on the current tab. The current tab carries
 library no longer has its own 영상 열기 link and settings no longer has
 ← 영상으로; on `/`, 영상 열기 still names the button in a ready notice.
 
-### Maximized desktop layout
+### Desktop and phone workbench
 
-The desktop menu and all three pages start at the same 16 px inset. The page
-containers no longer have separate centered maximum widths. The library keeps
-the established rail, grid and phone accordion; extra desktop width adds grid
-columns. The video stage keeps its 16:9 ratio and fits the height below its actual
-position, including address errors and ready notices above it. Desktop fitting rechecks after content and window
-resizes; the narrow-screen layout remains unchanged.
-
-Settings is reconstructed at 1920×1080 with no overall width cap. Gemini setup
-and YouTube session controls occupy an equal-height grid row from 1024 px;
-their bottom actions align through flex layout, without fixed blank spacers.
-The key form and removal group can grow to 60 rem. Google app-account sync is
-the next full-width row. Update checking is a prominent 44 px control at the
-header's trailing edge, aligned with the page's right inset. Privacy remains
-in the secondary footer and stays available before sign-in with the same fixed
-native opener and retryable error. Below 1024 px the tasks stack, preserving
-their controls and confirmations. The palette and shared navigation are
-unchanged. Earlier card, flat-row and capped hierarchy revisions were rejected;
-their captures are historical, not accepted final designs.
+Follow [DESIGN.md](../../DESIGN.md) and the adopted Settings and Library
+mockups 2 and 7–10. These supersede the November 17 flat layout and accordion.
+Use C1, `--surface-1` cards and rails, rounded outlined controls, shared
+`.vto-btn` variants and 44 px targets. Keep the menu at its shared inset.
+The video stage retains its 16:9 ratio and fits the height below its actual
+position, including errors and notices. Desktop fitting rechecks after resizes.
 
 ### Automatic subtitle sizing
 
@@ -73,8 +61,7 @@ related playlist video, evidence quote, and a linked credential note or
 when the pane has room. 재생목록에 추가 saves the link for later
 translation and 숨기기 dismisses it on this device.
 
-Settings has a YouTube Data API key section following Google account
-controls. It shows a password field with 확인하고 저장, a masked saved
+Settings has a YouTube Data API key card beside Gemini on wide screens. It shows a password field with 확인하고 저장, a masked saved
 value, and an inline confirmation for removal. The Gemini key stays in its
 own Settings section. Search discovery and judging use Gemini. Verification
 uses the YouTube Data API key. The cost display uses the $14 per 1,000
@@ -134,32 +121,26 @@ approved C1 palette and existing type/spacing tokens in `DESIGN.md`.
 
 | Window | Layout |
 | --- | --- |
-| 768 px and wider | A 16 rem rail of 전체 영상 and every playlist (cover, name, count; the selected one tinted with a blue edge and `aria-current`) beside a pane with the selected list's heading, the toolbar and a grid of video cards |
-| Below 768 px | One column: heading, toolbar, then one row per list; tapping a row expands its cards directly under it (`aria-expanded`) and closes any other; the open row is pinned to the top while its cards scroll |
+| 768 px and wider | A 272 px rail with the list count, covers, names, active inset bar and library totals. The adjacent toolbar has the list title, icon search, primary 추가 and ghost 편집. |
+| Below 768 px | Place the two actions above search. Horizontal playlist buttons switch the catalog below them. Edit mode lists playlists vertically for reordering. |
 
-![S3 desktop, a playlist selected](shots/S3-desktop.png)
-![S3 phone, a playlist expanded](shots/S3-phone.png)
+전체 영상 opens by default. A single result gets a horizontal card up to
+980 px wide, stacked on phones. Multiple videos use the pane width with
+16 px grid gaps. Each opens through P1 and shows a 16:9 thumbnail, duration
+when known, two-line title, host and status pills. Use the first video as the
+playlist cover. A failed YouTube image or another site gets a host tile.
 
-A card is the button that opens its video through P1, as the old 영상 열기
-button did: a 16:9 thumbnail (YouTube's image for a YouTube video ID; for other
-sites or a failed load, a tile with the host and a play mark), the duration when
-known, a two-line title, the site name and the status. A playlist's cover is its
-first video's thumbnail.
+Playlist tabs jump to the compact saved strip and recommendations with
+thumbnail grade overlays. 편집 pairs ordered entries with a right-hand
+playlist inspector. At 1220 px and below the inspector follows the entries.
+Each entry shows its address, the saved-version selector when applicable,
+and removal and deletion actions. Use drag handles or labeled 위로 / 아래로
+buttons on playlists and entries. A drop sends one P11 move. The inspector
+holds rename and playlist deletion. 완료 returns to browsing.
 
-The toolbar holds search, 추가 and 편집. The selected playlist has a
-recommendation panel below its controls on desktop and inside its expanded
-row on the phone. Edit mode (편집, then 완료)
-lists the videos in one column, thumbnail beside title, because a grid card is
-too narrow for its controls. It shows the full address on each entry, the
-saved-version selector, a drag handle
-and labeled 위로 / 아래로 on playlists and entries, the selected playlist's
-rename field and 재생목록 삭제, and 목록에서 빼기 and 영상 삭제 on cards. A drop
-sends one P11 move of any number of places; the buttons are the keyboard path.
-The add panel holds a saved-video picker with thumbnails, the link field with an
-optional name and the cost note, and + 새 재생목록, which selects the new list.
-
-![S3 desktop, edit mode](shots/S3-desktop-edit.png)
-![S3 phone, add panel](shots/S3-phone-add.png)
+추가 opens a panel naming the destination. Pair the saved-video picker,
+link, optional title and cost note with the new playlist form. Stack the
+forms at 1220 px and below. Creating a playlist selects it.
 
 Loading has a status announcement; failed reads show the error and a retry;
 an empty library explains translation and playlist links; empty playlists and
@@ -171,57 +152,6 @@ Permanent video deletion uses a focused inline confirmation naming the video,
 the data removed, and possible future API costs. Playlist deletion explains that
 saved translations remain. Processing videos disable deletion; failed file
 cleanup keeps a retryable row and hides subtitles.
-
-#### Design pass, 2026-11-17
-
-The five steps of the `design-pass` skill, in order, on the stand-in server
-(`node scripts/live.mjs --stand-ins`) seeded with five YouTube lectures, one
-link from another site and three playlists (one empty).
-
-0. Purpose. Who: a person returning to translated lectures. To do: find one, or
-   go through a topic playlist. Success: the chosen video opens on the watch
-   screen with its saved subtitles. This rules out a playlist page and keeps
-   management off the default view.
-1. `DESIGN.md` and the sketch. Components and the 768 px split are recorded
-   there; C1 and the 14/16/20/28 px scale are unchanged.
-2. Measurement in Chromium, after the last layout change (values in px). Headless
-   Chromium draws classic scrollbars, so from 768 px the reserved 15 px gutter
-   narrows the page; the phone layout reserves none:
-
-   | Viewport | Main padding | Menu | Heading | First list item | Toolbar | First card | Card / thumbnail | Overflow |
-   | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-   | 1280×720 | 16 | x 73, y 0, h 60 | x 73, y 81, 28 | x 73, y 137, 256 × 61, pad 8 | x 353, y 77, h 44 (search 288, 추가 66, 편집 66) | x 353, y 137 | 269 × 254 / 269 × 151 | none (1,265 of 1,265) |
-   | 1009×720 | 16 | x 16, y 0, h 60 | x 16, y 81, 28 | x 16, y 137, 256 × 61, pad 8 | x 296, y 77, h 80 (heading on its own line below 1024) | x 296, y 173 | 217 × 224 / 217 × 122 | none (994 of 994) |
-   | 384×854 | 16 | bottom, y 809, h 45 (44 + border) | x 16, y 16, 28 | x 16, y 128, 352 × 61, pad 8 | x 16, y 68, h 44 (search 204, 추가 66, 편집 66) | x 16, y 266 | 352 × 90 / 144 × 81 | none (384 of 384) |
-
-   Before the change the first card of a selected playlist was at y 1,237
-   (1280×720) and y 1,483 (384×854). One finding was fixed: the first rail item
-   sat 8 px above the first card (129 against 137), so the rail heading block
-   now takes the toolbar's 44 px height. The same-role check reported only
-   text-driven widths (tab labels, duration badges, the chevron's path). 편집,
-   완료, 추가 and 닫기 each toggled the expected state when pressed; delete and
-   confirmation buttons were checked by reading their handlers and through
-   `tests/ui/library.test.ts`.
-
-   The same states were then captured in the Windows debug app (a 1,024 × 760
-   viewport; first card at x 296, y 137, no overflow) and the Android API 34
-   emulator (412 × 842; first card at y 266, no overflow). Two findings were
-   fixed. In the Windows window a grid card is about 210 px wide, so in edit
-   mode its address broke mid-word and its buttons wrapped onto four lines;
-   edit mode is now a one-column list, and from 768 px the page reserves the
-   scrollbar's gutter so the toolbar no longer shifts 15 px when the longer
-   edit view starts to scroll. The Android WebView (Chrome 113) drew Tailwind's default
-   placeholder colour, a `currentcolor` mix, as transparent, which left the
-   search field blank; the library's inputs now set the same placeholder
-   colour as the address and key fields. The before and after captures from
-   all three are in `docs/evidence/library-rail/`.
-3. Type. Four levels with one meaning each: 28 the page heading, 20 the pane and
-   panel headings, 16 controls and names (semibold for card titles and the
-   selected list), 14 site, count, status and duration.
-4. Colour. The person kept C1 when it was offered for this change; selection uses
-   the primary blue at 15 % and a 4 px edge, hover uses the ink at 5 %.
-5. Leftover space. A short playlist leaves the grid's lower area empty on wide
-   windows. There is no value worth placing there, so it stays empty.
 
 Requests use screen generations to drop late results after navigation or refresh.
 Native deletion invalidates open views; browser tabs use BroadcastChannel. Saved
@@ -240,6 +170,13 @@ response and orders recent selection or completion first. Selection is disabled 
 reopens the video to use that response. It does not start a paid translation.
 
 ### S2 `/preferences` — 개인키를 넣거나 지우고 유튜브 로그아웃을 하는 설정 화면
+
+Keep a sticky 260 px index of five links. Mirror both live key states in
+the index and card chips. Pair Gemini with YouTube Data API and the YouTube
+session with the Google app account. Use 20 px gaps between cards. Below
+1180 px stack cards. Below 768 px wrap the index links above the cards and
+stack the password fields and actions. Confirm key removal and logout inline.
+Update checking and privacy share the full-width app information card.
 
 The development build's Google app account section is separate from Gemini
 credentials and YouTube sign-in. It shows account identity and native connection
@@ -262,13 +199,6 @@ Gemini quota before retrying) and `translation_rejected` (Google refused the
 request; check model access and the request). `translate_failed` keeps the
 “번역하지 못했습니다.” prefix without blaming only the network. A failed
 remake continues playing the previously saved subtitles.
-
-The user accepted the 1920×1080 reconstruction on 2026-11-17. Its rendered
-evidence and focused checks are recorded in
-`docs/evidence/maximized-layout/README.md`.
-
-![S2 accepted desktop reconstruction](../evidence/maximized-layout/windows/settings-maximized-d9d1df6.png)
-![S2 narrow layout at 384×854](../evidence/maximized-layout/browser/384x854-settings.png)
 
 ## 색 배합 (하나를 고른다)
 

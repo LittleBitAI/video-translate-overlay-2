@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* The approved design: palette C1 (먹색 극장), type 14/16/20/28 px, spacing 4/8/16/24 px (Tailwind 1/2/4/6). */
+/* Shared C1 palette and base type utilities. Workbench roles are defined in DESIGN.md. */
 @theme {
   --color-primary: #4f8cff;
   --color-surface: #111418;
@@ -78,6 +78,11 @@
 }
 
 @layer components {
+  :is(.settings-shell, .lib-shell) .vto-btn {
+    border-radius: var(--r-md);
+    font-size: 15px;
+    gap: 6px;
+  }
   .vto-btn {
     display: inline-flex;
     align-items: center;

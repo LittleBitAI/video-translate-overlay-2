@@ -16,11 +16,12 @@
   type Last = { summarized: number; left_out: number; cost_krw: number; cards?: Card[]; failure?: string; previous?: { cards: Card[] } };
   type Snapshot = { pending: boolean; guidance: string | null; summarized: number; left_out: number; last: Last | null };
 
-  let { playlistId, owner, locked, oncard, cardError, onclear }: {
+  let { playlistId, owner, locked, oncard, cardError, onclear, oncount }: {
     playlistId: string; owner?: number; locked: boolean;
     oncard: (playlistId: string, ticket: number | undefined, action: CardAction) => void;
     cardError?: string;
     onclear: () => void;
+    oncount?: (count: number) => void;
   } = $props();
   let snapshot = $state<Snapshot>();
   let running = $state(false);
@@ -40,6 +41,10 @@
     const s = Math.floor(sec % 60);
     return `${m}:${String(s).padStart(2, '0')}`;
   }
+
+  $effect(() => {
+    oncount?.(cards?.length ?? 0);
+  });
 
   async function load() {
     clearTimeout(timer);
@@ -116,7 +121,7 @@
   {#if running}
     <p role="status" class="rounded-[12px] border border-[var(--border)] bg-[var(--surface-1)] p-4 text-sm text-[var(--ink-2)]">강의 요약으로 관련 영상을 찾고 있습니다. 다른 화면을 열어도 추천은 계속됩니다.</p>
   {:else if error || snapshot?.last?.failure}
-    <div class="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4" role="alert">
+    <div class="flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3.5" role="alert">
       <p class="min-w-0 flex-1 text-sm text-accent">{error || snapshot?.last?.failure}</p>
       <button type="button" class="vto-btn vto-btn-ghost" disabled={locked || (failedAction !== 'read' && !!snapshot?.guidance)} onclick={() => failedAction === 'read' ? load() : start()}>다시 시도</button>
     </div>
@@ -145,7 +150,7 @@
               <div class="rec-meta-lines">
                 <p class="rec-builds">이어 보기 · {card.builds_on_title}</p>
                 {#if card.evidence_quote}
-                  <blockquote class="m-0 border-l-2 border-[var(--border-strong)] pl-4 text-sm leading-[1.55] text-[var(--ink-3)]">{card.evidence_quote}</blockquote>
+                  <blockquote class="m-0 border-l-2 border-[var(--border-strong)] pl-3 text-[13px] leading-[1.55] text-[var(--ink-3)]">{card.evidence_quote}</blockquote>
                 {/if}
                 <p class="rec-cred">
                   {#if card.credential}
@@ -170,10 +175,11 @@
 
 <style>
   .rec-section {
+    scroll-margin-top: 68px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding-top: 16px;
+    gap: 20px;
+    padding-top: 20px;
     border-top: 1px solid var(--border);
   }
   .rec-header {
@@ -181,16 +187,16 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
   }
   .rec-title-group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
   .rec-title {
     margin: 0;
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 700;
     letter-spacing: 0.01em;
     color: var(--ink);
@@ -207,16 +213,23 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+    gap: 24px 26px;
   }
   .rec-card {
-    border-top: 1px solid var(--border);
-    padding-top: 16px;
+    background: var(--surface-1);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-xl);
+    padding: 18px 20px;
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
-    gap: 16px;
+    gap: 20px;
     align-items: start;
     min-width: 0;
+    transition: border-color 0.16s, background 0.16s;
+  }
+  .rec-card:hover {
+    border-color: var(--primary-border);
+    background: var(--surface-2);
   }
   .rec-thumb-link {
     position: relative;
@@ -228,9 +241,9 @@
     position: absolute;
     left: 8px;
     top: 8px;
-    padding: 4px 8px;
+    padding: 2px 8px;
     border-radius: 6px;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 700;
     background: rgba(17, 20, 24, 0.90);
     border: 1px solid var(--border-strong);
@@ -245,18 +258,18 @@
     position: absolute;
     right: 7px;
     bottom: 7px;
-    padding: 4px 8px;
+    padding: 2px 7px;
     border-radius: 5px;
     background: rgba(12, 16, 22, 0.92);
     border: 1px solid rgba(242, 244, 247, 0.14);
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--ink);
   }
   .rec-body {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
     overflow-wrap: anywhere;
     height: 100%;
@@ -265,14 +278,14 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
   }
   .rec-link {
-    min-width: 0;
-    font-size: 16px;
-    font-weight: 700;
-    line-height: 1.5;
     min-height: 44px;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.42;
     letter-spacing: 0.015em;
     color: var(--ink);
     text-decoration: none;
@@ -290,7 +303,7 @@
   }
   .rec-reason {
     margin: 0;
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.7;
     letter-spacing: 0.02em;
     color: var(--ink);
@@ -298,19 +311,19 @@
   .rec-meta-lines {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     padding-top: 4px;
   }
   .rec-builds {
     margin: 0;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.55;
     color: var(--primary-text);
     font-weight: 600;
   }
   .rec-cred {
     margin: 0;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.6;
     color: var(--ink-2);
     display: flex;
@@ -322,6 +335,7 @@
     color: var(--ink-3);
   }
   .cred-link {
+    min-width: 44px;
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -332,10 +346,10 @@
   }
   .rec-actions {
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: 10px;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
   }
 
   @media (max-width: 1440px) {
@@ -346,18 +360,26 @@
       grid-template-columns: 280px minmax(0, 1fr);
     }
   }
-  /* The desktop playlist rail still occupies 16rem down to the phone breakpoint. */
+  /* The desktop playlist rail still occupies 272px down to the phone breakpoint. */
   @media (max-width: 960px) {
     .rec-card {
       grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 767px) {
+    .rec-grid {
+      gap: 18px;
+    }
+    .rec-card {
+      padding: 16px;
+      gap: 14px;
+    }
     .rec-actions {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     }
     .rec-actions :global(.vto-btn) {
+      padding-inline: 6px;
       width: 100%;
     }
   }
