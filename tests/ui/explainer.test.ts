@@ -603,7 +603,7 @@ test.each([
   const toggle = $(root, '.video-stage [aria-label="설명 접기"]')!;
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   const rect = toggle.getBoundingClientRect();
-  expect(rect.width).toBeGreaterThanOrEqual(34);
+  expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
   expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button')).toBe(toggle);
   const bodyAndDock = () => $$(reader, '.vto-reader-body, .vto-reader-dock').filter(el => el.getClientRects().length);
   expect(bodyAndDock()).toHaveLength(2);

@@ -409,6 +409,10 @@ test.each([1280, 1920, 2560, 384].flatMap(width => ['loading', 'empty', 'media',
   expect(frame.width).toBeCloseTo(stage.width, 1);
   expect(frame.bottom).toBeLessThanOrEqual(height);
   expect(frame.right).toBeLessThanOrEqual(width);
+  for (const tool of $$(root, '[aria-label="영상 도구"] button')) {
+    const {width, height} = tool.getBoundingClientRect();
+    if (width) expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  }
   const overlay = $(root, '.pointer-events-none')?.getBoundingClientRect();
   if (overlay) {
     // A media overlay tracks the video inside the frame's border.
