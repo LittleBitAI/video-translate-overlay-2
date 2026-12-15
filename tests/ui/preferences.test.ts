@@ -104,18 +104,14 @@ test('empty: no key, why it is needed, and delete is off', async () => {
   expect(text(s2)).toContain('gemini-3.1-flash-lite');
 });
 
-const keyBadges = (root: HTMLElement) => $$(root, '.key-status').map(text);
+const keyBadges = (root: HTMLElement) => $$(root,
+  'a[href="#sec-gemini"] .idx-pill, a[href="#sec-yt-key"] .idx-pill, #sec-gemini .state-chip, #sec-yt-key .state-chip'
+).map(text);
 
-test('loading: key status is pending and nothing can be sent until P3 answers', async () => {
+test('loading: the cards are sketched and nothing can be sent until P3 answers', async () => {
   api(() => 'hang');
   const s2 = open('/preferences');
-  expect(keyBadges(s2)).toEqual(Array(2).fill('확인 중'));
-  expect($$(s2, 'main aside')).toHaveLength(0);
-  for (const key of ['#api-key', '#youtube-key']) {
-    const section = $(s2, key)!.closest('section')!;
-    expect($$(section, '.key-status')).toHaveLength(1);
-    expect(getComputedStyle(section).padding).toBe('0px');
-  }
+  expect(keyBadges(s2)).toEqual(Array(4).fill('확인 중'));
   expect($(s2, '[aria-busy="true"]')).not.toBeNull();
   expect(button(s2, '저장').disabled).toBe(true);
   expect(features(s2)).toEqual(['delete-api-key', 'set-api-key', 'youtube-logout']);
@@ -128,11 +124,11 @@ test('a failed load says so and loads again', async () => {
   // In its own box above the field, which keeps its plain border: nothing typed is at fault.
   await vi.waitFor(() => expect(text($(s2, '[role="alert"]')!)).toBe("설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요. 다시 불러오기"));
   expect($(s2, '#api-key')!.getAttribute('aria-invalid')).toBeNull();
-  expect(keyBadges(s2)).toEqual(Array(2).fill('확인 불가'));
+  expect(keyBadges(s2)).toEqual(Array(4).fill('확인 불가'));
   fail = false;
   button(s2, '다시 불러오기').click();
   await vi.waitFor(() => expect(text(s2)).toContain('개인키를 넣어야'));
-  expect(keyBadges(s2)).toEqual(Array(2).fill('미설정'));
+  expect(keyBadges(s2)).toEqual(Array(4).fill('미설정'));
 });
 
 test('saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked', async () => {

@@ -221,7 +221,8 @@ test.each([384, 400, 1280])('Google account controls and long addresses fit a %s
   expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
   const control = button(card, 'Google 계정 로그아웃');
   expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-  expect(getComputedStyle(control).fontSize).toBe('16px');
+  expect(getComputedStyle(control).fontSize).toBe('15px');
+  expect(getComputedStyle(control).fontSize).toBe(getComputedStyle(button(root, '저장')).fontSize);
   const title = card.querySelector('h2')!;
   expect(getComputedStyle(title).fontSize).toBe(getComputedStyle(root.querySelector('section h2')!).fontSize);
   button(card, 'Google 계정 로그아웃').click();

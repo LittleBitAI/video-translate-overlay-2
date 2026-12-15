@@ -120,7 +120,17 @@ export default async function scenario(session) {
     await click('Saved attention 영상 열기', row('Saved attention'));
     const videoPage = session.platform === 'browser' ? page : await session.pageFor(saved.page_url);
     await videoPage.locator('video').waitFor();
-    await videoPage.evaluate(() => {const video = document.querySelector('video'); video.currentTime = 1; video.dispatchEvent(new Event('timeupdate'));});
+    // Keep the fixture inside the first saved cue while the overlay loads.
+    await videoPage.waitForFunction(() => document.querySelector('video')?.readyState >= 1);
+    await videoPage.evaluate(() => {
+      const video = document.querySelector('video');
+      video.pause();
+      video.currentTime = 1;
+    });
+    await videoPage.waitForFunction(() => {
+      const video = document.querySelector('video');
+      return video.paused && !video.seeking && Math.abs(video.currentTime - 1) < 0.05;
+    });
     const cue = videoPage.locator(session.platform === 'browser' ? '[data-feature="watch-subtitles"]' : '[data-vto="subtitle"]');
     await session.until(async () => (await cue.textContent())?.includes('저장된 어텐션'));
     assert.deepEqual(await call(videoPage, 'GET', `/videos/${saved.video_key}/subtitles`, {}, before.account_generation), subsBefore);

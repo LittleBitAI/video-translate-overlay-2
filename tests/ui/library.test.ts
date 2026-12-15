@@ -4,7 +4,7 @@ import Library from '../../src/ui/Library.svelte';
 import { $, $$, api, button, calls, open, text, type } from './fake';
 
 const video = {video_key:'saved',title:'Attention lecture',page_url:'https://lectures.example.org/a',saved:true,active:false,deleting:false};
-/** A playlist row (rail item or accordion row) by its name. */
+/** A playlist row (rail item or phone switcher) by its name. */
 const row = (root: ParentNode, name: string) => {
   const b = $$(root, 'ul[aria-label="재생목록"] button').find(e => text(e).startsWith(`${name} 영상 `));
   if (!b) throw new Error(`no playlist row "${name}" in: ${text(root as Element)}`);
@@ -59,10 +59,15 @@ test.each(['native', 'broadcast'].flatMap(source => [
     for (let i = 0; i < 2; i++) window.dispatchEvent(new CustomEvent('vto-video-deleted', {detail:video.video_key}));
   } else {
     const channel = new BroadcastChannel('vto-library');
-    onTestFinished(() => channel.close());
+    // Same-context recipients receive each message in creation order. This
+    // last listener confirms both views saw both events while still busy.
+    const last = new BroadcastChannel('vto-library');
+    onTestFinished(() => { last.close(); channel.close(); });
+    let delivered = 0;
+    last.onmessage = () => delivered++;
     channel.postMessage(video.video_key); channel.postMessage(video.video_key);
+    await vi.waitFor(() => expect(delivered).toBe(2));
   }
-  await new Promise(resolve => setTimeout(resolve, 50));
   expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(2);
   finishMutation!();
   await vi.waitFor(() => expect($(root, 'li[data-video-key="saved"]')).toBeNull());

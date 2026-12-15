@@ -2,81 +2,84 @@
 colors:
   primary: '#4f8cff'
   surface: '#111418'
+  surface-1: '#161b22'
+  surface-2: '#1d242e'
+  surface-3: '#252e3b'
+  primary-text: '#9ec0ff'
+  ink-2: '#c5cdd9'
+  ink-3: '#9aa5b5'
   text: '#f2f4f7'
   accent: '#ffd24a'
 typography:
-  family: system-ui
-  sizes: [14, 16, 20, 28]
-spacing: [4, 8, 16, 24]
-rounded: [8]
-components: [shared-menu, address-bar, playlist-rail, playlist-accordion, video-card, edit-mode, add-panel, confirmation]
+  family: Pretendard Variable, Pretendard, Noto Sans KR, Apple SD Gothic Neo, Malgun Gothic, system-ui, sans-serif
+  sizes: [12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 28]
+spacing: [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 26, 28, 32]
+rounded: [8, 10, 14, 16]
+components: [shared-menu, address-bar, playlist-rail, video-card, section-tabs, edit-mode, add-panel, settings-index, settings-card, confirmation]
 ---
 
-# Local video library
+# Study workbench
 
-People return here to reopen a translated lecture or to go through a topic
-playlist. Success is the chosen video opening on the watch screen with its
-saved subtitles. Activating a playlist shows its videos at once, with no
-scrolling and no second screen. The library at `/library` has a title/link
-search, saved availability, and ordered topic playlists. It does not need a
-dashboard, a playlist page or another video detail screen.
+People return to Library to reopen a lecture with saved subtitles or choose a
+topic playlist. They visit Settings to manage keys, accounts and updates.
+The adopted run `161291a6-da97-45eb-8e77-1590a9b6f47b` defines both screens.
+Use `2-preferences.html` and Library mockups 7–10 with their 1920 and 375 px
+captures. These replace the November 17 flat sections and phone accordion.
+Keep 44 px targets and use wide screens for more than one video per row.
 
-From a 768 px window width (the Windows window, a tablet or a phone held
-sideways) a 16 rem left rail lists 전체 영상 and every playlist with a cover,
-its name and its video count. The selected one has a blue left edge and tint
-and `aria-current`. The right pane shows its videos as a grid of cards no
-narrower than 13 rem. The rail stays in place while the grid scrolls, and the
-rail header is as tall as the pane's toolbar so the first playlist and the
-first card share a top edge. Below 768 px the screen is one column: tapping a
-playlist row expands its videos directly under it (`aria-expanded`), tapping
-again closes it, and one row is open at a time. The open row stays pinned to
-the top while its videos scroll. A search with no row open shows 전체 영상.
+## Shared language
 
-A video card is a 16:9 thumbnail with the duration in its corner when known,
-the title clamped to two lines, the site name and the saved, processing or
-cleanup-pending status. A YouTube thumbnail comes from YouTube's image server by
-the stored video ID. Other sites, and any image that fails to load, get a tile
-with the site host and a play mark. Cards show the site name, not the address:
-the full address appears in edit mode. Activating a card opens the video
-through the same request as before. A playlist's cover is its first video's
-thumbnail, or the tile when it is empty. Wide cards stack the thumbnail over the
-text; phone cards put a 144 px thumbnail beside it.
+Use the C1 charcoal canvas, `--surface-1` for rails and outlined cards,
+`--surface-2` for raised controls and hover, and the canvas for inset
+metadata. Use `--border` and `--border-strong` to separate levels. Fields
+and shared `.vto-btn` actions use 10 px corners, cards 14 or 16 px. Reserve
+solid blue for primary actions. Blue tints mark selection and saved states.
+Yellow calls attention to processing, errors and destructive actions.
 
-The default view has only the search, 추가 and 편집. 편집 (then 완료) lists the
-videos in one column, thumbnail beside title, and reveals a drag handle and visibly labeled 위로 / 아래로 on playlists and entries, the
-rename field, 목록에서 빼기, 영상 삭제 and 재생목록 삭제. Dropping a handle sends
-one move of however many places it crossed; the buttons move one place and are
-the keyboard path. 추가 opens a panel with a saved-video picker showing
-thumbnails, a link field with an optional name and the cost note, and
-+ 새 재생목록, which selects the playlist it creates. A refresh after a change
-keeps the shown library and scroll position until the new answer arrives.
+Use 24 px page headings, 19–20 px card and pane headings, 16–18 px catalog
+titles, up to 22 px for a single lecture, 15 px controls and 12–14 px
+metadata. Keep phone input text at 16 px. Allow Korean text to wrap and
+long addresses to fit without pushing controls off screen.
 
-영상, 보관함 and 설정 share one menu in the same place on every screen: tabs at
-the left of the top bar from 768 px, a bottom tab bar with 44 px targets and the
-safe-area inset below that. The current one has `aria-current="page"`, weight
-and a blue bar. The address field stays only on `/`.
+영상, 보관함 and 설정 share the same navigation with `aria-current="page"`.
+The desktop top bar becomes fixed bottom tabs below 768 px. Reserve the
+safe area once, with 16 px between content and tabs at the end of the page.
+The address field belongs to Watch alone. Keep its left-aligned 16:9 stage
+within the width and height available below the menu.
 
-Desktop navigation and page content share a 16 px leading inset instead of
-separate centered width limits. The library grid uses the available width;
-its 16 rem rail, 13 rem minimum cards and 768 px accordion split stay the same.
-The video stage stays left-aligned at 16:9, growing within the width and the
-height below the menu so the player and its overlay fit together. Desktop
-Settings is composed at 1920×1080 using the available width, with 16 px page
-insets and no overall width cap. From 1024 px Gemini setup and YouTube session
-controls share one grid row with equal-height sections. Their final actions
-share a bottom edge; the layout uses content height and flex alignment rather
-than a fixed spacer. The key form and removal group can grow to 60 rem. Google
-app-account synchronization occupies the next full-width row. Update checking
-is a prominent 44 px button at the header's trailing edge. Privacy stays in the
-secondary footer. Smaller windows stack the tasks with their existing controls
-and confirmations. Desktop sections have no decorative card backgrounds.
+## Library
 
-Use the existing approved charcoal theater palette C1. Blue identifies actions
-and the selected place; yellow identifies errors, processing and permanent
-deletion. The existing system font uses 28 px for the page heading, 20 px for
-the pane and panel headings, 16 px for controls, playlist names and (semibold)
-card titles, and 14 px for site names, counts, status and durations. Controls
-have at least 44 px touch targets.
+At 768 px and up, dock a 272 px playlist rail beside the full-width pane.
+Show a list count beside the title, covers and counts for each list, a blue
+inset bar on the current list and video and subtitle totals at the bottom.
+Below 768 px use horizontal playlist buttons above the selected catalog.
+Keep one list current and show its first video immediately on selection.
+
+Place search with its icon beside primary 추가 and ghost 편집. On phones,
+put the actions above search. A single result has a horizontal card up to
+980 px wide, stacked on phones. Multiple results fill an adaptive grid with
+16 px gaps. Keep 16:9 thumbnails, host and status pills, two-line titles
+and known duration. Use the YouTube ID for artwork and a host tile with
+a play mark for other sites or failed images. A playlist uses its first cover.
+
+Playlist section tabs lead to compact saved videos and recommendations.
+Keep the grade on the thumbnail and use two recommendation columns when
+space permits. Edit mode pairs ordered entries with a right-hand playlist
+inspector. Drag moves several positions in one request. Labeled 위로 and
+아래로 move one position by keyboard or touch. The add panel names the
+target and pairs saved-video selection and link entry with playlist creation.
+Stack the inspector and add forms below their companion content at narrow widths.
+
+## Settings
+
+A sticky 260 px index links to five cards. Key status follows the current read
+and mutations in both the index and card chips. Pair Gemini and YouTube Data API
+key forms, then YouTube session and Google account controls. Keep updates and
+privacy together across the full width. Below 1180 px use one card per row.
+Below 768 px replace the rail with wrapping links and stack form controls.
+Confirm removal and sign-out inline.
+
+## Ownership and recovery
 
 Signed-out library requests select the original device database; Google sign-in
 selects a separate account-owned local database. An explicit import confirmation
