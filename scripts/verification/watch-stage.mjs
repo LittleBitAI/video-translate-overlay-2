@@ -18,7 +18,7 @@ if (![fixture, cdp].every(n => Number.isInteger(n) && n > 1024 && n < 65536) || 
 }
 const pageUrl = `http://127.0.0.1:${fixture}/saved.mp4`;
 const profile = join(out, 'profile');
-const exe = 'target/debug/video-translate-overlay.exe';
+const exe = join(process.env.CARGO_TARGET_DIR || 'target', 'debug/video-translate-overlay.exe');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const head = git('rev-parse', 'HEAD');
@@ -75,11 +75,6 @@ const shadow = (page, selector) => page.evaluate((selector) => {
   const host = document.querySelector('[data-vto="overlay"]');
   return host?.shadowRoot?.querySelector(selector) ? true : false;
 }, selector);
-const shadowClick = (page, selector) => page.evaluate((selector) => {
-  const host = document.querySelector('[data-vto="overlay"]');
-  host?.shadowRoot?.querySelector(selector)?.click();
-}, selector);
-
 try {
   const {main,pages,browser}=await attach()
   receipt.browser = browser.version()
@@ -125,12 +120,40 @@ try {
       if(await invoke(page,'get_settings').then(()=>true,()=>false)) throw Error('settings allowed')
   }
   receipt.settingsDenied = ['site','companion']
-  await shadowClick(site,'[data-vto=explain]')
-  await until(()=>companion.evaluate(()=>document.body.innerText),v=>v.includes('영상으로 돌아가기'),'reader')
-  await companion.keyboard.press('Escape')
+  assert.equal(await shadow(site, '[data-vto=explain], [data-vto=history]'), false)
+  assert.equal(await companion.locator('[role=dialog]').count(), 0)
+  const cards = main.locator('.script-grid button:enabled')
+  await until(() => cards.count(), n => n === 2, 'live script')
+  await cards.nth(1).click()
+  await until(() => site.locator('video').evaluate(v => v.currentTime), t => Math.abs(t - 1.5) < .05, 'native seek')
+  await site.locator('video').evaluate(v => { v.currentTime = .05 })
+  await until(() => cards.count(), n => n === 2, 'rewound script')
+  await main.getByRole('tab',{name:'설명',exact:true}).click()
+  await main.locator('.study-rail #vto-keyboard-cue').waitFor()
+  await main.keyboard.press('Escape')
+  await site.locator('video').evaluate(v => v.play())
+  const band = companion.locator('[data-feature=companion-subtitle]')
+  const points = await band.evaluate(el => {
+    const text = document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode()
+    const r = document.createRange()
+    r.setStart(text,0)
+    r.setEnd(text,2)
+    const box = r.getBoundingClientRect()
+    return [box.left + 1,box.right - 1,box.top + box.height/2]
+  })
+  await companion.mouse.move(points[0],points[2])
+  await companion.mouse.down({button:'right'})
+  await until(() => site.locator('video').evaluate(v => v.paused),Boolean,'band pause')
+  await companion.mouse.move(points[1],points[2],{steps:5})
+  await companion.mouse.up({button:'right'})
+  await until(() => main.locator('.study-rail [role=dialog]').count(),n => n === 1,'rail handoff')
+  assert.equal(await companion.locator('[role=dialog]').count(),0)
+  await main.getByRole('button',{name:'영상으로 돌아가기'}).click()
+  await until(() => site.locator('video').evaluate(v => !v.paused), Boolean, 'Return resumes')
   await site.evaluate(async()=>{const v=document.querySelector('video');await v.play()})
   receipt.clock = await until(()=>site.evaluate(()=>document.querySelector('video').currentTime),v=>v>.4,'clock')
   await site.evaluate(()=>document.querySelector('video').pause())
+  await site.bringToFront()
   await site.locator('[data-vto=fullscreen]').click({timeout:5000})
   receipt.fullscreen = await until(size,v=>v[4]&&v[0]>initial,'fullscreen')
   receipt.fontPx = await until(() => companion.evaluate(() => {
@@ -138,11 +161,10 @@ try {
       return line && parseFloat(getComputedStyle(line).fontSize)
   }), px => px > 26, 'scaled companion subtitle')
   if(await site.locator('[data-vto=cost]').isVisible()) throw Error('fullscreen cost')
-  await until(()=>main.locator('[data-feature=job-progress]').allTextContents(),a=>a.length&&!a.join().includes('원'),'local amount hidden')
+  assert.equal(await main.locator('.video-stage [data-feature=job-progress]').count(), 0)
   console.log('full',await size(),await site.locator('[data-vto=cost]').isVisible())
   await site.evaluate(()=>document.exitFullscreen())
   await until(size,v=>!v[4]&&v[0]<initial,'restored')
-  await until(()=>main.locator('[data-feature=job-progress]').allTextContents(),a=>a.join().includes('12.5원'),'local amount restored')
   console.log('exit',await size(),await site.locator('[data-vto=cost]').isVisible())
   if(!await site.locator('[data-vto=cost]').isVisible()) throw Error('missing cost')
   await site.evaluate(()=>document.querySelector('video').parentElement.requestFullscreen())
@@ -157,8 +179,9 @@ try {
   }
   console.log('restored',await size())
   await verify('restored')
+  const restoredWidth = (await size())[0]
   windows(3)
-  await until(size,v=>v[0]>initial,'maximized stage')
+  await until(size,v=>v[0]>restoredWidth,'maximized stage')
   await verify('maximized')
   await main.evaluate(()=>{
     const pane = document.querySelector('.stage-pane')

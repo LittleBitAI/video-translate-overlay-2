@@ -287,6 +287,9 @@ pub trait Browser: Send + Sync {
     /// slot to change; the slot drops the departed page's identity when it next
     /// observes the generation.
     fn companion_page_started(&self) {}
+    fn main_page_started(&self) {}
+    fn main_document(&self) -> u64 { 0 }
+    fn study_action(&self, _main: bool, _account: Option<u64>, _document: u64, _binding: &CompanionBinding, _raw: &serde_json::Value) -> bool { false }
     /// The companion document generation current when a P28 command was
     /// invoked; the command carries it back to the slot.
     fn companion_document(&self) -> u64 {

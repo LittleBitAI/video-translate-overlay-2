@@ -2,6 +2,7 @@
      its progress and cost while the job runs, and its subtitles once it is ready. -->
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
+
   import { MediaQuery } from 'svelte/reactivity';
   import { inApp, request } from './api';
   import Nav from './Nav.svelte';
@@ -73,15 +74,18 @@
     return overlayState.cues.slice(start, start + 3);
   });
 
+
+
   const desktop = new MediaQuery('min-width: 768px');
+  let previousDesktop = true;
+  $effect(() => {
+    if (previousDesktop && !desktop.current && !readerState.open) railTab = 'summary';
+    previousDesktop = desktop.current;
+  });
 
   // A history selection made during subtitle loading belongs to this lecture.
   $effect(() => {
     if (railTab !== 'history' || readerState.open) return;
-    if (!desktop.current) {
-      railTab = 'summary';
-      return;
-    }
     const reader = railExplainer;
     if (overlayState?.ready && overlayState.videoKey && reader) untrack(() => reader.history());
   });
@@ -104,7 +108,7 @@
     }
     if (tab === 'explain') {
       if (readerState.open && readerState.mode !== 'history') return;
-      const selected = !inApp() && overlayState?.ready && overlayState.videoKey && railExplainer?.selectCurrent();
+      const selected = overlayState?.ready && overlayState.videoKey && railExplainer?.selectCurrent();
       if (!selected && readerState.open) railExplainer?.closePanel();
       railTab = 'explain';
       return;
@@ -266,7 +270,6 @@
           job={openedJob}
           docked={true}
           externalExplainer={railExplainer}
-          readerMode={readerState.mode}
           onjob={(j) => (stageJob = j)}
           onplaying={(p) => (playing = p)}
           onoverlay={(s) => (overlayState = s)}
@@ -328,7 +331,7 @@
         aria-label="학습 패널"
       >
         <div class="rail-tabs" role="tablist" aria-label="학습 도구">
-          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'summary'} onclick={() => switchTab('summary')}>강의 요약</button>
+          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'summary'} onclick={() => switchTab('summary')}>요약</button>
           <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'explain'} onclick={() => switchTab('explain')}>설명</button>
           <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'history'} onclick={() => switchTab('history')}>기록</button>
         </div>
@@ -346,7 +349,7 @@
         {/if}
 
         <div class="rail-body" class:hidden={readerState.open}>
-          <div class={activeTab !== 'summary' ? 'md:hidden' : ''}>
+          <div class={activeTab !== 'summary' ? 'hidden' : ''}>
             {#if stageJob && (stageJob.stage === 'ready' || playing)}
               {#key stageJob.video_key}
                 <Summary videoKey={stageJob.video_key} />
@@ -371,14 +374,14 @@
             {/if}
           </div>
 
-          <div class="max-md:hidden" class:hidden={activeTab !== 'explain'}>
+          <div class:hidden={activeTab !== 'explain'}>
             <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">자막 설명</h2>
-              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">{inApp() ? '영상 창에서 현재 자막을 선택해 설명을 확인하세요.' : '영상 우상단의 설명 버튼을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.'}</p>
+              <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">{inApp() ? '영상 창에서 현재 자막을 선택해 설명을 확인하세요.' : '설명 탭을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.'}</p>
             </div>
           </div>
 
-          <div class="max-md:hidden" class:hidden={activeTab !== 'history'}>
+          <div class:hidden={activeTab !== 'history'}>
             <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">설명 기록</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">자막이 준비되면 이 영상의 설명 기록을 불러옵니다.</p>
@@ -566,7 +569,7 @@
       margin-top: 16px;
     }
     .rail-tabs {
-      display: none;
+      padding: 4px 8px;
     }
     .rail-body {
       padding: 0 16px 24px;

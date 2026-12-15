@@ -71,12 +71,9 @@ const CSS = `
 @media (pointer: coarse) { .sub { pointer-events: auto; } }
 .bar { pointer-events: auto; align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .loose .bar { align-self: center; }
-button { font: inherit; font-size: 14px; padding: 6px 12px; border: 0; border-radius: 16px; background: #e53935;
+button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 16px; background: rgba(12,16,22,.85); min-height: 44px; border: 1px solid #ffffff30;
   color: #fff; cursor: pointer; flex: none; }
 button:disabled { background: #757575; cursor: default; }
-button[data-vto="explain"], button[data-vto="history"] { min-height: 44px; border-radius: 8px;
-  background: rgba(0, 0, 0, 0.72); border: 1px solid rgba(255, 255, 255, 0.35); }
-button[data-vto="explain"]:disabled { background: rgba(0, 0, 0, 0.4); color: rgba(255, 255, 255, 0.6); }
 .status { font-size: 13px; color: #fff; background: rgba(0, 0, 0, 0.6); padding: 3px 8px; border-radius: 4px;
   overflow-wrap: anywhere; min-width: 0; }
 .compact .bar { gap: 4px; }
@@ -116,20 +113,7 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
   status.dataset.vto = 'status';
   status.dataset.feature = 'job-progress';
   status.setAttribute('role', 'status');
-  // The app-owned companion's entries: a keyboard path to selection and history.
-  const explain = el('button') as HTMLButtonElement;
-  explain.dataset.vto = 'explain';
-  explain.dataset.feature = 'explain-selection';
-  explain.type = 'button';
-  explain.textContent = '자막 설명';
-  explain.hidden = true;
-  const history = el('button') as HTMLButtonElement;
-  history.dataset.vto = 'history';
-  history.dataset.feature = 'explain-history';
-  history.type = 'button';
-  history.textContent = '설명 기록';
-  history.hidden = true;
-  bar.append(cost, button, fullscreen, explain, history, status);
+  bar.append(cost, button, fullscreen, status);
   root.append(bar, sub);
   shadow.append(root);
 
@@ -246,12 +230,16 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
       page: playbackPage,
       ...(action ? { action } : {}),
     };
-    const signature = JSON.stringify(body);
+    const signature = JSON.stringify([body, Math.floor(video.currentTime * 4), Math.round(video.duration * 1000)]);
     if (!force && signature === lastSignature && performance.now() - lastReportAt < REPORT_MS) return;
     lastSignature = signature;
     lastReportAt = performance.now();
     const mine = ++reportSeq;
-    request('POST', '/player/report', body)
+    request('POST', '/player/report', {
+      ...body, report_seq: mine,
+      position_ms: Math.round(video.currentTime * 1000),
+      duration_ms: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : null,
+    })
       .then((r) => {
         if (destroyed || mine !== reportSeq) return;
         // A refused or missing report is not the page's retirement: before the
@@ -282,7 +270,9 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     // Pass it on to deeper frames; only the player this companion captured acts.
     document.querySelectorAll('iframe').forEach((f) => f.contentWindow?.postMessage(e.data, '*'));
     if (m.player !== playerId || m.navigation !== navigation) return;
-    if (m.action === 'pause') {
+    if (m.action === 'seek' && Number.isSafeInteger(m.position_ms) && m.position_ms >= 0 && m.position_ms <= video.duration * 1000) {
+      video.currentTime = m.position_ms / 1000;
+    } else if (m.action === 'pause') {
       wasPlaying = !video.paused;
       playbackReading = Number.isSafeInteger(m.reading) && m.reading > 0 ? m.reading : null;
       playbackPage = typeof m.page === 'string' && m.page ? m.page : null;
@@ -296,8 +286,6 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     report(undefined, true);
   };
   window.addEventListener('message', onPlayback);
-  explain.addEventListener('click', () => report('open_select', true));
-  history.addEventListener('click', () => report('open_history', true));
 
   // Touch: two taps on the displayed subtitle open the app-owned reader with
   // this cue frozen and the player paused. A single tap is left to the player,
@@ -339,9 +327,6 @@ export function mountOverlay({ video, pageUrl, title, mediaUrl, request }: Overl
     // The companion draws the band itself once it is ready; the page keeps the
     // element laid out (visibility, not display) so its reported box stays right.
     sub.style.visibility = overlaySubtitles ? '' : 'hidden';
-    explain.hidden = !ready;
-    history.hidden = !ready;
-    explain.disabled = !cue;
     return { ad, cue, changed };
   }
 

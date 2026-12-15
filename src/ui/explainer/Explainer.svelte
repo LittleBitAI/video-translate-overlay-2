@@ -1,10 +1,9 @@
 <!-- The shared subtitle-explanation reader (docs/design/subtitle-reader.md).
      A host gives it P23-P26 requests, the cue list with the digest P8 served,
      and a player it can pause and resume. Selection, history, follow-ups,
-     costs and visual state live here; the watch screen (dock="rail") and the
-     companion (dock="overlay") both mount this one component. -->
+     costs and visual state live here. Watch mounts it in the study rail. -->
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
@@ -19,14 +18,12 @@
     host,
     terms = false,
     dock = 'overlay',
-    companion = false,
     onclosed = () => {},
     onstate = () => {},
   }: {
     host: ExplainerHost;
     terms?: boolean;
     dock?: 'overlay' | 'rail';
-    companion?: boolean;
     onclosed?: () => void;
     onstate?: (state: { open: boolean; mode: Mode; expanded: boolean }) => void;
   } = $props();
@@ -57,7 +54,6 @@
   let panel = $state<HTMLElement>();
   let closeButton = $state<HTMLButtonElement>();
   let sheetExpanded = $state(true);
-  let selectText = $state<HTMLTextAreaElement>();
   /** Touch selection: tapping one term explains it; phrase mode picks a range first. */
   let phraseMode = $state(false);
   let phraseAnchor = $state(-1);
@@ -65,7 +61,6 @@
   let phraseEnd = $state(0);
   /** Web token chip selection in select mode, synced alongside #vto-keyboard-cue. */
   let pickedTokenIndices = $state<number[]>([]);
-  let textareaSelection = $state<{ start: number; end: number } | null>(null);
 
   const tokens = $derived.by(() => termTokens(keyboardCue?.text_ko ?? ''));
   const phrase = $derived.by(() => {
@@ -80,7 +75,7 @@
     const end = Math.max(...picked.map((t) => t.end));
     return end > start ? { start, end } : null;
   });
-  const pickedRange = $derived(textareaSelection ?? chipSelection);
+  const pickedRange = $derived(chipSelection);
   const activeSelectPreview = $derived(pickedRange
     ? keyboardCue?.text_ko.slice(pickedRange.start, pickedRange.end) : '');
 
@@ -89,7 +84,7 @@
   let media: MediaQueryList | undefined;
   const onMedia = (e: MediaQueryListEvent) => (wide = e.matches);
   if (typeof window !== 'undefined') {
-    media = window.matchMedia('(min-width: 768px) and (min-aspect-ratio: 1/1)');
+    media = window.matchMedia(untrack(() => dock) === 'rail' ? '(min-width: 768px)' : '(min-width: 768px) and (min-aspect-ratio: 1/1)');
     wide = media.matches;
     media.addEventListener('change', onMedia);
   }
@@ -107,12 +102,6 @@
   const cueTime = $derived.by(() => {
     if (!view) return selection ? timestamp(selection.cue.start_ms) : '';
     return timestamp(host.cueStart(view.conversation.cue_seq));
-  });
-
-  /** Rows for the keyboard-selectable cue: enough to read it without a scroll bar. */
-  const keyboardRows = $derived.by(() => {
-    const length = keyboardCue?.text_ko.length ?? 0;
-    return Math.max(1, Math.min(4, Math.ceil(length / 28)));
   });
 
   /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
@@ -138,7 +127,6 @@
     phraseStart = 0;
     phraseEnd = 0;
     pickedTokenIndices = [];
-    textareaSelection = null;
   }
 
   function openReader(which: Mode): void {
@@ -427,18 +415,18 @@
     });
   }
 
-  /** A readonly textarea reports UTF-16 offsets directly, and Shift+arrows select in it. */
-  function picked(): { start: number; end: number } | null {
-    const el = selectText;
-    if (!el) return null;
-    const start = Math.min(el.selectionStart ?? 0, el.selectionEnd ?? 0);
-    const end = Math.max(el.selectionStart ?? 0, el.selectionEnd ?? 0);
-    return start === end ? null : { start, end };
-  }
-
-  function syncTextarea(): void {
-    textareaSelection = picked();
-    if (textareaSelection) pickedTokenIndices = [];
+  function chipKey(e: KeyboardEvent, index: number) {
+    if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+    e.preventDefault();
+    const next = index + (e.key === 'ArrowRight' ? 1 : -1);
+    if (!tokens[next]) return;
+    if (e.shiftKey) {
+      if (phraseAnchor < 0) phraseAnchor = index;
+      const first = Math.min(phraseAnchor, next);
+      pickedTokenIndices = Array.from({ length: Math.abs(next - phraseAnchor) + 1 }, (_, i) => first + i);
+    } else phraseAnchor = -1;
+    const node = e.currentTarget as HTMLButtonElement;
+    (node.parentElement?.children[next] as HTMLButtonElement)?.focus();
   }
 
   function toggleChip(index: number): void {
@@ -447,8 +435,6 @@
     } else {
       pickedTokenIndices = [...pickedTokenIndices, index].sort((a, b) => a - b);
     }
-    selectText?.setSelectionRange(0, 0);
-    textareaSelection = null;
   }
 
   function explainPicked(): void {
@@ -506,10 +492,6 @@
     close(false);
   }
 
-  export function desktopExpanded(): boolean | undefined {
-    return open && wide ? sheetExpanded : undefined;
-  }
-
   export function toggleSheet(): void {
     sheetExpanded = !sheetExpanded;
   }
@@ -526,8 +508,8 @@
 <svelte:window onkeydown={escape} />
 
 {#snippet readerContent()}
-  <header class="vto-reader-head" class:companion-head={companion}>
-    {#if companion || !wide}
+  <header class="vto-reader-head">
+    {#if dock === 'rail' || !wide}
       <button
         type="button"
         class={dock === 'rail' ? 'vto-rail-toggle' : 'vto-sheet-handle'}
@@ -548,12 +530,12 @@
         {#if list && (wide || sheetExpanded)}
           <p class="vto-count-meta">최근 설명 {list.length}개</p>
         {/if}
-      {:else if view && (companion || wide || sheetExpanded)}
+      {:else if view && (wide || sheetExpanded)}
         <p class="vto-selected" data-feature="explanation-selection">
           <span class="vto-quote">“{view.conversation.selected_text}”</span>
           {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
         </p>
-      {:else if keyboardCue && (companion || wide || sheetExpanded)}
+      {:else if keyboardCue && (wide || sheetExpanded)}
         <p class="vto-selected" data-feature="explanation-selection">
           <span class="vto-quote">“{selection ? selection.cue.text_ko.slice(selection.start, selection.end) : keyboardCue.text_ko}”</span>
           <span class="vto-time">{timestamp(keyboardCue.start_ms)}</span>
@@ -638,29 +620,17 @@
               ? '설명할 낱말을 눌러 고른 뒤 아래 버튼을 누르세요. Shift+방향키로도 선택할 수 있습니다.'
               : '설명할 낱말을 탭해 선택하세요.'}
           </p>
-          <div class="vto-cue-selector" role="group" aria-label="자막 낱말 선택">
+          <div id="vto-keyboard-cue" data-feature="explanation-keyboard-selection" class="vto-cue-selector" role="group" aria-label="자막 낱말 선택">
             {#each tokens as token, index (index)}
               <button
                 type="button"
                 class="vto-cue-token"
                 aria-pressed={pickedTokenIndices.includes(index)}
+                onkeydown={(e) => chipKey(e, index)}
                 onclick={() => toggleChip(index)}
               >{token.text}</button>
             {/each}
           </div>
-          <label class="sr-only" for="vto-keyboard-cue">자막 원문 선택</label>
-          <textarea
-            id="vto-keyboard-cue"
-            bind:this={selectText}
-            class="vto-keyboard-cue"
-            data-feature="explanation-keyboard-selection"
-            readonly
-            rows={keyboardRows}
-            value={keyboardCue?.text_ko ?? ''}
-            onselect={syncTextarea}
-            onkeyup={syncTextarea}
-            onmouseup={syncTextarea}
-          ></textarea>
           <p class="vto-selection-preview">
             {activeSelectPreview ? `선택한 표현: “${activeSelectPreview}”` : '낱말을 선택하거나 자막 전체 설명을 누르세요.'}
           </p>
@@ -715,7 +685,7 @@
     </div>
   {/if}
 
-  {#if dock === 'rail' || sheetExpanded || companion}
+  {#if dock === 'rail' || sheetExpanded}
     <div class="vto-reader-dock">
       {#if mode === 'conversation' && view}
         <form
@@ -777,7 +747,7 @@
       aria-label="자막 설명"
       data-feature="explanation-reader"
     >
-      <section bind:this={panel} class="vto-reader" class:companion-shell={companion} class:sheet={!wide} class:collapsed={!sheetExpanded && (companion || !wide)}>
+      <section bind:this={panel} class="vto-reader" class:sheet={!wide} class:collapsed={!sheetExpanded && (!wide)}>
         {@render readerContent()}
       </section>
     </div>
@@ -818,15 +788,6 @@
     color: var(--ink, #f2f4f7);
     pointer-events: auto;
     overflow: hidden;
-  }
-  .vto-reader.companion-shell:not(.sheet) {
-    left: 0;
-    width: min(100%, 720px);
-    margin-inline: auto;
-    border-right: 1px solid var(--border);
-  }
-  .vto-reader.companion-shell.collapsed {
-    top: auto;
   }
   .vto-reader.sheet {
     top: auto;
@@ -881,9 +842,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
-    min-height: 38px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
     border-radius: 8px;
     border: 1px solid var(--primary-border, rgba(79, 140, 255, 0.50));
     background: var(--primary-soft, rgba(79, 140, 255, 0.16));
@@ -1069,21 +1030,6 @@
     border-color: var(--primary, #4f8cff);
     color: var(--ink, #f2f4f7);
     box-shadow: inset 0 0 0 1px var(--primary, #4f8cff);
-  }
-  .vto-keyboard-cue {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    padding: 8px 12px;
-    border: 1px solid var(--border, rgba(242, 244, 247, 0.13));
-    border-radius: 10px;
-    background: var(--surface, #111418);
-    color: var(--ink-2, #c5cdd9);
-    font: inherit;
-    font-size: 14px;
-    line-height: 1.5;
-    resize: none;
-    overflow-y: auto;
   }
   .vto-selection-preview {
     margin: 0;

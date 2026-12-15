@@ -43,9 +43,9 @@ test('a ready video offers 요약; pressing it shows the loading state, then the
   let answer: ((a: Answer) => void) | undefined;
   serve((c) => (c.method === 'GET' ? [404, { error: 'no_summary' }] : new Promise((r) => (answer = r))));
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
   expect(features(s1)).toContain('video-summary');
-  button(s1, '요약').click();
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(button(s1, '요약하는 중').disabled).toBe(true));
   expect(section(s1).getAttribute('aria-busy')).toBe('true');
   expect(text($(section(s1), '[role="status"]')!)).toContain('화면을 떠나도 요약은 저장되고');
@@ -64,7 +64,7 @@ test('a stored summary is shown on opening, with no POST', async () => {
   const s1 = open('/');
   await vi.waitFor(() => expect(text(section(s1))).toContain('어텐션을 설명합니다.'));
   expect(summaryCalls().every((c) => c.method === 'GET')).toBe(true);
-  expect(() => button(s1, '요약')).toThrow();
+  expect(() => button(section(s1), '요약')).toThrow();
 });
 
 // The property: 요약 is offered exactly when the video's subtitles play, whatever the latest job's stage.
@@ -107,8 +107,8 @@ test.each([
   await vi.waitFor(() => expect(status()).toContain('12.5원'));
   await vi.waitFor(() => expect(summaryCalls().map((c) => c.method)).toEqual(['GET']));
   lookedUp([404, { error: 'no_summary' }]);
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
-  button(s1, '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(text(section(s1))).toContain('요약 비용 3.2원'));
   await vi.waitFor(() => expect(status()).toContain('15.7원'), { timeout: 3_000 });
 });
@@ -125,10 +125,10 @@ test('a reply that breaks a rule shows the error with 다시 시도, which asks 
   const replies: Answer[] = [[502, { error: 'summary_invalid', message: '요약 답이 규칙에 맞지 않아 저장하지 않았습니다. 다시 시도해 주세요.' }], [200, MADE]];
   serve((c) => (c.method === 'GET' ? [404, { error: 'no_summary' }] : replies.shift()!));
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
-  button(s1, '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(text($(section(s1), '[role="alert"]')!)).toContain('요약 답이 규칙에 맞지 않아 저장하지 않았습니다.'));
-  expect(button(s1, '요약').disabled).toBe(false);
+  expect(button(section(s1), '요약').disabled).toBe(false);
   button(s1, '다시 시도').click();
   await vi.waitFor(() => expect(text(section(s1))).toContain('어텐션을 설명합니다.'));
   expect($(section(s1), '[role="alert"]')).toBeNull();
@@ -158,8 +158,8 @@ test('a reply that arrives after the screen was left is dropped there and shown 
     return new Promise((r) => (answer = (a) => { stored = true; r(a); }));
   });
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
-  button(s1, '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(answer).toBeTruthy());
   go('/library');
   flushSync();
@@ -199,8 +199,8 @@ test.each([
     }));
   });
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, before ? '다시 요약' : '요약')).toBeTruthy());
-  button(s1, before ? '다시 요약' : '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), before ? '다시 요약' : '요약')).toBeTruthy());
+  button(section(s1), before ? '다시 요약' : '요약').click();
   await vi.waitFor(() => expect(release).toBeTruthy());
   go('/library');
   flushSync();
@@ -243,8 +243,8 @@ test.each([
     return new Promise((r) => (release = () => { stored = MADE; release = undefined; r([200, MADE]); }));
   });
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
-  button(s1, '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(release).toBeTruthy());
   go('/library');
   flushSync();
@@ -263,8 +263,8 @@ test.each([
 test('without a key, the error says to add one in the settings', async () => {
   serve((c) => (c.method === 'GET' ? [404, {}] : [428, { error: 'no_key' }]));
   const s1 = open('/');
-  await vi.waitFor(() => expect(button(s1, '요약')).toBeTruthy());
-  button(s1, '요약').click();
+  await vi.waitFor(() => expect(button(section(s1), '요약')).toBeTruthy());
+  button(section(s1), '요약').click();
   await vi.waitFor(() => expect(text($(section(s1), '[role="alert"]')!)).toContain('설정에서 Gemini 개인키를 넣어 주세요'));
 });
 
@@ -282,14 +282,14 @@ test.each([['설명', '요약'], ['기록', '다시 요약']])('a phone without 
   });
   const root = open('/');
   await vi.waitFor(() => expect($(root, '[role="tablist"]')).toBeTruthy());
-  if (ready) await vi.waitFor(() => expect(button(root, action)).toBeTruthy());
+  if (ready) await vi.waitFor(() => expect(button(section(root), action)).toBeTruthy());
   const choice = button($(root, '[role="tablist"]')!, tab);
   choice.click();
   await vi.waitFor(() => expect(choice.getAttribute('aria-selected')).toBe('true'));
   expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
   await page.viewport(375, 812);
   ready = true;
-  await vi.waitFor(() => expect(button(root, action).getBoundingClientRect().width).toBeGreaterThan(0), { timeout: 4000 });
-  button(root, action).click();
+  await vi.waitFor(() => expect(button(section(root), action).getBoundingClientRect().width).toBeGreaterThan(0), { timeout: 4000 });
+  button(section(root), action).click();
   await vi.waitFor(() => expect(summaryCalls().filter(c => c.method === 'POST')).toHaveLength(1));
 });

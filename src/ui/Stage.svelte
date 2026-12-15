@@ -32,7 +32,7 @@
   import Overlay, { type EmbedPlayer, type ExplainerRef, type Job, type OverlayState } from './Overlay.svelte';
 
   let {
-    url, owner, job, docked = false, externalExplainer = null, readerMode = 'select',
+    url, owner, job, docked = false, externalExplainer = null,
     onjob, onplaying, onoverlay, onmeta,
   }: {
     url: string;
@@ -40,7 +40,6 @@
     job?: Job | null;
     docked?: boolean;
     externalExplainer?: ExplainerRef | null;
-    readerMode?: 'select' | 'history' | 'conversation';
     onjob?: (job: Job | null) => void;
     onplaying?: (playing: boolean) => void;
     onoverlay?: (state: OverlayState) => void;
@@ -101,6 +100,7 @@
   }
 
   const shown = $derived(stageKind(url));
+  let overlayRef = $state<{ seekNative(ms: number): void }>();
   let timeMs = $state(0);
   // A manual play followed by pause supersedes the reader's earlier pause.
   let playEpoch = $state(0);
@@ -175,6 +175,7 @@
 
   /** Seek playback when a cue card in the lecture script dock is clicked. */
   export function seek(ms: number) {
+    if (inApp()) return overlayRef?.seekNative(ms);
     if (!canSeek) return;
     if (video) {
       video.currentTime = ms / 1000;
@@ -245,6 +246,9 @@
   </div>
 
   <Overlay
+    bind:this={overlayRef}
+    {owner}
+    onclock={(time, duration, name) => { timeMs = time; durationMs = duration; title = name; }}
     pageUrl={url}
     {title}
     mediaUrl={shown.kind === 'video' ? url : null}
@@ -260,7 +264,6 @@
     initial={job}
     {docked}
     {externalExplainer}
-    {readerMode}
     {onjob}
     {onplaying}
     {onoverlay}

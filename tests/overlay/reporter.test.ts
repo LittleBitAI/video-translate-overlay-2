@@ -26,7 +26,7 @@ function lecture() {
   onTestFinished(() => (document.body.innerHTML = ''));
 }
 
-test.each(['interval', 'pause', 'play', 'explain', 'history', 'double tap', 'gap end', 'gap start', 'ad start', 'ad end'])(
+test.each(['interval', 'pause', 'play', 'double tap', 'gap end', 'gap start', 'ad start', 'ad end'])(
   'between ticks the reported cue and box describe the same frame: %s', async (trigger) => {
     await page.viewport(1280, 720);
     lecture();
@@ -66,8 +66,6 @@ test.each(['interval', 'pause', 'play', 'explain', 'history', 'double tap', 'gap
       for (let i = 0; i < 2; i++) window.dispatchEvent(new PointerEvent('pointerdown', {
         pointerType: 'touch', isPrimary: true, clientX: box.left + 5, clientY: box.top + 5,
       }));
-    } else if (trigger === 'explain' || trigger === 'history') {
-      root.querySelector<HTMLButtonElement>(`[data-vto="${trigger}"]`)!.click();
     } else {
       vi.advanceTimersByTime(50);
     }

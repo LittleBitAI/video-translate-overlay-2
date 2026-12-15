@@ -105,7 +105,7 @@ function youtubeStage() {
         player.addEventListener('onError', restrict);
         attached = player;
       }
-      const error = document.querySelector('.ytp-error-content-wrap, .ytp-error')?.textContent ?? '';
+      const error = document.querySelector('.ytp-error-content-wrap, .ytp-error, .ytp-error-content, .ytp-error-screen, [class*="ErrorScreen"]')?.textContent ?? document.body.innerText.match(/(?:오류|Error)\s*(?:101|150|153)\b/i)?.[0] ?? '';
       const code = /\b(101|150|153)\b/.exec(error);
       if (code) restrict(Number(code[1]));
       if (player?.getPlayerResponse?.()?.playabilityStatus?.playableInEmbed === false) restrict(101);
@@ -119,7 +119,10 @@ function youtubeStage() {
       #movie_player, #movie_player *, [data-vto="overlay"] { visibility: visible !important; }
       #movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important;
         height: 100dvh !important; z-index: 2147483646 !important; background: black; }
-      #movie_player video { inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain; }
+      #movie_player .html5-video-container, #movie_player video {
+        position: absolute !important; inset: 0 !important; width: 100vw !important;
+        height: 100dvh !important; object-fit: contain !important;
+      }
     `;
     document.head.append(style);
   }
