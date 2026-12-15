@@ -11,6 +11,8 @@ try {
     "<!-- vto-approved:v1 -->`n## Features`nPrepared notes." | Set-Content "$sandbox/docs/releases/0.1.7.md" -Encoding utf8NoBOM
     $output = "$sandbox/artifacts/releases/0.1.7"
     New-Item -ItemType Directory -Path $output -Force | Out-Null
+    $env:CARGO_TARGET_DIR = "$sandbox/artifacts/target"
+    $env:CARGO_BUILD_TARGET = $null
     function cargo { throw 'Unexpected build invocation' }
     $cases = 0
     foreach ($platform in @('android', 'windows', 'both')) {
@@ -36,6 +38,44 @@ try {
         if ($failure -ne 'Build boundary reached' -or !(Test-Path -LiteralPath $output -PathType Container) -or @(Get-ChildItem -LiteralPath $output -Force).Count -ne 0) { throw "fresh_candidate_reaches_build: $state failed with $failure" }
     }
     Write-Output 'fresh_candidate_reaches_build: PASS (empty and absent output directories; build boundary stubbed)'
+
+    # Use the shell binary as a versioned stand-in for the Windows installer.
+    $env:RELEASE_PLATFORM = 'windows'
+    $env:RELEASE_VERSION = [regex]::Match((Get-Item "$PSHOME/pwsh.exe").VersionInfo.ProductVersion, '^\d+\.\d+\.\d+').Value
+    $env:RELEASE_TAURI_CONFIG = "$sandbox/release config.json"
+    $env:RELEASE_NOTES_FILE = "$sandbox/approved notes.md"
+    $env:VTO_GOOGLE_DESKTOP_CLIENT_JSON = "$sandbox/package.json"
+    $env:LIBCLANG_PATH = $sandbox
+    @{version=$env:RELEASE_VERSION} | ConvertTo-Json | Set-Content $env:RELEASE_TAURI_CONFIG -Encoding utf8NoBOM
+    $body = "<!-- vto-approved:v1 -->`n`n## Features`n`n- Café`n"
+    [IO.File]::WriteAllText($env:RELEASE_NOTES_FILE, $body)
+    'artifacts/' | Set-Content .gitignore -Encoding utf8NoBOM
+    git init -q
+    if ($LASTEXITCODE) { throw 'Sandbox initialization failed' }
+    git -c core.autocrlf=false add .
+    git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm fixture
+    if ($LASTEXITCODE) { throw 'Sandbox commit failed' }
+    function npm.cmd { }
+    function cargo {
+        if (($args -join ' ') -cne "tauri build --features app --bundles nsis -c $env:RELEASE_TAURI_CONFIG -- --no-default-features") { throw "Unexpected Tauri arguments: $args" }
+        $bundle = "$env:CARGO_TARGET_DIR/release/bundle/nsis"
+        New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+        Copy-Item "$PSHOME/pwsh.exe" "$bundle/video-translate-overlay_${env:RELEASE_VERSION}_x64-setup.exe"
+    }
+    foreach ($invalid in @("`u{feff}$body", $body.Replace("`n", "`r`n"))) {
+        [IO.File]::WriteAllText($env:RELEASE_NOTES_FILE, $invalid)
+        $failure = $null
+        try { & "$sandbox/scripts/package-release.ps1" -Prepare } catch { $failure = $_.Exception.Message }
+        if ($failure -notlike 'Expected UTF-8 notes*') { throw "Invalid notes encoding was not rejected: $failure" }
+    }
+    [IO.File]::WriteAllText($env:RELEASE_NOTES_FILE, $body)
+    & "$sandbox/scripts/package-release.ps1" -Prepare
+    $candidate = "$sandbox/artifacts/releases/$env:RELEASE_VERSION"
+    $manifest = Get-Content "$candidate/manifest.json" -Raw | ConvertFrom-Json
+    $hash = (Get-FileHash $env:RELEASE_NOTES_FILE).Hash.ToLowerInvariant()
+    if ($manifest.version -ne $env:RELEASE_VERSION -or $manifest.source_commit -ne (git rev-parse HEAD) -or $manifest.dirty -isnot [bool] -or $manifest.dirty -or (git status --porcelain)) { throw 'Unexpected release version or checkout state' }
+    if ($manifest.notes_sha256 -cne $hash -or (Get-FileHash "$candidate/release-notes.md").Hash -ne $hash) { throw 'Release notes or hash changed' }
+    Write-Output 'prepare: PASS (injected version, Tauri config, exact notes and SHA-256, dirty: false; builds stubbed)'
 } finally {
     Set-Location $originalLocation
     $resolved = [IO.Path]::GetFullPath($sandbox)

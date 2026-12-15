@@ -15,6 +15,21 @@ fn select_values(values: Vec<Value>, p: &str) -> Result<Option<Update>, String> 
     select(&serde_json::to_vec(&values).unwrap(), "0.1.6", p)
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn installed_release_is_reported_without_another_update_prompt() {
+    let dir = std::env::temp_dir().join(format!("vto-update-{}-installed", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let current = env!("RELEASE_VERSION");
+    let fixture = dir.join("update-fixture.json");
+    std::fs::write(&fixture, serde_json::to_vec(&[release(current)]).unwrap()).unwrap();
+    let reply = Checker::default().check(&dir, true).unwrap();
+    std::fs::remove_file(fixture).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    assert_eq!(reply["installed_version"], current);
+    assert!(reply["update"].is_null());
+}
+
 #[test]
 fn mac_updates_require_the_exact_architecture_asset_and_ios_has_no_installable_github_asset() {
     for platform in ["macos-arm64", "macos-x64"] {

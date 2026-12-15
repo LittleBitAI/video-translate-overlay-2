@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 pub const REPOSITORY: &str = "LittleBitAI/video-translate-overlay-2";
 pub const SOURCE: &str = "https://api.github.com/repos/LittleBitAI/video-translate-overlay-2/releases?per_page=100";
+const INSTALLED_VERSION: &str = env!("RELEASE_VERSION");
 const APPROVED: &str = "<!-- vto-approved:v1 -->";
 const MAX_METADATA: usize = 512 * 1024;
 const COOLDOWN: Duration = Duration::from_secs(60);
@@ -101,9 +102,9 @@ pub fn select(bytes: &[u8], installed: &str, platform: &str) -> Result<Option<Up
 fn fetch(data: &Path) -> Result<Option<Update>, String> {
     // Test overrides are private debug-build files, never environment-controlled in a release.
     #[cfg(debug_assertions)]
-    let installed = std::fs::read_to_string(data.join("update-installed.txt")).unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into());
+    let installed = std::fs::read_to_string(data.join("update-installed.txt")).unwrap_or_else(|_| INSTALLED_VERSION.into());
     #[cfg(not(debug_assertions))]
-    let installed = env!("CARGO_PKG_VERSION");
+    let installed = INSTALLED_VERSION;
     #[cfg(debug_assertions)]
     if let Ok(bytes) = std::fs::read(data.join("update-fixture.json")) {
         return select(&bytes, installed.trim(), platform());
@@ -167,7 +168,7 @@ impl Checker {
         match state.result.as_ref() {
             Some(Ok(update)) => {
                 let visible = update.as_ref().filter(|u| manual || !dismissed(data, &u.version));
-                Ok(json!({"installed_version":env!("CARGO_PKG_VERSION"), "platform":platform(), "update":visible, "dismissed":update.is_some() && visible.is_none()}))
+                Ok(json!({"installed_version":INSTALLED_VERSION, "platform":platform(), "update":visible, "dismissed":update.is_some() && visible.is_none()}))
             }
             _ => Err(err(503, "update_check_failed", "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.")),
         }
