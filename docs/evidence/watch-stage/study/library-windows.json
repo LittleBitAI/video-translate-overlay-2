@@ -1,0 +1,45 @@
+{
+  "head": "51ce285b00cd4b47f2a1472d6788a51481de49b9",
+  "os": "10.0.26200",
+  "node": "v24.18.0",
+  "time": "2026-12-15T23:22:17.525Z",
+  "sha256": "d8d1985056eb6da1b0eac862618a3ac44fbc20ceec7fbce40a031753a5c71fef",
+  "starts": [
+    {
+      "build": "51ce285b00cd4b47f2a1472d6788a51481de49b9",
+      "profile": "d626ed50332313a0d88ccf7867b033f8f4fff8ae9c2d30d1e80a5fca6f07662e",
+      "browser": "159.0.4402.55"
+    },
+    {
+      "build": "51ce285b00cd4b47f2a1472d6788a51481de49b9",
+      "profile": "d626ed50332313a0d88ccf7867b033f8f4fff8ae9c2d30d1e80a5fca6f07662e",
+      "browser": "159.0.4402.55"
+    }
+  ],
+  "observations": [
+    {
+      "id": "saved-reuse",
+      "expected": "Saved subtitles retain their times and cost without a translation request"
+    },
+    {
+      "id": "restart",
+      "expected": "Playlist names, order and memberships survive a process restart"
+    },
+    {
+      "id": "cancel-delete",
+      "expected": "Cancelling named permanent deletion preserves the saved translation"
+    },
+    {
+      "id": "delete",
+      "expected": "Confirmed deletion removes the video from every playlist and preserves unrelated data"
+    },
+    {
+      "id": "playlist-retention",
+      "expected": "Removing a playlist preserves its saved translations and other playlists"
+    },
+    {
+      "id": "manual-link",
+      "expected": "Opening an untranslated playlist entry leaves translation unstarted"
+    }
+  ]
+}

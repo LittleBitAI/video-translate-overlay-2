@@ -1,0 +1,9 @@
+[2026-12-15 22:56:29.1789965 +00:00:00] [vto] diagnostics initialized
+saved-reuse Saved subtitles retain their times and cost without a translation request
+[2026-12-15 22:56:34.9465348 +00:00:00] [vto] diagnostics initialized
+restart Playlist names, order and memberships survive a process restart
+cancel-delete Cancelling named permanent deletion preserves the saved translation
+delete Confirmed deletion removes the video from every playlist and preserves unrelated data
+playlist-retention Removing a playlist preserves its saved translations and other playlists
+manual-link Opening an untranslated playlist entry leaves translation unstarted
+PASS library-windows 6/6 d50ba38835af7379c47d5946fd4ea79b9f96d5a6

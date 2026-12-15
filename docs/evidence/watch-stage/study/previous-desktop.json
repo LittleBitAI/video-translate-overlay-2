@@ -1,0 +1,179 @@
+{
+  "head": "d50ba38835af7379c47d5946fd4ea79b9f96d5a6",
+  "timestamp": "2026-12-15T22:54:31.413Z",
+  "os": "win32 10.0.26200",
+  "node": "v24.18.0",
+  "executable": "video-translate-overlay.exe",
+  "sha256": "03bd821c549e20127ebe4d8ad5d1614a3c8002cadc26dc80f7b33312e36fd690",
+  "placements": [
+    {
+      "label": "opened",
+      "header": 396,
+      "rawTop": 413,
+      "scroll": 0,
+      "dpr": 1,
+      "box": [
+        17,
+        413,
+        595,
+        333.8125
+      ],
+      "child": [
+        17,
+        413,
+        595,
+        333
+      ],
+      "windows": 1
+    },
+    {
+      "label": "restored",
+      "header": 396,
+      "rawTop": 413,
+      "scroll": 0,
+      "dpr": 1,
+      "box": [
+        17,
+        413,
+        545.546875,
+        305.984375
+      ],
+      "child": [
+        17,
+        413,
+        545,
+        305
+      ],
+      "windows": 1
+    },
+    {
+      "label": "maximized",
+      "header": 396,
+      "rawTop": 413,
+      "scroll": 0,
+      "dpr": 1,
+      "box": [
+        17,
+        413,
+        1002.4375,
+        562.984375
+      ],
+      "child": [
+        17,
+        413,
+        1002,
+        562
+      ],
+      "windows": 1
+    },
+    {
+      "label": "scrolled",
+      "header": 396,
+      "rawTop": 323,
+      "scroll": 90,
+      "dpr": 1,
+      "box": [
+        17,
+        396,
+        1002.4375,
+        489.984375
+      ],
+      "child": [
+        17,
+        396,
+        1002,
+        489
+      ],
+      "windows": 1
+    }
+  ],
+  "checks": [
+    "main page",
+    "disposable app profile",
+    "site page",
+    "overlay",
+    "cost",
+    "companion",
+    "live script",
+    "native seek",
+    "rewound script",
+    "band pause",
+    "rail handoff",
+    "Return resumes",
+    "clock",
+    "fullscreen",
+    "scaled companion subtitle",
+    "restored",
+    "player fullscreen",
+    "player restored",
+    "player cost restored",
+    "/library",
+    "/preferences",
+    "/",
+    "maximized stage",
+    "pane clipping",
+    "fixture deletion",
+    "clean exit"
+  ],
+  "routes": [
+    {
+      "route": "/library",
+      "size": [
+        545,
+        305,
+        1,
+        true,
+        false
+      ]
+    },
+    {
+      "route": "/preferences",
+      "size": [
+        545,
+        305,
+        1,
+        true,
+        false
+      ]
+    },
+    {
+      "route": "/",
+      "size": [
+        545,
+        305,
+        1,
+        false,
+        false
+      ]
+    }
+  ],
+  "browser": "158.0.4370.61",
+  "build": "d50ba38835af7379c47d5946fd4ea79b9f96d5a6",
+  "profile": "4df1bf85c4915f28ea37e3ec9d6c71220581e256b4830fdac59150641c8731d8",
+  "cost": "12.5원",
+  "settingsDenied": [
+    "site",
+    "companion"
+  ],
+  "clock": 0.486871,
+  "fullscreen": [
+    1920,
+    1080,
+    1,
+    false,
+    true
+  ],
+  "fontPx": 57.6,
+  "playerFullscreen": [
+    1920,
+    1080,
+    1,
+    false,
+    true
+  ],
+  "job": {
+    "stage": "ready",
+    "cost": 12.5,
+    "videoKeyMatches": true
+  }
+}
