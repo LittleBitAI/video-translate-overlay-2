@@ -59,10 +59,15 @@ test.each(['native', 'broadcast'].flatMap(source => [
     for (let i = 0; i < 2; i++) window.dispatchEvent(new CustomEvent('vto-video-deleted', {detail:video.video_key}));
   } else {
     const channel = new BroadcastChannel('vto-library');
-    onTestFinished(() => channel.close());
+    // Same-context recipients receive each message in creation order. This
+    // last listener confirms both views saw both events while still busy.
+    const last = new BroadcastChannel('vto-library');
+    onTestFinished(() => { last.close(); channel.close(); });
+    let delivered = 0;
+    last.onmessage = () => delivered++;
     channel.postMessage(video.video_key); channel.postMessage(video.video_key);
+    await vi.waitFor(() => expect(delivered).toBe(2));
   }
-  await new Promise(resolve => setTimeout(resolve, 50));
   expect(calls.filter(c => c.method === 'GET' && c.path === '/library/data')).toHaveLength(2);
   finishMutation!();
   await vi.waitFor(() => expect($(root, 'li[data-video-key="saved"]')).toBeNull());
