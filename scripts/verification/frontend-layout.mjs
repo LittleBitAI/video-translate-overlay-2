@@ -181,7 +181,8 @@ async function exercise(page, label, geometry) {
     const header = grade.boxes['[data-app-header]'];
     const brand = grade.boxes['.rail-brand'];
     check(label + ' scrolled past toolbar', true, grade.boxes['.lib-toolbar'].y < 0);
-    check(label + ' brand under menu', header.y + header.height, brand.y);
+    // At the end of the document scroll offsets round to whole CSS pixels.
+    check(label + ' brand under menu', true, Math.abs(brand.y - header.y - header.height) < 1);
     check(label + ' playlists under brand', brand.y + brand.height, grade.boxes['.playlist-rail'].y);
   }
   await top();
