@@ -1,26 +1,42 @@
-4bee0fc391df2e82f5d486ae42ada72b073dc13f
+ac957dd14adb022d72c838393ce8639e0be7d197
+2026-12-16T00:28:42.5252566+09:00
+v24.18.0
+11.16.0
 
-npm run test:ui -- library-layout.test.ts preferences.test.ts library.test.ts google-account.test.ts recommendations.test.ts watch.test.ts summary.test.ts explainer.test.ts updates.test.ts account-library.test.ts
+> video-translate-overlay-2@0.1.11 test:ui
+> vitest run -c vitest.ui.config.ts tests/ui/library-layout.test.ts tests/ui/library.test.ts tests/ui/account-library.test.ts tests/ui/preferences.test.ts tests/ui/google-account.test.ts tests/ui/recommendations.test.ts tests/ui/updates.test.ts
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오전 12:28:44 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
  RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
 
 
- Test Files  10 passed (10)
-      Tests  241 passed (241)
-   Start at  10:04:48
-   Duration  34.06s (tests 70%, worker 20%, import 10%)
+ Test Files  7 passed (7)
+      Tests  153 passed (153)
+   Start at  00:28:44
+   Duration  10.84s (tests 74%, worker 17%, import 9%)
 
 
-npm run build
-dist/assets/main-DZWzCIvb.js            112.98 kB │ gzip: 35.30 kB
+> video-translate-overlay-2@0.1.11 build
+> vite build
 
-✓ built in 1.82s
+오전 12:28:56 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 160 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                           0.76 kB │ gzip:  0.43 kB
+dist/companion.html                       0.76 kB │ gzip:  0.42 kB
+dist/assets/worker-Bq-4CIOD.js          732.11 kB
+dist/assets/companion-B6q08JpP.css        1.05 kB │ gzip:  0.55 kB
+dist/assets/main-BWxo59E3.css            30.92 kB │ gzip:  5.22 kB
+dist/assets/SelectionBand-BGs9zphb.css   44.76 kB │ gzip:  9.45 kB
+dist/assets/companion-CH_5iOqF.js         4.70 kB │ gzip:  2.31 kB
+dist/assets/SelectionBand-CC1Ke6QQ.js    97.18 kB │ gzip: 35.14 kB
+dist/assets/main-9J_ePdXr.js            118.27 kB │ gzip: 36.76 kB
 
-cargo build --locked -p video-translate-overlay --bin vto-web --jobs 2
-
-warning: `video-translate-overlay` (lib) generated 72 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.74s
-
-cargo build --locked -p video-translate-overlay --features app --bin video-translate-overlay --jobs 2
-
-warning: `video-translate-overlay` (lib) generated 1 warning
-    Finished `dev` profile [unoptimized] target(s) in 54.52s
+✓ built in 940ms

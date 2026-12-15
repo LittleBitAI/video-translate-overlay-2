@@ -1,36 +1,44 @@
 # Library, Settings and Watch layout
 
-## Review repair on 4bee0fc391df2e82f5d486ae42ada72b073dc13f
+## Workbench repair on ac957dd14adb022d72c838393ce8639e0be7d197
 
-[Measurements](measurements.json) contains two independent runs. Each has its
-own temporary profile, executable hashes, build identities, expected and observed
-HTTP results, assertions and capture hashes. The images are under [browser](browser)
-and [windows](windows). [Focused output](offline.log) records the build and UI checks.
-The native run also used a local copy of the collector with the playback and
-child position assertions included in this evidence commit.
+[Measurements](measurements.json) records the tested source revision, binaries,
+screens, environments, isolated profiles, requests and expected and observed
+values. Run `python docs/evidence/frontend-layout/check.py -v` at the evidence
+commit to check the source diff, captures, offline output and registered flows.
+The evidence commit adds only material in this directory. The review report
+gives a separate run on the evidence commit itself.
 
-The Rust HTTP server ran with stand-ins and a loopback media fixture. Both runs
-checked 32 requests including a missing summary, generation and reuse, playlist
-membership, ten recommendations and rejection after an account change. These
-checks cover the local service and saved results. They do not exercise paid
-generation, external streaming or account login.
+[Chromium](browser) checked 43 screens and [Windows WebView2](windows)
+checked 57 plus four child views. Both used 32 local requests with stand-ins
+and independent profiles. The checks cover summary reuse, playlist membership,
+ten recommendations and refusal after an account switch. No live translation,
+external video or Google sign-in was exercised. Both hosts measured zero
+horizontal overflow and a minimum sampled control height of 44 CSS pixels.
 
-Chromium checked 1024×760, 1280×720, 1920×1080 and 384×854. Each size covers
-the library grid or accordion, selected playlist recommendations, editing,
-adding, settings and a loaded lecture with the saved summary. After scrolling
-to the end on the phone, both screens left 16 px above the tabs with either
-0 or 24 px of simulated bottom safe area. The tab bar measured 56 and 80 px.
-The application shell reserves 72 px and the body supplies the safe area once.
+Compare the [wrapped toolbar](browser/800x760-library.png) with the
+[scrolled rail](browser/800x760-grade.png). The header follows the toolbar
+height and remains attached to the playlist list. The menu edge allows less
+than one pixel of rounding at the document end. Other views include the
+[single card](browser/1280x720-single.png), [grid](browser/1920x1080-library.png),
+[editor](browser/1280x720-edit.png), [add panel](browser/1280x720-add.png)
+and [Settings](browser/1920x1080-settings.png).
 
-Win32 resized the actual window to 1024×760 and 1280×720 client sizes,
-maximized it on a 1920×1080 display (1920×1017 client), then restored it to
-1024×760. WebView2 loaded the packaged assets. The main view and the child
-player have separate captures. The subtitle grid belongs to the browser view
-when playing inline. The Windows child played a local 640×360 clip for about
-0.46 seconds in each sample and matched the intended rectangle within 2 px.
-All measured screens had zero horizontal overflow and sampled controls were
-at least 44 px. Desktop grid gaps, right insets and settings heading offsets
-were 16 px.
+Windows used actual client sizes 1024×760, 1280×720, maximized 1920×1017
+and restored 1024×760. WebView2 also emulated 1920×1080, 800×760 and
+384×854. Chromium used those three sizes plus 1024×760 and 1280×720.
+The native app can show an update notice above the page. Compare
+[phone Settings](browser/384x854-settings.png) with the
+[native phone viewport](windows/emulated-384x854-settings.png).
+Phone sizes are CSS viewports. No handset was used.
+
+[Offline output](offline.log) includes the seven suites and production build.
+The [browser scenario](library-browser/result.json) and
+[Windows scenario](library-windows/result.json) each passed six observations.
+The Windows driver used a disposable desktop and verified the rebuilt executable
+against the hash recorded in the Windows layout run. Two earlier attempts on
+9a7e030 timed out waiting for the first subtitle. The scenario now pauses at
+one second and checks the seek before reading the saved cue.
 
 The short Cargo target directory avoids the previous MSBuild path limit.
 The native build used the installed Python clang library. Commands for a
