@@ -70,17 +70,12 @@
   },
   {
    "a": "docs/design/frontend.md",
-   "b": "docs/evidence/video-summary/README.md",
-   "kind": "link"
-  },
-  {
-   "a": "docs/design/frontend.md",
    "b": "DESIGN.md",
    "kind": "link"
   },
   {
    "a": "docs/design/frontend.md",
-   "b": "docs/evidence/maximized-layout/README.md",
+   "b": "docs/evidence/video-summary/README.md",
    "kind": "link"
   },
   {
@@ -388,6 +383,7 @@
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/gemini-reliability/README.md",
   "docs/evidence/library-rail/README.md",
+  "docs/evidence/maximized-layout/README.md",
   "docs/evidence/playlist-recommendations/README.md",
   "docs/evidence/subtitle-clipping/README.md",
   "docs/evidence/subtitle-explainer-reader/README.md",
@@ -406,9 +402,9 @@
  ],
  "counts": {
   "docs": 60,
-  "linked": 34,
+  "linked": 33,
   "read": 3,
-  "orphans": 23,
+  "orphans": 24,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6
