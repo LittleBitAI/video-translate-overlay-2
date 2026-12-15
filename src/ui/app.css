@@ -48,7 +48,7 @@
     color: var(--color-ink);
     color-scheme: dark;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   /* In the wide layout a scrollbar appearing (edit mode, a long list) must not shift the
      rail and grid sideways. Phones scroll with overlay bars, and a reserved gutter would
@@ -61,7 +61,7 @@
   body {
     min-height: 100dvh;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     font-size: 16px;
     line-height: 1.65;
@@ -82,14 +82,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 40px;
+    gap: 8px;
+    min-height: 44px;
     padding: 0 16px;
-    border-radius: var(--r-md);
+    border-radius: var(--r-sm);
     border: 1px solid var(--border-strong);
     background: var(--surface-2);
     color: var(--ink);
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -143,17 +143,12 @@
   .vto-btn-danger:hover:not(:disabled) {
     background: rgba(255, 210, 74, 0.2);
   }
-  @media (max-width: 767px) {
-    .vto-btn {
-      min-height: 44px;
-      font-size: 15px;
-    }
-  }
 }
 
 /* Keep the 16:9 stage sized to fit cleanly alongside the lower lecture dock on desktop. */
 @media (min-width: 768px) {
-  .video-stage {
+  .stage-pane .video-stage {
+    margin-inline: 0;
     width: min(100%, calc(max(180px, 100dvh - max(240px, var(--stage-top, 68px) + 40px)) * 16 / 9));
   }
 }

@@ -10,13 +10,13 @@
   const tabs = [['/', '영상'], ['/library', '보관함'], ['/preferences', '설정']] as const;
 </script>
 
-<header data-app-header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] {children ? 'max-md:px-3 max-md:py-2' : 'max-md:h-0 max-md:border-0 max-md:p-0'}">
-  <div class="flex items-center gap-5 md:h-[52px] md:px-4">
-    <nav aria-label="주 메뉴" class="flex shrink-0 items-stretch gap-1 md:h-full max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:grid max-md:h-[calc(56px+env(safe-area-inset-bottom))] max-md:grid-cols-3 max-md:gap-0 max-md:border-t max-md:border-[var(--border-strong)] max-md:bg-[var(--surface)] max-md:pb-[env(safe-area-inset-bottom)]">
+<header data-app-header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] {children ? 'max-md:px-4 max-md:py-2' : 'max-md:h-0 max-md:border-0 max-md:p-0'}">
+  <div class="flex items-center gap-4 md:min-h-[52px] md:px-4">
+    <nav aria-label="주 메뉴" class="flex shrink-0 items-stretch gap-1 md:h-[52px] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:grid max-md:h-[calc(56px+env(safe-area-inset-bottom))] max-md:grid-cols-3 max-md:gap-0 max-md:border-t max-md:border-[var(--border-strong)] max-md:bg-[var(--surface)] max-md:pb-[env(safe-area-inset-bottom)]">
       {#each tabs as [href, label]}
         {@const current = router.path === href}
         <Link {href} current={current}
-          class="inline-flex min-h-11 items-center justify-center gap-1.5 border-primary px-3.5 text-[15px] transition-colors max-md:flex-col max-md:gap-0.5 max-md:border-t-2 max-md:px-1 max-md:py-1.5 max-md:text-[12px] md:h-full md:border-b-2 {current ? 'font-bold text-ink' : 'border-transparent font-medium text-[var(--ink-2)] hover:text-ink'}">
+          class="inline-flex min-h-11 items-center justify-center gap-2 border-primary px-4 text-base transition-colors max-md:flex-col max-md:gap-1 max-md:border-t-2 max-md:px-1 max-md:py-1 max-md:text-sm md:h-full md:border-b-2 {current ? 'font-bold text-ink' : 'border-transparent font-medium text-[var(--ink-2)] hover:text-ink'}">
           {#if href === '/'}
             <svg class="hidden size-5 max-md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           {:else if href === '/library'}
