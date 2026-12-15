@@ -8,9 +8,12 @@ live_cmd = "node scripts/live.mjs --stand-ins"
 server_stop = ""
 
 [release]
-version_source = "package.json"
+version_source = "src-tauri/tauri.conf.json"
 
 [release.package]
+contract = 2
+notes_marker = "<!-- vto-approved:v1 -->"
+features_max_chars = 600
 build = "pwsh -NoProfile -File scripts/package-release.ps1 -Prepare"
 product_name = "video-translate-overlay"
 publisher = "vto"

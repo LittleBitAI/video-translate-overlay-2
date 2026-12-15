@@ -31,6 +31,9 @@ fn git(args: &[&str]) -> Option<String> {
 }
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=RELEASE_VERSION");
+    let version = std::env::var("RELEASE_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_owned());
+    println!("cargo:rustc-env=RELEASE_VERSION={version}");
     google_registration();
     println!("cargo:rustc-env=VTO_BUILD_HEAD={}", git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into()));
     for name in ["HEAD", "packed-refs"] {

@@ -7,21 +7,30 @@ function Run([string]$Program, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed ($LASTEXITCODE)" }
 }
 
-$package = Get-Content package.json -Raw | ConvertFrom-Json
-$config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-$version = $package.version
-if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or $config.version -ne $version) { throw 'Package/Tauri versions must match and be stable' }
-$cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"$').Matches[0].Groups[1].Value
-if ($cargoVersion -ne $version) { throw 'Cargo version does not match' }
-$notes = "docs/releases/$version.md"
-if (!(Test-Path -LiteralPath $notes)) { throw "Missing feature notes: $notes" }
-$notesText = Get-Content -LiteralPath $notes -Raw
-if (!$notesText.Contains('<!-- vto-approved:v1 -->') -or !$notesText.Contains('## Features')) { throw 'Missing approval convention in prepared notes' }
+$tauriConfig = @()
 if ($Prepare) {
-    if ($env:RELEASE_PLATFORM -notin @('both', 'android', 'windows') -or $version -ne $env:RELEASE_VERSION) {
-        throw 'Release platform or version does not match the requested build'
-    }
+    if ($env:RELEASE_PLATFORM -notin @('both', 'android', 'windows')) { throw 'Invalid RELEASE_PLATFORM' }
     $Platform = $env:RELEASE_PLATFORM
+    $version = $env:RELEASE_VERSION
+    $notes = $env:RELEASE_NOTES_FILE
+    if (!$env:RELEASE_TAURI_CONFIG) { throw 'Missing RELEASE_TAURI_CONFIG' }
+    $tauriConfig = @('-c', $env:RELEASE_TAURI_CONFIG)
+    if ($Platform -ne 'windows' -and $env:RELEASE_VERSION_CODE -notmatch '\A[1-9][0-9]*\z') { throw 'Invalid RELEASE_VERSION_CODE' }
+} else {
+    $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+    $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+    $cargoVersion = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([^"]+)"$').Matches[0].Groups[1].Value
+    if ($config.version -ne $version -or $cargoVersion -ne $version) { throw 'Package, Tauri and Cargo versions must match' }
+    $notes = "docs/releases/$version.md"
+}
+if ($version -notmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw 'Expected a stable release version' }
+if (!$notes -or !(Test-Path -LiteralPath $notes -PathType Leaf)) { throw "Missing feature notes: $notes" }
+$notesBytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $notes).Path)
+$notesText = [Text.UTF8Encoding]::new($false, $true).GetString($notesBytes)
+if ($Prepare -and ($notesText.StartsWith([char]0xfeff) -or $notesText.Contains("`r"))) { throw 'Expected UTF-8 notes without BOM, with LF endings' }
+if ($notesText -cnotmatch '(?m)^<!-- vto-approved:v1 -->\r?$' -or $notesText -cnotmatch '(?m)^## Features\r?$') { throw 'Missing approval convention in prepared notes' }
+
+if ($Prepare) {
     if ($Platform -ne 'android' -and !$env:VTO_GOOGLE_DESKTOP_CLIENT_JSON) {
         $env:VTO_GOOGLE_DESKTOP_CLIENT_JSON = Join-Path $env:RELEASE_REPO 'artifacts/google-oauth/desktop-client.json'
     }
@@ -60,7 +69,7 @@ if ($Platform -in @('both', 'android')) {
     # whisper-rs-sys builds whisper.cpp once per target directory and never sees a
     # changed src-tauri/android/whisper.toolchain.cmake, so a release builds it afresh.
     Run 'cargo' @('clean', '-p', 'whisper-rs-sys', '--release', '--target', 'aarch64-linux-android')
-    & cargo tauri android build --apk --target aarch64 --features app 2>&1 | Tee-Object -FilePath $buildLog
+    & cargo tauri android build --apk --target aarch64 --features app @tauriConfig 2>&1 | Tee-Object -FilePath $buildLog
     if ($LASTEXITCODE -ne 0) {
         # Windows without Developer Mode cannot create Tauri's JNI symlink.
         if (!(Select-String -LiteralPath $buildLog -Pattern 'symbolic|symlink|1314' -Quiet)) { throw "Android build failed; see $buildLog" }
@@ -84,6 +93,7 @@ if ($Platform -in @('both', 'android')) {
     $signature | Set-Content -LiteralPath (Join-Path $output 'android-signature.txt') -Encoding utf8NoBOM
     $badging = & (Join-Path $tools 'aapt.exe') dump badging $apk
     if ($LASTEXITCODE -ne 0 -or ($badging -join "`n") -notmatch "versionName='$([regex]::Escape($version))'" -or ($badging -join "`n") -notmatch "native-code: 'arm64-v8a'") { throw 'APK version or ABI does not match' }
+    if ($Prepare -and ($badging -join "`n") -notmatch "versionCode='$env:RELEASE_VERSION_CODE'") { throw 'APK version code does not match RELEASE_VERSION_CODE' }
     $badging | Set-Content -LiteralPath (Join-Path $output 'android-package.txt') -Encoding utf8NoBOM
     Remove-Item -LiteralPath $aligned
 }
@@ -99,19 +109,23 @@ if ($Platform -in @('both', 'windows')) {
     # An installer left from an earlier build must not pass for this one if a Cargo
     # build.target setting sends the output elsewhere.
     if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
-    Run 'cargo' @('tauri', 'build', '--features', 'app', '--bundles', 'nsis', '--', '--no-default-features')
+    Run 'cargo' (@('tauri', 'build', '--features', 'app', '--bundles', 'nsis') + $tauriConfig + @('--', '--no-default-features'))
     Copy-Item -LiteralPath $installer -Destination (Join-Path $output "video-translate-overlay-$version-windows-x64-setup.exe") -Force
     if ((Get-Item -LiteralPath $installer).VersionInfo.ProductVersion -notlike "$version*") { throw 'Windows installer version does not match' }
 }
 
-Copy-Item -LiteralPath $notes -Destination (Join-Path $output 'release-notes.md') -Force
+$notesOutput = Join-Path $output 'release-notes.md'
+[IO.File]::WriteAllBytes($notesOutput, $notesBytes)
 $hashes = Get-ChildItem -LiteralPath $output -File | Where-Object { $_.Extension -in @('.apk', '.exe') } | Sort-Object Name | ForEach-Object {
     $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $($_.Name)"
 }
 $hashes | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding utf8NoBOM
 $head = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify release source commit' }
 $dirty = [bool](git status --porcelain)
-@{version=$version; source_commit=$head; dirty=$dirty; notes_sha256=(Get-FileHash -LiteralPath $notes -Algorithm SHA256).Hash.ToLowerInvariant()} |
+if ($LASTEXITCODE -ne 0) { throw 'Cannot verify release checkout' }
+if ($Prepare -and $dirty) { throw 'Release preparation requires a clean checkout' }
+@{version=$version; source_commit=$head; dirty=$dirty; notes_sha256=(Get-FileHash -LiteralPath $notesOutput -Algorithm SHA256).Hash.ToLowerInvariant()} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'manifest.json') -Encoding utf8NoBOM
 Write-Output "Prepared $version ($Platform) in $output. Publication requires the user's approval."
