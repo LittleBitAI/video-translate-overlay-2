@@ -188,10 +188,9 @@
   }
 
   function focusConfirmation(node: HTMLElement) { node.focus(); }
-  function reveal(node: HTMLElement) { node.scrollIntoView?.({ block: 'nearest' }); }
   function scrollToSection(id: string) {
     activeSection = id;
-    root?.querySelector(`#${id}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    root?.querySelector(`#${id}`)?.scrollIntoView?.({ block: 'start' });
   }
 
   onMount(() => {
@@ -268,7 +267,7 @@
 {/snippet}
 
 {#snippet addPanel()}
-  <section use:reveal aria-label="추가" class="add-studio">
+  <section aria-label="추가" class="add-studio">
     <div class="studio-head">
       <div class="studio-title-wrap">
         <span class="target-pill">{playlist?.name ?? '전체 영상'}</span>
@@ -310,7 +309,7 @@
               <input class="field-input" bind:value={linkTitle} maxlength="200" disabled={busy} placeholder="비워 두면 영상 제목을 자동으로 가져옵니다" />
             </label>
             <p class="text-xs leading-[1.6] text-[var(--ink-3)]">링크 추가와 열기는 번역을 시작하지 않습니다. 번역은 영상감지를 눌러 시작하며 API 비용이 발생할 수 있습니다.</p>
-            <button type="submit" class="vto-btn vto-btn-primary self-start" disabled={busy || !url.trim()}>링크 추가</button>
+            <button type="submit" class="vto-btn vto-btn-primary" disabled={busy || !url.trim()}>링크 추가</button>
           </form>
         {:else}
           <p class="text-sm text-[var(--ink-2)]">재생목록을 고르면 저장 영상이나 링크를 넣을 수 있습니다.</p>
@@ -323,7 +322,7 @@
           <span>새 재생목록 이름</span>
           <input class="field-input" bind:value={name} maxlength="200" required disabled={busy} placeholder="예: 트랜스포머 구현" />
         </label>
-        <button type="submit" class="vto-btn vto-btn-tinted self-start" disabled={busy || !name.trim()}>+ 새 재생목록</button>
+        <button type="submit" class="vto-btn vto-btn-tinted" disabled={busy || !name.trim()}>+ 새 재생목록</button>
       </form>
     </div>
   </section>
@@ -346,7 +345,7 @@
       </form>
       <div class="danger-zone">
         <p class="danger-copy">재생목록을 삭제해도 전체 영상에 저장된 강의와 자막은 유지됩니다.</p>
-        <button type="button" class="vto-btn vto-btn-danger self-start" disabled={busy} onclick={() => confirmation = {kind:'playlist', id:p.id, title:p.name}}>재생목록 삭제</button>
+        <button type="button" class="vto-btn vto-btn-danger" disabled={busy} onclick={() => confirmation = {kind:'playlist', id:p.id, title:p.name}}>재생목록 삭제</button>
       </div>
     </div>
   </aside>
@@ -403,7 +402,7 @@
             <div class="video-info">
               {#if reorderable}{@render handle('entry', video.video_key)}{/if}
               <span class="video-thumb">
-                <Thumb videoKey={video.video_key} pageUrl={video.page_url} />
+                <Thumb videoKey={video.video_key} pageUrl={video.page_url} small />
                 {#if (video.duration_ms ?? 0) > 0}<span class="duration-badge">{duration(video.duration_ms!)}</span>{/if}
               </span>
               <div class="video-meta">
@@ -611,23 +610,30 @@
 
 <style>
   .lib-shell {
+    --menu-height: 53px;
+    --toolbar-height: 73px;
     display: grid;
     grid-template-columns: 272px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
       "brand toolbar"
       "rail  content";
-    min-height: calc(100dvh - 53px);
+    min-height: calc(100dvh - var(--menu-height));
     width: 100%;
   }
   .saved-section {
     scroll-margin-top: 68px;
   }
   @media (min-width: 768px) {
+    .rail-brand {
+      position: sticky;
+      top: var(--menu-height);
+      height: var(--toolbar-height);
+    }
     .playlist-rail {
       position: sticky;
-      top: 53px;
-      max-height: calc(100dvh - 53px);
+      top: calc(var(--menu-height) + var(--toolbar-height));
+      max-height: calc(100dvh - var(--menu-height) - var(--toolbar-height));
       overflow-y: auto;
     }
   }
@@ -637,7 +643,7 @@
     background: var(--surface-1);
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
-    padding: 18px 20px;
+    padding: 8px 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -828,6 +834,7 @@
     min-width: 0;
   }
   .toolbar-heading {
+    max-width: 100%;
     display: flex;
     align-items: baseline;
     gap: 12px;
@@ -835,7 +842,9 @@
   }
   .active-heading {
     margin: 0;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 20px;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -933,14 +942,6 @@
   .video-card:only-child {
     max-width: 980px;
   }
-  .video-card:not(:only-child) .video-open {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
-    gap: 12px;
-  }
-  .video-card:not(:only-child) .thumb-play {
-    display: none;
-  }
   .video-card:only-child .video-title {
     font-size: clamp(17px, 2vw, 22px);
   }
@@ -951,6 +952,7 @@
     max-width: 520px;
   }
   .video-card {
+    container-type: inline-size;
     background: var(--surface-1);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-xl);
@@ -970,7 +972,7 @@
     text-align: left;
     cursor: pointer;
     display: grid;
-    grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+    grid-template-columns: min(45%, 360px) minmax(0, 1fr);
     gap: 24px;
     align-items: center;
   }
@@ -1394,6 +1396,18 @@
     }
   }
 
+  @container (width < 540px) {
+    .video-open {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px;
+      gap: 14px;
+    }
+  }
+  @container (width < 260px) {
+    .thumb-play {
+      display: none;
+    }
+  }
   @media (max-width: 767px) {
     .lib-shell {
       display: flex;
@@ -1476,7 +1490,12 @@
       padding: 4px 16px 8px;
       gap: 10px;
     }
-    .rail-section-label,
+    .section-head {
+      flex-direction: column;
+      align-items: start;
+      gap: 4px;
+    }
+    .lib-shell:not(.is-editing) .rail-section-label,
     .rail-summary {
       display: none;
     }
@@ -1504,7 +1523,7 @@
     .lib-shell:not(.is-editing) .playlist-btn[aria-current="true"] {
       box-shadow: none;
     }
-    .pl-thumb {
+    .lib-shell:not(.is-editing) .pl-thumb {
       display: none;
     }
     .lib-shell:not(.is-editing) .pl-text {
@@ -1527,11 +1546,6 @@
     }
     .video-open {
       grid-template-columns: 1fr;
-      gap: 14px;
-      padding: 14px;
-    }
-    .video-title {
-      font-size: 17px;
     }
     .section-tabs {
       width: 100%;

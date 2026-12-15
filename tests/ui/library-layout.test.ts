@@ -40,7 +40,7 @@ test.each([[1024, 760, 3], [1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [256
   await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));
   expect(row(root, '전체 영상').hasAttribute('aria-current')).toBe(false);
   await vi.waitFor(() => expect(getComputedStyle(row(root, 'Systems')).backgroundColor).not.toBe(getComputedStyle(row(root, 'Later')).backgroundColor));
-  expect(getComputedStyle(row(root, 'Systems')).boxShadow).not.toBe(getComputedStyle(row(root, 'Later')).boxShadow);
+  expect(getComputedStyle(row(root, 'Systems')).boxShadow).toContain('inset');
   expect(cards(root).map(c => c.dataset.videoKey)).toEqual([other.video_key, many[10].video_key]);
   const first = cards(root)[0].getBoundingClientRect();
   expect(scrollY).toBe(0);
@@ -98,6 +98,7 @@ test('at 384 px horizontal playlist pills switch the active catalog without over
   row(root, 'Deep learning').click();
   await vi.waitFor(() => expect(row(root, 'Deep learning').getAttribute('aria-current')).toBe('true'));
   expect(cards(root)).toHaveLength(10);
+  expect($(root, '.saved-thumb')!.getBoundingClientRect().width).toBe(120);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(384);
   row(root, 'Systems').click();
   await vi.waitFor(() => expect(row(root, 'Systems').getAttribute('aria-current')).toBe('true'));

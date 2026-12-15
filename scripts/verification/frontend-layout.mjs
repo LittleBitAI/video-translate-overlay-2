@@ -171,6 +171,9 @@ async function exercise(page, label, geometry) {
   check(label + ' result count', 10, await page.locator('.rec-card').count());
   await top();
   await capture('recommendations', ['.section-tabs', '.rec-section', '.rec-grid', '.rec-card', '.rec-actions']);
+  await page.locator('[href="#rec-block"]').click();
+  await rec.scrollIntoViewIfNeeded();
+  await capture('grade', ['.rec-card', '.rec-grade-overlay']);
   await top();
   await button('편집').click();
   await page.locator('.video-actions').first().waitFor();
@@ -178,7 +181,8 @@ async function exercise(page, label, geometry) {
   await button('완료').click();
   await button('추가').click();
   await page.locator('input[type=url]').waitFor();
-  await capture('add', ['section[aria-label="추가"]', 'input[type=url]']);
+  const add = await capture('add', ['.studio-head', 'input[type=url]']);
+  check(label + ' add header below menu', true, add.boxes['.studio-head'].y >= (phone ? 0 : add.boxes.nav.height));
   await button('닫기').click();
   await nav('설정');
   await page.locator('#youtube-key').waitFor();
