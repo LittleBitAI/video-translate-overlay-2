@@ -406,7 +406,7 @@
 {/snippet}
 
 <Nav />
-<main bind:this={root} class="p-4 max-md:pb-[calc(72px+env(safe-area-inset-bottom))]">
+<main bind:this={root} class="p-4 max-md:pb-0">
   {#if screen === 'loading'}
     <h1 class="text-2xl font-semibold">보관함</h1>
     <p role="status" aria-busy="true" class="mt-4">보관함 불러오는 중…</p>

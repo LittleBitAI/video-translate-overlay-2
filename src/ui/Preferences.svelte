@@ -141,7 +141,7 @@
 
 <Nav />
 
-<main class="flex flex-col gap-6 p-4 max-md:pb-[calc(72px+env(safe-area-inset-bottom))]">
+<main class="flex flex-col gap-6 p-4 max-md:pb-0">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h1 class="text-2xl font-semibold">설정</h1>
     <button type="button" class="inline-flex min-h-11 items-center rounded-lg border border-primary/60 px-4 py-2 text-base font-semibold text-primary hover:bg-primary/10" onclick={() => window.dispatchEvent(new Event('vto-check-updates'))}>업데이트 확인</button>

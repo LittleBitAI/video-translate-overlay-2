@@ -281,6 +281,29 @@ const everyScreen = (url: string | null = null) => api(c => {
   return [200, {url, job:null}];
 });
 
+// Only the app shell reserves space for the fixed tabs. Measure the actual
+// content edge at the end of a scroll, including all ancestor padding.
+test.each(['/library', '/preferences'] as const)('phone %s leaves one 16 px gap above the tabs', async path => {
+  await page.viewport(384, 854);
+  if (path === '/library') serve();
+  else everyScreen();
+  const root = open(path);
+  if (path === '/library') {
+    await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+    row(root, '전체 영상').click();
+    await vi.waitFor(() => expect(cards(root)).toHaveLength(13));
+  } else {
+    await vi.waitFor(() => expect(button(root, '저장').disabled).toBe(false));
+  }
+  const main = $(root, 'main')!;
+  const tabs = $(root, 'nav')!;
+  expect(document.documentElement.scrollHeight).toBeGreaterThan(innerHeight);
+  scrollTo(0, document.documentElement.scrollHeight);
+  await vi.waitFor(() => expect(scrollY).toBeGreaterThan(0));
+  const gap = tabs.getBoundingClientRect().top - main.lastElementChild!.getBoundingClientRect().bottom;
+  expect(Math.abs(gap - 16)).toBeLessThan(1);
+});
+
 test.each([[1024, 760], [1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at %i px the shared menu sits in the same place on every screen and marks the current one', async (width, height) => {
   await page.viewport(width, height);
   everyScreen();
