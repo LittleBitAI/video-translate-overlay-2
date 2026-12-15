@@ -19,6 +19,52 @@ const rows = (root: ParentNode) => $$(root, 'ul[aria-label="재생목록"] li > 
 const row = (root: ParentNode, name: string) => rows(root).find(b => text(b).startsWith(`${name} 영상 `)) as HTMLButtonElement;
 const cards = (root: ParentNode) => $$(root, 'li[data-video-key]');
 
+// The left column stays continuous whether the toolbar wraps or fits on one line.
+test.each([[768, 'Topic'], [900, 'Lecture '.repeat(24)], [1280, 'Topic'], [1920, 'Lecture '.repeat(24)]] as const)(
+  'desktop rail stays docked at %i px', async (width, name) => {
+    await page.viewport(width, 720);
+    const videos = Array.from({length: 50}, (_, i) => yt('item' + i, 'Lecture ' + i));
+    const data = {videos, playlists: [{id: 'p', name, entries: videos.map(v => v.video_key)}]};
+    api(c => c.path === '/library/data' ? [200, data] : [404, {}]);
+    const root = open('/library');
+    await vi.waitFor(() => expect(rows(root)).toHaveLength(2));
+    rows(root)[1].click();
+    const rect = (selector: string) => $(root, selector)!.getBoundingClientRect();
+    const docked = () => {
+      expect(rect('.rail-brand').top).toBe(rect('[data-app-header]').bottom);
+      expect(rect('.rail-brand').bottom).toBe(rect('.playlist-rail').top);
+      expect(rect('.playlist-rail').bottom).toBe(innerHeight);
+    };
+    await vi.waitFor(() => {
+      expect(rows(root)[1].getAttribute('aria-current')).toBe('true');
+      expect(rect('.rail-brand').bottom).toBe(rect('.lib-toolbar').bottom);
+      docked();
+    });
+    if (width <= 900) expect(rect('.toolbar-controls').top).toBeGreaterThan(rect('.toolbar-heading').bottom);
+    scrollTo(0, 400);
+    await vi.waitFor(() => expect(scrollY).toBe(400));
+    docked();
+  },
+);
+
+test.each([384, 768, 1280])('account and cost metadata fit at 12 px at width %i', async width => {
+  await page.viewport(width, 760);
+  const data = {...library, account_email: 'student'.repeat(10) + '@example.org'};
+  api(c => c.path === '/library/data' ? [200, data] : [404, {}]);
+  const root = open('/library');
+  await vi.waitFor(() => expect(rows(root)).toHaveLength(4));
+  row(root, 'Systems').click();
+  button(root, '추가').click();
+  await vi.waitFor(() => expect($(root, '.studio-card form p')).toBeTruthy());
+  const brand = $(root, '.rail-brand')!;
+  const account = $(brand, 'p')!;
+  expect(getComputedStyle(account).fontSize).toBe('12px');
+  expect(getComputedStyle($(root, '.studio-card form p')!).fontSize).toBe('12px');
+  expect(account.getBoundingClientRect().bottom).toBeLessThan(brand.getBoundingClientRect().bottom);
+  expect(brand.scrollHeight).toBeLessThanOrEqual(brand.clientHeight);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+});
+
 test.each([[1024, 760, 3], [1280, 720, 4], [1009, 720, 3], [1920, 1080, 7], [2560, 1440, 10]])('at %i px the rail lists every playlist and a click shows its grid inside the viewport', async (width, height, columns) => {
   await page.viewport(width, height);
   serve();

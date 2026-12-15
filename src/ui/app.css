@@ -8,6 +8,8 @@
   --color-accent: #ffd24a;
   --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
   --text-sm: 14px;
   --text-sm--line-height: 1.5;
   --text-base: 16px;

@@ -35,6 +35,7 @@
   let owner = $state<number>();
   let legacyAvailable = $state(false);
   let importing = $state(false);
+  let toolbarHeight = $state(0);
   let accountEmail = $state<string | null>(null);
   let root = $state<HTMLElement>();
   let drag = $state<{ kind: 'playlist'|'entry'; key: string; over: string } | null>(null);
@@ -237,7 +238,7 @@
 {/snippet}
 
 {#snippet toolbar()}
-  <div class="lib-toolbar">
+  <div class="lib-toolbar" bind:offsetHeight={toolbarHeight}>
     <div class="toolbar-heading">
       <h2 class="active-heading">{playlist?.name ?? '전체 영상'}</h2>
       <span class="active-count">영상 {listed.length}개</span>
@@ -503,66 +504,68 @@
     </div>
   {:else}
     <div class="lib-shell" class:is-editing={editing} class:is-adding={adding}>
-      <div class="rail-brand">
-        <div class="min-w-0">
-          <h1 class="rail-title">보관함</h1>
-          {#if accountEmail}<p class="mt-0.5 truncate text-xs text-[var(--ink-3)]">Google 계정: <bdi>{accountEmail}</bdi></p>{/if}
+      <div class="library-rail" style:--toolbar-height={toolbarHeight + 'px'}>
+        <div class="rail-brand">
+          <div class="min-w-0">
+            <h1 class="rail-title">보관함</h1>
+            {#if accountEmail}<p class="mt-0.5 truncate text-xs text-[var(--ink-3)]">Google 계정: <bdi>{accountEmail}</bdi></p>{/if}
+          </div>
+          {#if editing}
+            <span class="edit-pill">편집 중</span>
+          {:else}
+            <span class="rail-badge">{playlists.length + 1}개 목록</span>
+          {/if}
         </div>
-        {#if editing}
-          <span class="edit-pill">편집 중</span>
-        {:else}
-          <span class="rail-badge">{playlists.length + 1}개 목록</span>
-        {/if}
-      </div>
 
-      <aside class="playlist-rail" aria-label={editing ? '재생목록 편집' : '재생목록'}>
-        <span class="rail-section-label">{editing ? '재생목록 순서' : '재생목록'}</span>
-        <ul aria-label="재생목록" class="playlist-list">
-          {#each [{id:'', name:'전체 영상', entries:videos.map(v => v.video_key)}, ...playlists] as p (p.id)}
-            {@const current = selected === p.id}
-            <li data-drag={p.id ? 'playlist' : undefined} data-key={p.id}
-              class="pl-row rounded-[10px] {drag?.kind === 'playlist' && drag.over === p.id ? 'ring-2 ring-primary' : ''} {drag?.key === p.id && p.id ? 'opacity-60' : ''}">
-              <div class="pl-main">
-                {#if editing}
-                  {#if p.id}
-                    {@render handle('playlist', p.id)}
-                  {:else}
-                    <span class="lead-slot" aria-hidden="true">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                    </span>
+        <aside class="playlist-rail" aria-label={editing ? '재생목록 편집' : '재생목록'}>
+          <span class="rail-section-label">{editing ? '재생목록 순서' : '재생목록'}</span>
+          <ul aria-label="재생목록" class="playlist-list">
+            {#each [{id:'', name:'전체 영상', entries:videos.map(v => v.video_key)}, ...playlists] as p (p.id)}
+              {@const current = selected === p.id}
+              <li data-drag={p.id ? 'playlist' : undefined} data-key={p.id}
+                class="pl-row rounded-[10px] {drag?.kind === 'playlist' && drag.over === p.id ? 'ring-2 ring-primary' : ''} {drag?.key === p.id && p.id ? 'opacity-60' : ''}">
+                <div class="pl-main">
+                  {#if editing}
+                    {#if p.id}
+                      {@render handle('playlist', p.id)}
+                    {:else}
+                      <span class="lead-slot" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                      </span>
+                    {/if}
                   {/if}
+                  <button type="button" aria-current={current ? 'true' : undefined} disabled={busy} onclick={() => choose(p.id)}
+                    class="playlist-btn">
+                    {@render cover(p.entries[0])}
+                    {@render rowLabel(p.name, p.entries.length)}
+                  </button>
+                </div>
+                {#if editing && p.id}
+                  <div class="pl-reorder">{@render steps('playlist', p.id, `${p.name} 재생목록`)}</div>
                 {/if}
-                <button type="button" aria-current={current ? 'true' : undefined} disabled={busy} onclick={() => choose(p.id)}
-                  class="playlist-btn">
-                  {@render cover(p.entries[0])}
-                  {@render rowLabel(p.name, p.entries.length)}
-                </button>
-              </div>
-              {#if editing && p.id}
-                <div class="pl-reorder">{@render steps('playlist', p.id, `${p.name} 재생목록`)}</div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
+              </li>
+            {/each}
+          </ul>
 
-        {#if !editing && !adding}
-          <div class="rail-summary">
-            <span class="rail-summary-title">보관 현황</span>
-            <div class="stat-rows">
-              <div class="stat-cell">
-                <span class="stat-num">{videos.length}</span>
-                <span class="stat-lbl">저장된 영상</span>
-              </div>
-              <div class="stat-cell">
-                <span class="stat-num">{savedSubCount}</span>
-                <span class="stat-lbl">저장 자막</span>
+          {#if !editing && !adding}
+            <div class="rail-summary">
+              <span class="rail-summary-title">보관 현황</span>
+              <div class="stat-rows">
+                <div class="stat-cell">
+                  <span class="stat-num">{videos.length}</span>
+                  <span class="stat-lbl">저장된 영상</span>
+                </div>
+                <div class="stat-cell">
+                  <span class="stat-num">{savedSubCount}</span>
+                  <span class="stat-lbl">저장 자막</span>
+                </div>
               </div>
             </div>
-          </div>
-        {/if}
+          {/if}
 
-        {@render legacy()}
-      </aside>
+          {@render legacy()}
+        </aside>
+      </div>
 
       {@render toolbar()}
 
@@ -611,12 +614,11 @@
 <style>
   .lib-shell {
     --menu-height: 53px;
-    --toolbar-height: 73px;
     display: grid;
     grid-template-columns: 272px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
-      "brand toolbar"
+      "rail toolbar"
       "rail  content";
     min-height: calc(100dvh - var(--menu-height));
     width: 100%;
@@ -625,21 +627,20 @@
     scroll-margin-top: 68px;
   }
   @media (min-width: 768px) {
-    .rail-brand {
+    .library-rail {
+      grid-area: rail;
       position: sticky;
       top: var(--menu-height);
-      height: var(--toolbar-height);
+      height: calc(100dvh - var(--menu-height));
+      display: grid;
+      grid-template-rows: minmax(var(--toolbar-height), auto) minmax(0, 1fr);
     }
     .playlist-rail {
-      position: sticky;
-      top: calc(var(--menu-height) + var(--toolbar-height));
-      max-height: calc(100dvh - var(--menu-height) - var(--toolbar-height));
       overflow-y: auto;
     }
   }
 
   .rail-brand {
-    grid-area: brand;
     background: var(--surface-1);
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
@@ -652,6 +653,7 @@
   .rail-title {
     margin: 0;
     font-size: 22px;
+    line-height: 1.4;
     font-weight: 700;
     letter-spacing: 0.01em;
   }
@@ -677,7 +679,6 @@
   }
 
   .playlist-rail {
-    grid-area: rail;
     background: var(--surface-1);
     border-right: 1px solid var(--border);
     padding: 18px 16px 24px;
@@ -1409,6 +1410,9 @@
     }
   }
   @media (max-width: 767px) {
+    .library-rail {
+      display: contents;
+    }
     .lib-shell {
       display: flex;
       flex-direction: column;

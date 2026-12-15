@@ -150,10 +150,12 @@ async function exercise(page, label, geometry) {
   if (phone) await button('전체 영상 영상 14개').click();
   const card = 'li[data-video-key]';
   await page.locator(card).first().waitFor();
-  const grid = (await capture('library', ['ol', card, '.playlist-rail', '.lib-content'])).boxes;
+  const rail = phone ? [] : ['[data-app-header]', '.rail-brand', '.lib-toolbar', '.playlist-rail'];
+  const grid = (await capture('library', ['ol', card, '.lib-content', ...rail])).boxes;
   if (phone) await bottom('library');
   else {
     check(label + ' rail width', 272, grid['.playlist-rail'].width);
+    check(label + ' header divider', grid['.lib-toolbar'].height, grid['.rail-brand'].height);
     check(label + ' rail aligned', grid['.lib-content'].y, grid['.playlist-rail'].y);
     check(label + ' multiple columns', true, grid[card].width < grid.ol.width / 2);
     check(label + ' grid gap', '16px', grid.ol.gap);
@@ -173,7 +175,15 @@ async function exercise(page, label, geometry) {
   await capture('recommendations', ['.section-tabs', '.rec-section', '.rec-grid', '.rec-card', '.rec-actions']);
   await page.locator('[href="#rec-block"]').click();
   await rec.scrollIntoViewIfNeeded();
-  await capture('grade', ['.rec-card', '.rec-grade-overlay']);
+  if (!phone) await page.locator('.rec-card').last().scrollIntoViewIfNeeded();
+  const grade = await capture('grade', ['.rec-card', '.rec-grade-overlay', ...rail]);
+  if (!phone) {
+    const header = grade.boxes['[data-app-header]'];
+    const brand = grade.boxes['.rail-brand'];
+    check(label + ' scrolled past toolbar', true, grade.boxes['.lib-toolbar'].y < 0);
+    check(label + ' brand under menu', header.y + header.height, brand.y);
+    check(label + ' playlists under brand', brand.y + brand.height, grade.boxes['.playlist-rail'].y);
+  }
   await top();
   await button('편집').click();
   await page.locator('.video-actions').first().waitFor();
@@ -182,6 +192,8 @@ async function exercise(page, label, geometry) {
   await button('추가').click();
   await page.locator('input[type=url]').waitFor();
   const add = await capture('add', ['.studio-head', 'input[type=url]']);
+  check(label + ' cost note size', '12px',
+    await page.locator('.studio-card form p').evaluate(node => getComputedStyle(node).fontSize));
   check(label + ' add header below menu', true, add.boxes['.studio-head'].y >= (phone ? 0 : add.boxes.nav.height));
   await button('닫기').click();
   await nav('설정');
@@ -201,6 +213,8 @@ async function exercise(page, label, geometry) {
   await button('유튜브 로그아웃').click();
   await button('그만두기').click();
   await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+  // The native child player follows the real window, not an emulated CSS viewport.
+  if (geometry.emulated || viewport[0] === 800) return;
   await nav('보관함');
   if (phone) await button('전체 영상 영상 14개').click();
   await button('Saved attention 영상 열기').click();
@@ -324,8 +338,13 @@ try {
       await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, geometry.client);
       await exercise(page, state, geometry);
     }
+    // Supplement physical window sizes with exact desktop, wrapped and phone layouts.
+    for (const [width, height] of [[1920, 1080], [800, 760], [384, 854]]) {
+      await page.setViewportSize({ width, height });
+      await exercise(page, 'emulated-' + width + 'x' + height, { client: [width, height], emulated: true });
+    }
   } else {
-    for (const [width, height] of [[1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
+    for (const [width, height] of [[800, 760], [1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
       await page.setViewportSize({ width, height });
       await exercise(page, width + 'x' + height, { client: [width, height] });
     }
