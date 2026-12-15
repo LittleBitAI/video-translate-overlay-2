@@ -47,6 +47,9 @@ pub struct PlayerReport {
     pub navigation: u64,
     pub player: String,
     pub playing: bool,
+    pub position_ms: Option<u64>,
+    pub duration_ms: Option<u64>,
+    pub report_seq: Option<u64>,
     /// What the player was doing before the companion paused it: the page says
     /// so on the report its pause produces, and Return restores exactly that.
     /// It is the acknowledgement of one reading session's pause, so the
@@ -104,6 +107,9 @@ impl PlayerReport {
             navigation: raw["navigation"].as_u64().unwrap_or(0),
             player,
             playing: raw["playing"] == true,
+            position_ms: raw["position_ms"].as_u64().filter(|v| *v <= 2_147_483_647),
+            duration_ms: raw["duration_ms"].as_u64().filter(|v| *v <= 2_147_483_647),
+            report_seq: raw["report_seq"].as_u64(),
             was_playing: raw["was_playing"].as_bool(),
             reading: raw["reading"].as_u64().filter(|reading| *reading > 0),
             page: raw["page"].as_str().filter(|page| valid_player(page)).map(str::to_string),
@@ -141,6 +147,9 @@ pub fn payload(report: &PlayerReport, video_key: &str, digest: &str, cue_seq: Op
         "cue_end_ms": cue.and_then(|c| c["end_ms"].as_i64()).unwrap_or(0),
         "cue_text": cue.and_then(|c| c["text_ko"].as_str()).unwrap_or_default(),
         "playing": report.playing,
+        "position_ms": report.position_ms,
+        "duration_ms": report.duration_ms,
+        "report_seq": report.report_seq,
         "was_playing": report.was_playing,
         "reading": report.reading,
         "page": report.page,
@@ -360,7 +369,13 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
         _ => None,
     };
     let digest = served_digest.unwrap_or_default();
-    let body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
+    let mut body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
+    // Watch may be showing an outer lecture URL with no job of its own.
+    // Only forward the fields resolved here, never job data supplied by the site.
+    body["job"] = json!({
+        "video_key":video_key, "stage":job["stage"], "percent":job["percent"],
+        "cost_krw":job["cost_krw"], "failure_reason":job["failure_reason"]
+    });
     // The document may have been replaced while this report was resolved (or
     // while its confirmation was open): its cue or opener must not land on the
     // new document's companion. The entry it resolved may also have been
@@ -396,13 +411,13 @@ pub fn retire(core: &Core, owner: CompanionOwner<'_>) {
 /// resumes the captured player. Every frame passes it on, so a nested player
 /// hears it too; only the player with this id and navigation acts.
 pub(crate) fn playback_script(action: &str, player: &str, navigation: u64, reading: u64, page: Option<&str>) -> String {
+    playback_message(json!({"action":action,"player":player,"navigation":navigation,"reading":reading,"page":page}))
+}
+
+pub(crate) fn playback_message(body: Value) -> String {
     // The page echoes the page token back with its acknowledgement; only the
     // validated token bytes are ever interpolated.
-    let page = page.map(|page| serde_json::to_string(page).expect("a string serializes")).unwrap_or_else(|| "null".to_string());
-    format!(
-        "(function(){{const m={{\"__vtoPlayback\":{{\"action\":{action:?},\"player\":{player:?},\"navigation\":{navigation},\"reading\":{reading},\"page\":{page}}}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()",
-        action = action, player = player, navigation = navigation, reading = reading, page = page
-    )
+    format!("(function(){{const m={{\"__vtoPlayback\":{body}}};const send=w=>{{try{{w.postMessage(m,'*')}}catch(e){{}}}};send(window);document.querySelectorAll('iframe').forEach(f=>f.contentWindow&&send(f.contentWindow));}})()")
 }
 
 /// P28: the companion's own report: it is loaded, its reader covers the video,
@@ -1015,9 +1030,9 @@ mod tests {
         // issued it, so the page's acknowledgement can be bound to both; the
         // player token is still the only id acted on. A command without a page
         // acknowledges no identity.
-        assert!(js.contains(r#"{"__vtoPlayback":{"action":"play","player":"player-1","navigation":4,"reading":9,"page":"page-a"}}"#), "{js}");
-        let no_page = playback_script("pause", "player-1", 4, 9, None);
-        assert!(no_page.contains(r#""reading":9,"page":null"#), "{no_page}");
+        let body = |script: &str| serde_json::from_str::<Value>(script.split_once("const m=").unwrap().1.split_once(";const send").unwrap().0).unwrap();
+        assert_eq!(body(&js)["__vtoPlayback"], json!({"action":"play","player":"player-1","navigation":4,"reading":9,"page":"page-a"}));
+        assert_eq!(body(&playback_script("pause", "player-1", 4, 9, None))["__vtoPlayback"]["page"], Value::Null);
     }
 
     #[test]
@@ -1220,6 +1235,8 @@ mod tests {
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
         let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["job"]["video_key"], KEY);
+        assert_eq!(payload["job"]["stage"], "ready");
         assert_eq!(payload["action"], "open_history");
         assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
         // The answer is now the grant: the next opener asks nothing new.

@@ -1,17 +1,14 @@
 {
   "identifier": "companion",
-  "description": "The app-owned companion over the Windows watch stage: the subtitle band and the explanation reader. Bundled app content; it may ask the screens window for the settings screen, but never reads settings, the key or another page.",
+  "description": "Transparent trusted Windows subtitle selection band",
   "local": true,
-  "webviews": ["companion"],
-  "platforms": ["windows"],
+  "webviews": [
+    "companion"
+  ],
+  "platforms": [
+    "windows"
+  ],
   "permissions": [
-    "allow-companion-action",
-    "allow-get-google-account",
-    "allow-get-subtitles",
-    "allow-video-explanations",
-    "allow-get-explanation",
-    "allow-create-explanation-turn",
-    "allow-save-explanation-visual-state",
-    "allow-open-preferences"
+    "allow-companion-action"
   ]
 }

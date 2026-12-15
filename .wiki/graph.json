@@ -249,6 +249,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/evidence/watch-stage/README.md",
+   "b": "docs/evidence/watch-stage/study/previous-probe.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/releases/acceptance.md",
    "b": "docs/releases/0.1.7.md",
    "kind": "link"
@@ -401,8 +406,8 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 60,
-  "linked": 33,
+  "docs": 61,
+  "linked": 34,
   "read": 3,
   "orphans": 24,
   "pages": 7,

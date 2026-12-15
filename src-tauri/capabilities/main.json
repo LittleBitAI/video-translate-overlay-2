@@ -5,6 +5,7 @@
   "webviews": ["main"],
   "permissions": [
     "allow-stage-bounds",
+    "allow-companion-action",
     "allow-open-privacy-policy",
     "allow-get-google-account",
     "allow-google-sign-in",

@@ -1,4 +1,14 @@
 <script lang="ts" module>
+  const studyPage = crypto.randomUUID();
+  let studySequence = 0;
+  type StudyReport = {
+    job?: Job; active: boolean; ownership: { stage: string; account: number; document: number; session: number };
+    video_key: string; subtitle_version_digest: string; player: string; navigation: number;
+    playing: boolean; ad: boolean; cue_seq: number; cue_text: string; cue_start_ms: number; cue_end_ms: number;
+    duration_ms: number; position_ms: number; title: string; clock: number;
+    reading: number; was_playing: boolean; page: string; receiver?: string;
+    action?: string; start_utf16: number; end_utf16: number;
+  };
   /** The job's stage as the progress panel names it. */
   export const STAGE: Record<string, string> = {
     downloading: '내려받는 중',
@@ -38,7 +48,6 @@
     selectCurrent(): boolean;
     history(): boolean;
     closePanel(): void;
-    desktopExpanded(): boolean | undefined;
     toggleSheet(): void;
   };
 
@@ -59,7 +68,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
   import { videoArea, SUBTITLE_SIZE, SUBTITLE_TEXT } from '../overlay/geometry';
   import { request, won } from './api';
@@ -88,12 +97,13 @@
     prepare?: () => Promise<number>;
     /** In the app 영상감지 is on the site's own overlay; this one only follows the job. */
     remote?: boolean;
+    owner?: number;
+    onclock?: (time: number, duration: number, title: string) => void;
     /** The page's job as P9 gave it (`null`: none yet); left out, P7 is asked. */
     initial?: Job | null;
     /** When true, the host renders Explainer in its own study rail instead of over the frame. */
     docked?: boolean;
     externalExplainer?: ExplainerRef | null;
-    readerMode?: 'select' | 'history' | 'conversation';
     /** Told the job this overlay shows each time it changes (`null`: none). */
     onjob?: (job: Job | null) => void;
     /** Told whether this overlay plays the video's subtitles: a ready job's, or a failed job's saved ones. */
@@ -102,7 +112,7 @@
   };
   let {
     pageUrl, title = '', mediaUrl = null, timeMs = 0, playEpoch = 0, canSeek = false, durationMs = 0, video, embed, preview = false, prepare,
-    remote = false, initial, docked = false, externalExplainer = null, readerMode = 'select',
+    owner, onclock, remote = false, initial, docked = false, externalExplainer = null,
     onjob, onplaying, onoverlay,
   }: Props = $props();
 
@@ -165,9 +175,11 @@
   const active = $derived(!!job && job.stage in STAGE);
   const ready = $derived((job?.stage === 'ready' || job?.stage === 'failed') && cues.length > 0);
   $effect(() => onplaying?.(ready));
-  const ad = $derived(mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
+  const ad = $derived(remote ? !!nativeReport?.ad : mainMs > 0 && durationMs > 0 && Math.abs(durationMs - mainMs) > AD_TOLERANCE_MS);
   const canSelect = $derived(!remote && !!(video || embed || preview));
-  const cue = $derived(ready && !remote && !ad ? findCue(cues, timeMs) : undefined);
+  const cue = $derived(!ready || ad ? undefined : remote
+    ? cues.find(c => c.seq === nativeReport?.cue_seq && nativeReport.subtitle_version_digest === digest)
+    : findCue(cues, timeMs));
   /** Counts advertisement transitions: once one happens, a reading session's
    *  pending resume is dead for good, even after the lecture comes back. */
   let adEpoch = $state(0);
@@ -182,7 +194,7 @@
   // Keep a drag stable until release. An open reader pins the band only during its captured pause.
   let pin = $state.raw<{ cue: Cue; session?: PlayerSession } | null>(null);
   const frozenCue = $derived(pin?.session && !pin.session.alive() ? null : pin?.cue ?? null);
-  const scriptIndex = $derived(ready && !ad && !remote
+  const scriptIndex = $derived(ready && !ad && (!remote || !!nativeReport)
     ? cueIndexAtOrBefore(cues, frozenCue?.start_ms ?? timeMs) : -1);
   let readerOpen = $state(false);
   /** A fresh reader for the account now in use; a retired one never revives. */
@@ -192,8 +204,7 @@
 
   /** The reading session's captured player: this <video>, or the YouTube embed. */
   function beginSession(): PlayerSession | null {
-    // Native playback is owned by the other window and its companion reader.
-    if (remote) return null;
+    if (remote) return nativeSession();
     // A static opening line cannot pause or resume a player started later.
     if (preview) return {
       pause() {}, resume() {}, retire() {},
@@ -237,15 +248,166 @@
     return null;
   }
 
+  let nativeReport = $state.raw<StudyReport | null>(null);
+  let handoff: StudyReport | null = null;
+  let clock = 0;
+  let transferredReading = 0;
+  let playbackGeneration = $state(0);
+  let pendingStudy = Promise.resolve();
+  let retryMode = false;
+  let pendingReport: StudyReport | null = null;
+  let pendingOpener: StudyReport | null = null;
+  let retrySubtitlesAt = 0;
+  let acknowledge: ((r: StudyReport) => void) | undefined;
+  const sameOwner = (a: StudyReport, b: StudyReport) => JSON.stringify(a.ownership) === JSON.stringify(b.ownership);
+  function sendStudy(r: StudyReport, action: string, extra: object = {}) {
+    const payload = { action, page: studyPage, ownership: r.ownership, player: r.player,
+      navigation: r.navigation, reading: clock, ...extra };
+    pendingStudy = pendingStudy.then(async () => {
+      if (gone || accountRetired || !nativeReport || !sameOwner(nativeReport, r)) return;
+      const reply = await request('POST', '/companion/action', payload);
+      if (gone || accountRetired || !nativeReport || !sameOwner(nativeReport, r)) return;
+      if (action === 'mode' && (extra as {seq:number}).seq === studySequence) {
+        retryMode = reply.status !== 200;
+        if (retryMode && clock > payload.reading) announce();
+      }
+      if (reply.status !== 200 && action === 'pause' && clock === payload.reading) playbackGeneration++;
+    });
+  }
+  function announce() {
+    retryMode = false;
+    if (nativeReport) sendStudy(nativeReport, 'mode', { seq: ++studySequence, panel: false, pressed: false, reader_open: readerOpen });
+  }
+  export function seekNative(ms: number) {
+    if (!nativeReport || ad) return;
+    playbackGeneration++;
+    sendStudy(nativeReport, 'seek', { position_ms: ms });
+  }
+  function nativeSession(): PlayerSession | null {
+    const captured = nativeReport;
+    if (!captured || ad) return null;
+    const transferred = handoff;
+    const reading = transferred?.reading ?? clock + 1;
+    clock = reading;
+    const epoch = playbackGeneration;
+    let dead = false;
+    let was = transferred?.was_playing ?? captured.playing;
+    const alive = () => !dead && !gone && !accountRetired && epoch === playbackGeneration &&
+      !!nativeReport && sameOwner(captured, nativeReport) && !ad && clock === reading;
+    acknowledge = r => {
+      if (alive() && r.reading === reading && r.page === (transferred?.page ?? studyPage) &&
+          typeof r.was_playing === 'boolean') was = r.was_playing;
+    };
+    return {
+      alive, playing: () => !!nativeReport?.playing, wasPlaying: () => was,
+      pause() { if (!transferred) sendStudy(captured, 'pause', { reading }); },
+      resume() { if (alive() && was) sendStudy(captured, 'play', { reading }); },
+      retire() { dead = true; },
+    };
+  }
+  onMount(() => {
+    if (!remote) return;
+    const account = owner;
+    function accept(r: StudyReport) {
+      if (r.action === 'select') {
+        if (!ready || videoKey !== r.video_key || r.receiver !== studyPage || !nativeReport || !sameOwner(nativeReport, r) || r.reading < clock || r.reading <= transferredReading) return;
+        const selected = { seq: r.cue_seq, start_ms: r.cue_start_ms, end_ms: r.cue_end_ms, text_ko: r.cue_text };
+        transferredReading = r.reading;
+        // A band release can win the turn while a History mode update
+        // is still in flight. Its trusted selection owns the pause.
+        if (readerOpen) dismissReader();
+        handoff = r;
+        if (activeExplainer?.press(selected)) activeExplainer.explain(selected, r.start_utf16, r.end_utf16);
+        handoff = null;
+        return;
+      }
+      const changed = !nativeReport || !sameOwner(nativeReport, r);
+      if (changed || r.playing && !nativeReport?.playing) playbackGeneration++;
+      clock = Math.max(clock, r.clock);
+      nativeReport = r;
+      acknowledge?.(r);
+      onclock?.(r.position_ms ?? r.cue_start_ms, r.duration_ms ?? mainMs, r.title);
+      if (changed || retryMode) announce();
+      if (r.action === 'open_select' && !readerOpen && cue) activeExplainer?.selectCurrent();
+    }
+
+    // The native host has already resolved the player and the library job.
+    // Coalesce heartbeats while loading this version, retaining a one-shot opener.
+    async function receive(event: Event) {
+      const r: StudyReport = (event as CustomEvent).detail;
+      if (gone || accountRetired || !r?.ownership || r.ownership.stage !== pageUrl || r.ownership.account !== account) return;
+      if (!r.active) {
+        if (pendingReport && sameOwner(pendingReport, r)) {
+          generation++;
+          pendingReport = pendingOpener = null;
+          subs = 'none';
+        }
+        if (nativeReport && sameOwner(nativeReport, r)) {
+          playbackGeneration++;
+          nativeReport = null;
+          dismissReader();
+        }
+        return;
+      }
+      if (deletedKeys.has(r.video_key)) return;
+      if (r.action === 'select' && r.receiver !== studyPage) return;
+      if (pendingReport && sameOwner(pendingReport, r) &&
+          (r.action === 'select' || pendingReport.subtitle_version_digest === r.subtitle_version_digest)) {
+        if (r.action !== 'select') pendingReport = r;
+        if (r.action === 'select' || r.action === 'open_select') pendingOpener = r;
+        return;
+      }
+      if (r.action === 'select') return accept(r);
+      if (pendingReport || !ready || videoKey !== r.video_key || digest !== r.subtitle_version_digest) {
+        if (!r.job || r.job.video_key !== r.video_key || !['ready', 'failed'].includes(r.job.stage)) return;
+        if (videoKey === r.video_key && performance.now() < retrySubtitlesAt) return;
+        const mine = ++generation;
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        if (!nativeReport || !sameOwner(nativeReport, r)) {
+          nativeReport = null;
+          playbackGeneration++;
+          dismissReader();
+        }
+        pendingReport = r;
+        pendingOpener = r.action === 'open_select' ? r : null;
+        job = r.job;
+        videoKey = r.video_key;
+        look = 'done';
+        cues = [];
+        digest = null;
+        await loadSubtitles(r.video_key);
+        await tick();
+        if (gone || accountRetired || generation !== mine) return;
+        const latest = pendingReport;
+        const opener = pendingOpener as StudyReport | null;
+        pendingReport = pendingOpener = null;
+        if (!latest || !ready || digest !== latest.subtitle_version_digest) {
+          retrySubtitlesAt = performance.now() + POLL_MS;
+          return;
+        }
+        retrySubtitlesAt = 0;
+        if (opener?.action === 'open_select') accept({...opener, clock: latest.clock});
+        if (latest !== opener) accept({...latest, action: undefined});
+        if (opener?.action === 'select') accept(opener);
+        return;
+      }
+      accept(r);
+    }
+    window.addEventListener('vto-study', receive);
+    return () => window.removeEventListener('vto-study', receive);
+  });
+
   const host: ExplainerHost = {
     request,
     videoKey: () => videoKey ?? null,
-    digest: () => digest,
+    digest: () => handoff?.subtitle_version_digest ?? digest,
     currentCue: () => (cue ?? null),
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin: beginSession,
     expanded(open, selected) {
       readerOpen = open;
+      if (remote) announce();
       pin = preview ? null : selected;
     },
     openSettings: () => go('/preferences'),
@@ -255,9 +417,9 @@
     onoverlay?.({
       host,
       readerKey,
-      cues: ready && !ad && !remote ? cues : [],
+      cues: ready && !ad && (!remote || !!nativeReport) ? cues : [],
       scriptIndex,
-      canSeek: canSeek && !ad && !remote,
+      canSeek: !ad && (remote ? !!nativeReport?.duration_ms : canSeek),
       cue,
       frozenCue,
       ready,
@@ -284,7 +446,7 @@
     const mine = generation;
     subs = 'loading';
     const r = await request('GET', `/videos/${encodeURIComponent(videoKey)}/subtitles`);
-    if (gone || mine !== generation) return;
+    if (gone || accountRetired || mine !== generation) return;
     if (r.status === 200) {
       subs = 'none';
       cues = [...(r.body.cues as Cue[])].sort((a, b) => a.start_ms - b.start_ms);
@@ -301,6 +463,7 @@
 
   /** Shows a job's state: its progress, or its subtitles once it is ready. */
   async function follow(j: Job | null) {
+    const mine = generation;
     look = 'done';
     job = j;
     if (j) videoKey = j.video_key;
@@ -309,7 +472,7 @@
       loadedJob = id;
       await loadSubtitles(j.video_key);
     }
-    if (!gone && j) timer = setTimeout(poll, POLL_MS);
+    if (!gone && mine === generation && j) timer = setTimeout(poll, POLL_MS);
   }
 
   /** One look at the job (P7). */
@@ -339,6 +502,7 @@
     if (accountRetired) return;
     if (deletionToken && !confirm('삭제한 영상의 자막을 새로 만듭니다. 추가 API 비용이 발생할 수 있습니다. 번역을 시작할까요?')) return;
     const mine = ++generation;
+    pendingReport = pendingOpener = null;
     // Consent starts a new attempt even when the earlier video's key is unknown.
     deletedKeys.clear();
     if (timer) clearTimeout(timer);
@@ -375,6 +539,7 @@
       const key = event instanceof MessageEvent ? event.data : (event as CustomEvent).detail;
       if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
       deletedKeys.add(key);
+      if (pendingReport?.video_key === key) pendingReport = pendingOpener = null;
       if (!videoKey) return;
       generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
       dismissReader();
@@ -491,33 +656,13 @@
   {/if}
 {/snippet}
 
-{#snippet readerToggle()}
-  {@const expanded = externalExplainer?.desktopExpanded()}
-  {#if expanded !== undefined}
-    <button
-      type="button"
-      class="pointer-events-auto inline-flex size-11 shrink-0 items-center justify-center rounded-[8px] text-[var(--primary-text)] hover:bg-ink/12"
-      aria-label={expanded ? '설명 접기' : '설명 펼치기'}
-      aria-expanded={expanded}
-      onclick={() => externalExplainer?.toggleSheet()}
-    >
-      <svg class:rotate-180={!expanded} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-  {/if}
-{/snippet}
-
+{#if !remote}
 <div bind:this={overlay} class="pointer-events-none absolute top-0 flex aspect-video flex-col justify-between {compact ? 'gap-1 p-1' : 'gap-2 p-3.5 max-md:p-2'}">
   <div class="flex items-start justify-end gap-2.5 max-md:items-center max-md:gap-1.5">
     {#if areaWidth >= 480 || readyInline}
       <div class="mr-auto min-w-0 {readyInline ? '' : 'hidden sm:block sm:max-w-[70%]'}">{@render panel()}</div>
     {/if}
 
-    {#if remote}
-      {@render readerToggle()}
-      {#if !active && !ready && look !== 'checking'}
-        <p class="max-w-[50%] rounded-full border border-ink/16 bg-[#0c1016]/80 px-3 py-1 text-sm text-[var(--ink-2)] backdrop-blur-md">영상 위의 영상감지 버튼을 누르세요</p>
-      {/if}
-    {:else}
       <div class="pointer-events-auto inline-flex flex-wrap items-center justify-end gap-1.5 rounded-[12px] border border-ink/18 bg-[#0c1016]/80 p-1 backdrop-blur-md max-md:gap-0.5 max-md:rounded-[10px] max-md:p-0.5" aria-label="영상 도구">
         <!-- Always on the overlay on desktop; on narrow phones folds when the explainer drawer is open. -->
         <button
@@ -529,30 +674,7 @@
           disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
           onclick={detect}>{starting ? '확인하는 중' : '영상감지'}</button
         >
-        {#if ready && videoKey}
-          <button
-            type="button"
-            data-feature="explain-selection"
-            aria-label="자막 설명"
-            class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
-              ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-              : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
-            disabled={!cue || !canSelect || (readerOpen && readerMode !== 'history')}
-            onclick={() => activeExplainer?.selectCurrent()}>설명</button
-          >
-          <button
-            type="button"
-            data-feature="explain-history"
-            aria-label="설명 기록"
-            class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] {readerOpen && readerMode === 'history'
-              ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
-              : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
-            onclick={() => activeExplainer?.history()}>기록</button
-          >
-        {/if}
-        {@render readerToggle()}
       </div>
-    {/if}
   </div>
 
   {#if frozenCue || cue}
@@ -587,4 +709,5 @@
 <!-- A narrow video image cannot hold a multi-line status panel and the controls on one row: it goes below the frame, as on a phone. -->
 {#if !readyInline}
   <div class="mt-2 {areaWidth >= 480 ? 'sm:hidden' : ''}">{@render panel()}</div>
+{/if}
 {/if}

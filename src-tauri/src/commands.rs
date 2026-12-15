@@ -360,20 +360,34 @@ pub async fn player_report<R: Runtime>(core: Shared<'_>, webview: tauri::Webview
     blocking(move || crate::companion::report(&core, account_generation, Some(&caller), Some(document), &report)).await
 }
 
-/// P28: the app-owned companion's own lifecycle: loaded, reader covers the
-/// video, or asks the page's player to pause or play. Local screens only.
+/// P28 trusts the native label only. In particular, a site report cannot select a range.
+fn study_role(label: &str, raw: &Value) -> bool {
+    match (label, raw["action"].as_str().unwrap_or_default()) {
+        ("companion", "ready" | "select") | ("main", "seek") => true,
+        ("companion" | "main", "pause" | "play") => true,
+        ("companion", "mode") => raw["panel"] == false,
+        ("main", "mode") => raw["pressed"] == false && raw["panel"] == false,
+        _ => false,
+    }
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn companion_action(core: Shared<'_>, action: Value) -> ApiResult {
-    // The account, companion page document and player binding that sent this
-    // command, read before the worker is dispatched: a command that waits
-    // through a sign-out, a companion reload, an advertisement transition or
-    // the entry's deletion is discarded at the slot instead of changing the
-    // reader or resuming playback.
+pub async fn companion_action<R: Runtime>(core: Shared<'_>, webview: tauri::Webview<R>, action: Value) -> ApiResult {
+    if !study_role(webview.label(), &action) {
+        return Err(api::err(403, "command_not_available", "이 창에서 쓸 수 없는 명령입니다."));
+    }
+    let main = webview.label() == "main";
     let account = core.account.status().ok().map(|status| status.generation);
-    let document = core.svc.browser.companion_document();
+    let document = if main { core.svc.browser.main_document() } else { core.svc.browser.companion_document() };
     let binding = core.svc.browser.companion_binding(action["player"].as_str().unwrap_or_default());
     let core = core.inner().clone();
-    blocking(move || crate::companion::companion_action(&core, account, document, &binding, &action)).await
+    blocking(move || {
+        if core.svc.browser.study_action(main, account, document, &binding, &action) {
+            Ok(json!({"accepted": true}))
+        } else {
+            Err(api::err(409, "stale_player", "영상이 바뀌었습니다."))
+        }
+    }).await
 }
 
 /// A local app surface (the companion) asks for the settings screen. The
@@ -532,17 +546,31 @@ mod tests {
         let _ = authority(); // every capability file resolves
     }
 
-    /// The companion is app content in the site window: it reads the reader's
-    /// commands and its own action, nothing else.
+    /// The local band can only send validated actions to the host.
     #[test]
-    fn the_companion_capability_is_local_and_reads_only_the_reader() {
+    fn the_band_can_only_use_p28() {
         let cap: Capability = serde_json::from_str(COMPANION_CAPABILITY).unwrap();
         assert!(cap.local, "the companion is bundled app content");
         let mut granted: Vec<String> = cap.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
         granted.sort();
-        assert_eq!(granted, ["companion_action", "create_explanation_turn", "get_explanation", "get_google_account", "get_subtitles", "open_preferences", "save_explanation_visual_state", "video_explanations"]);
+        assert_eq!(granted, ["companion_action"]);
+        let main: Capability = serde_json::from_str(MAIN_CAPABILITY).unwrap();
+        assert!(main.permissions.iter().any(|p| p.identifier().get() == "allow-companion-action"));
         assert!(cap.windows.is_empty());
         assert_eq!(cap.webviews, vec!["companion".to_string()]);
+    }
+
+    #[test]
+    fn study_actions_are_partitioned_by_native_caller() {
+        for (action, band, main) in [("ready", true, false), ("select", true, false), ("seek", false, true),
+            ("play", true, true), ("pause", true, true), ("mode", true, true), ("spend", false, false)] {
+            let raw = json!({"action":action, "panel":false, "pressed":false});
+            assert!(!study_role("site", &raw));
+            assert_eq!(study_role("main", &raw), main);
+            assert_eq!(study_role("companion", &raw), band);
+        }
+        assert!(!study_role("companion", &json!({"action":"mode","panel":true})));
+        assert!(!study_role("main", &json!({"action":"mode","pressed":true,"panel":false})));
     }
 
     /// The property, over every operation of the design document: its

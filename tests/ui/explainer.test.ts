@@ -170,36 +170,30 @@ test('the keyboard action opens the same selection controls without a mouse gest
   const { root } = await ready((c) => {
     if (c.method === 'POST' && c.path === '/videos/vk/explanations') {
       created = c.body;
-      return [200, view({ conversation: { ...view().conversation, start_utf16: 0, end_utf16: 3, selected_text: '어텐션' } })];
+      return [200, view({ conversation: { ...view().conversation, start_utf16: 0, end_utf16: 8, selected_text: '어텐션만 있으면' } })];
     }
     return [404, {}];
   });
   button(root, '설명').click();
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-keyboard-selection"]')).not.toBeNull());
-  const cue = $(root, '[data-feature="explanation-keyboard-selection"]') as HTMLTextAreaElement;
-  expect(cue.value).toBe(CUE.text_ko);
-  cue.focus();
-  cue.selectionStart = 0;
-  cue.selectionEnd = 3;
-  cue.dispatchEvent(new Event('select', { bubbles: true }));
+  const first = $(root, '#vto-keyboard-cue button')!;
+  first.focus();
+  first.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', shiftKey:true, bubbles:true}));
+  flushSync();
+  expect(document.activeElement).toBe(first.nextElementSibling);
+  expect($$(root, '#vto-keyboard-cue [aria-pressed=true]')).toHaveLength(2);
   button(root, '선택한 부분 설명').click();
   await vi.waitFor(() => expect(created).not.toBeNull());
-  expect(created).toEqual({ subtitle_version_digest: DIGEST, cue_seq: 0, start_utf16: 0, end_utf16: 3, submission_id: expect.stringMatching(/^reader-/) });
+  expect(created).toEqual({ subtitle_version_digest: DIGEST, cue_seq: 0, start_utf16: 0, end_utf16: 8, submission_id: expect.stringMatching(/^reader-/) });
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
 });
 
-test('a chip replaces a native selection in both the preview and the submitted UTF-16 range', async () => {
+test('a chip updates the preview and submits its exact UTF-16 range', async () => {
   const { root } = await ready(() => [200, view()]);
   button(root, '설명').click();
-  const cue = await vi.waitFor(() => {
-    const field = $(root, '#vto-keyboard-cue');
-    expect(field).toBeTruthy();
-    return field as HTMLTextAreaElement;
-  });
-  cue.setSelectionRange(2, 6);
-  cue.dispatchEvent(new Event('select'));
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')).toBeTruthy());
+  expect($(root, 'textarea[readonly]')).toBeNull();
   const preview = () => text($(root, '.vto-selection-preview')!);
-  await vi.waitFor(() => expect(preview()).toContain(SELECTED));
   button(root, '있으면').click();
   await vi.waitFor(() => expect(preview()).toContain('“있으면”'));
   button(root, '선택한 부분 설명').click();
@@ -499,10 +493,10 @@ async function readyEmbed(preview: boolean) {
   const root = open('/');
   await vi.waitFor(() => expect(button(root, '▶ 유튜브 영상 재생')).not.toBeNull());
   const stage = $(root, '.video-stage')!;
-  const selected = () => root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value;
+  const selected = () => $(root, '.vto-quote')?.textContent?.slice(1,-1);
   if (preview) {
-    await vi.waitFor(() => expect($(stage, '[data-feature="explain-selection"]:enabled')).toBeTruthy());
-    button(stage, '설명').click();
+    await vi.waitFor(() => expect($(stage, '[data-feature="watch-subtitles"]')).toBeTruthy());
+    button(root, '설명').click();
     await vi.waitFor(() => expect(selected()).toBe(opening.text_ko));
   }
   button(root, '▶ 유튜브 영상 재생').click();
@@ -539,18 +533,18 @@ test.each(['drag', 'preview then history', 'manual pause in history'])('YouTube 
   const { root, stage, selected, report, commands } = await readyEmbed(preview);
   const manuallyPaused = path === 'manual pause in history';
   if (manuallyPaused) {
-    button(stage, '설명').click();
+    button(root, '설명').click();
     await vi.waitFor(() => expect(selected()).toBe(CUE.text_ko));
     report(2);
   }
   if (preview || manuallyPaused) {
-    button(stage, '기록').click();
+    button(root, '기록').click();
     await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
     if (manuallyPaused) {
       report(1);
       report(2);
     }
-    button(stage, '설명').click();
+    button(root, '설명').click();
     await vi.waitFor(() => expect(selected()).toBe(CUE.text_ko));
     expect(creates()).toHaveLength(0);
   } else {
@@ -599,8 +593,8 @@ test.each([
   }
   flushSync();
   const reader = $(root, '[data-feature="explanation-reader"]')!;
-  expect($(reader, 'button[aria-expanded]')).toBeNull();
-  const toggle = $(root, '.video-stage [aria-label="설명 접기"]')!;
+  expect($(root, '.video-stage [aria-expanded]')).toBeNull();
+  const toggle = $(root, '.study-rail [aria-label="설명 접기"]')!;
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   const rect = toggle.getBoundingClientRect();
   expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
@@ -629,7 +623,7 @@ test.each(['collapsed history', 'expanded history', 'saved conversation'])('a su
     return [404, {}];
   }, 1920, 1080, [CUE, NEXT]);
   const { pause, setPlaying } = playback(video);
-  const tools = $(root, '.video-stage')!;
+  const tools = $(root, '.study-rail')!;
   button(tools, '기록').click();
   await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
   if (mode === 'saved conversation') {
@@ -660,12 +654,12 @@ test.each(['collapsed history', 'expanded history', 'saved conversation'])('a su
     video.dispatchEvent(new Event('timeupdate'));
     await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
     button(tools, '설명').click();
-    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(NEXT.text_ko));
+    await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(NEXT.text_ko));
     expect(pause).toHaveBeenCalledTimes(1);
   }
 });
 
-test.each(['rail', 'player', 'drag', 'embed'])('resuming playback releases the band and script but keeps the collapsed reader selection via %s', async source => {
+test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and script but keeps the collapsed reader selection via %s', async source => {
   const fixture = source === 'embed' ? await readyEmbed(false) : await ready(() => [200, view()], 1920, 1080, [CUE, NEXT]);
   const { root } = fixture;
   const player = 'video' in fixture ? playback(fixture.video) : null;
@@ -674,7 +668,7 @@ test.each(['rail', 'player', 'drag', 'embed'])('resuming playback releases the b
     rightDrag(band()!, 2, 6);
     await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
   } else {
-    button($(root, source === 'rail' ? '[role="tablist"]' : '.video-stage')!, '설명').click();
+    button($(root, '[role="tablist"]')!, '설명').click();
     await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
     button(root, '있으면').click();
   }
@@ -705,13 +699,13 @@ test.each(['rail', 'player', 'drag', 'embed'])('resuming playback releases the b
   flushSync();
   if (source === 'drag') expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain(SELECTED);
   else {
-    expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(CUE.text_ko);
+    expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(CUE.text_ko);
     expect(text($(root, '.vto-selection-preview')!)).toContain('“있으면”');
   }
   expect(creates()).toHaveLength(source === 'drag' ? 1 : 0);
 });
 
-test.each(['rail', 'player'])('after a script seek the band, script, selector and request agree on the new cue via %s', async controls => {
+test('after a script seek the band, script, selector and request agree on the new cue', async () => {
   const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }], 1920, 1080, [CUE, NEXT]);
   const { pause, play } = playback(video);
   const band = () => $(root, '[data-feature="watch-subtitles"]')!;
@@ -719,11 +713,11 @@ test.each(['rail', 'player'])('after a script seek the band, script, selector an
   await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
   $$(root, 'button.cue-card').find(card => text(card).includes(NEXT.text_ko))!.click();
   expect(video.currentTime).toBe(18);
-  const tools = $(root, controls === 'rail' ? '[role="tablist"]' : '.video-stage')!;
+  const tools = $(root, '[role="tablist"]')!;
   button(tools, '기록').click();
   flushSync();
   button(tools, '설명').click();
-  await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(NEXT.text_ko));
+  await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(NEXT.text_ko));
   // A later clock update must not move the band or script out from under the selector.
   video.currentTime = 12.5;
   video.dispatchEvent(new Event('timeupdate'));
@@ -740,18 +734,17 @@ test.each(['rail', 'player'])('after a script seek the band, script, selector an
 });
 
 test.each([
-  { playing: true, answered: false, controls: 'rail', change: 'none' },
-  { playing: true, answered: true, controls: 'rail', change: 'none' },
-  { playing: false, answered: false, controls: 'rail', change: 'none' },
-  { playing: true, answered: true, controls: 'player', change: 'none' },
-  { playing: true, answered: false, controls: 'rail', change: 'play' },
-  { playing: false, answered: true, controls: 'player', change: 'play' },
-  { playing: true, answered: true, controls: 'rail', change: 'play then pause' },
-])('selection after history respects the latest playback state ($controls, playing=$playing, answered=$answered, $change)', async ({ playing, answered, controls, change }) => {
+  { playing: true, answered: false, change: 'none' },
+  { playing: true, answered: true, change: 'none' },
+  { playing: false, answered: false, change: 'none' },
+  { playing: true, answered: false, change: 'play' },
+  { playing: false, answered: true, change: 'play' },
+  { playing: true, answered: true, change: 'play then pause' },
+])('selection after history respects the latest playback state (playing=$playing, answered=$answered, $change)', async ({ playing, answered, change }) => {
   const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }]);
   const { pause, play, setPlaying } = playback(video);
   setPlaying(playing);
-  const tools = $(root, controls === 'rail' ? '[role="tablist"]' : '.video-stage')!;
+  const tools = $(root, '[role="tablist"]')!;
   button(tools, '설명').click();
   await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
   if (answered) {
@@ -768,7 +761,7 @@ test.each([
     flushSync();
   }
   button(tools, '설명').click();
-  await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe(CUE.text_ko));
+  await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(CUE.text_ko));
   expect(video.paused).toBe(true);
   expect(play).not.toHaveBeenCalled();
   button(root, '영상으로 돌아가기').click();

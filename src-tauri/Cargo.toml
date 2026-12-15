@@ -93,6 +93,7 @@ security-framework = "3.7"
 tauri-plugin-single-instance = { version = "2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.38.2"
 # whisper.cpp's Vulkan backend runs the model on the GPU (NVIDIA, AMD or Intel,
 # through the driver's Vulkan); with no usable GPU it stays on the CPU. Building
 # it needs the Vulkan SDK (`VULKAN_SDK`: headers, glslc and vulkan-1.lib).

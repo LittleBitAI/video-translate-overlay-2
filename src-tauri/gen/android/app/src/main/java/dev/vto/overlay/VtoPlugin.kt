@@ -67,6 +67,7 @@ internal fun siteCaller(main: Boolean, url: String, origin: String): Boolean {
 
 @InvokeArg
 class SiteArgs {
+    var videoId: String = ""
     var url: String = ""
     var js: String = ""
     var bounds: IntArray = IntArray(4)
@@ -383,7 +384,18 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         require(allowed(Uri.parse(args.url)))
         val view = site ?: createSite(args.js).also { site = it }
         replies.clear()
-        view.loadUrl(args.url)
+        if (args.videoId.isEmpty()) {
+            view.loadUrl(args.url)
+        } else {
+            require(args.videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+            val cookies = CookieManager.getInstance().getCookie("https://www.youtube.com/").orEmpty()
+            val signedIn = cookies.split(';').any {
+                it.trim().substringBefore('=') in setOf("SID", "LOGIN_INFO", "__Secure-3PSID", "__Secure-1PSID")
+            }
+            val host = if (signedIn) "www.youtube.com" else "www.youtube-nocookie.com"
+            view.loadUrl("https://$host/embed/${args.videoId}?enablejsapi=1&playsinline=1&rel=0",
+                mapOf("Referer" to "https://dev.vto.overlay/"))
+        }
     }
 
     @Command

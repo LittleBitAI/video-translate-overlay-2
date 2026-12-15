@@ -683,9 +683,8 @@ impl Store {
         Ok(())
     }
 
-    pub fn finish_youtube_sign_in(&self, gate: &str, url: &str) -> R<()> {
-        self.db.execute("UPDATE browser SET url=? WHERE id=1 AND url=?", p![url, gate])?;
-        Ok(())
+    pub fn finish_youtube_sign_in(&self, gate: &str, url: &str) -> R<bool> {
+        Ok(self.db.execute("UPDATE browser SET url=? WHERE id=1 AND url=?", p![url, gate])? == 1)
     }
 }
 
@@ -716,8 +715,9 @@ mod tests {
         let s = Store::open(&dir.join("test.sqlite3")).unwrap();
         s.set_opened_url("old gate").unwrap();
         s.set_opened_url("new video").unwrap();
-        s.finish_youtube_sign_in("old gate", "old video").unwrap();
+        assert!(!s.finish_youtube_sign_in("old gate", "old video").unwrap());
         assert_eq!(s.opened_url().unwrap().as_deref(), Some("new video"));
+        assert!(s.finish_youtube_sign_in("new video", "next video").unwrap());
     }
 
     #[test]

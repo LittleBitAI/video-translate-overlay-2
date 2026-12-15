@@ -5347,6 +5347,7 @@ dependencies = [
  "time",
  "url",
  "webpki-roots",
+ "webview2-com",
  "whisper-rs",
  "windows",
  "x509-parser",

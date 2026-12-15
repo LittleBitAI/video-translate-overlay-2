@@ -85,7 +85,51 @@ export const request: Request = async (method, path, body) => {
   }
 };
 
+// Only the top-level stage navigates on an embed restriction. Embedded players
+// belonging to other sites must leave their parent document intact.
+function youtubeStage() {
+  if (window !== window.top || !['www.youtube.com', 'www.youtube-nocookie.com', 'm.youtube.com'].includes(location.hostname)) return;
+  const id = /^\/embed\/([\w-]{11})$/.exec(location.pathname)?.[1];
+  if (id) {
+    let fallingBack = false;
+    const restrict = (code: number) => {
+      if (!fallingBack && [101, 150, 153].includes(Number(code)) && location.pathname === '/embed/' + id) {
+        fallingBack = true;
+        location.replace('https://www.youtube.com/watch?v=' + id + '&vto_stage=1');
+      }
+    };
+    let attached: any;
+    const timer = setInterval(() => {
+      const player = document.getElementById('movie_player') as any;
+      if (player?.addEventListener && player.getPlayerState && player !== attached) {
+        player.addEventListener('onError', restrict);
+        attached = player;
+      }
+      const error = document.querySelector('.ytp-error-content-wrap, .ytp-error, .ytp-error-content, .ytp-error-screen, [class*="ErrorScreen"]')?.textContent ?? document.body.innerText.match(/(?:오류|Error)\s*(?:101|150|153)\b/i)?.[0] ?? '';
+      const code = /\b(101|150|153)\b/.exec(error);
+      if (code) restrict(Number(code[1]));
+      if (player?.getPlayerResponse?.()?.playabilityStatus?.playableInEmbed === false) restrict(101);
+    }, 500);
+    addEventListener('pagehide', () => clearInterval(timer), { once: true });
+  } else if (location.pathname === '/watch' && new URLSearchParams(location.search).get('vto_stage') === '1') {
+    const style = document.createElement('style');
+    style.textContent = `
+      html, body { margin: 0 !important; overflow: hidden !important; background: black !important; }
+      body * { visibility: hidden !important; }
+      #movie_player, #movie_player *, [data-vto="overlay"] { visibility: visible !important; }
+      #movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important;
+        height: 100dvh !important; z-index: 2147483646 !important; background: black; }
+      #movie_player .html5-video-container, #movie_player video {
+        position: absolute !important; inset: 0 !important; width: 100vw !important;
+        height: 100dvh !important; object-fit: contain !important;
+      }
+    `;
+    document.head.append(style);
+  }
+}
+
 function start() {
+  youtubeStage();
   const top = window.top === window ? null : window.top;
   if (SIGN_IN_HOSTS.includes(location.hostname)) {
     if (!top) signInHelp({ store: sessionStorage, go: (u) => location.assign(u) });

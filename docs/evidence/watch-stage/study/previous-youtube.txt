@@ -1,0 +1,82 @@
+Reader fixture ready on 127.0.0.1:8656
+[wait] main page
+d50ba38835af7379c47d5946fd4ea79b9f96d5a6
+[wait] disposable app profile
+[wait] gate
+94F4618ADCDAF8EEC28FF06906A0E12E https://www.youtube.com/watch https://accounts.google.com/
+Network.requestWillBeSentExtraInfo 94F4618ADCDAF8EEC28FF06906A0E12E /watch https://accounts.google.com/
+200 https://www.youtube.com/watch
+[wait] post-gate embed
+45AB8D53762981A53E2A41470BC52D0E https://www.youtube-nocookie.com/embed/kCc8FmEb1nY https://dev.vto.overlay/
+Network.requestWillBeSentExtraInfo 45AB8D53762981A53E2A41470BC52D0E /embed/kCc8FmEb1nY https://dev.vto.overlay/
+200 https://www.youtube-nocookie.com/embed/kCc8FmEb1nY
+200 https://www.youtube-nocookie.com/youtubei/v1/player
+[
+  'https://www.youtube-nocookie.com/embed/kCc8FmEb1nY?enablejsapi=1&playsinline=1&rel=0',
+  'https://dev.vto.overlay/',
+  undefined,
+  4,
+  'OK'
+]
+[wait] session embed
+2EE01FD91EFC721DE584A98853C420CF https://www.youtube.com/embed/kCc8FmEb1nY https://dev.vto.overlay/
+Network.requestWillBeSentExtraInfo 2EE01FD91EFC721DE584A98853C420CF /embed/kCc8FmEb1nY https://dev.vto.overlay/
+200 https://www.youtube.com/embed/kCc8FmEb1nY
+200 https://www.youtube.com/youtubei/v1/player
+[
+  'https://www.youtube.com/embed/kCc8FmEb1nY?enablejsapi=1&playsinline=1&rel=0',
+  'https://dev.vto.overlay/',
+  undefined,
+  4,
+  'OK'
+]
+[wait] fallback 101
+AD7FB321FCB7562C86C99FF573B892FD https://www.youtube.com/watch https://www.youtube.com/embed/kCc8FmEb1nY?enablejsapi=1&playsinline=1&rel=0
+Network.requestWillBeSentExtraInfo AD7FB321FCB7562C86C99FF573B892FD /watch https://www.youtube.com/embed/kCc8FmEb1nY?enablejsapi=1&playsinline=1&rel=0
+200 https://www.youtube.com/watch
+101 [
+  'https://www.youtube.com/watch?v=kCc8FmEb1nY',
+  595,
+  333,
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 56, 'hidden' ],
+  [ 0, 0, 0, 0, 'hidden' ],
+  [ 16, 4361.1875, 563, 504, 'hidden' ]
+]
+[wait] shorts embed
+30434D567A9B9DB89A21F2F6BDC653A4 https://www.youtube-nocookie.com/embed/kCc8FmEb1nY https://dev.vto.overlay/
+Network.requestWillBeSentExtraInfo 30434D567A9B9DB89A21F2F6BDC653A4 /embed/kCc8FmEb1nY https://dev.vto.overlay/
+200 https://www.youtube-nocookie.com/embed/kCc8FmEb1nY
+[wait] fallback 150
+6A7E0605FA23802FB633E3E5623F3AB7 https://www.youtube.com/watch https://www.youtube-nocookie.com/
+Network.requestWillBeSentExtraInfo 6A7E0605FA23802FB633E3E5623F3AB7 /watch https://www.youtube-nocookie.com/
+200 https://www.youtube.com/watch
+150 [
+  'https://www.youtube.com/watch?v=kCc8FmEb1nY',
+  595,
+  333,
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 56, 'hidden' ],
+  [ 0, 0, 0, 0, 'hidden' ],
+  [ 16, 4499.1875, 563, 504, 'hidden' ]
+]
+[wait] shorts embed
+45A095702B0B45C216D0FE9CD1B67CCC https://www.youtube-nocookie.com/embed/kCc8FmEb1nY https://dev.vto.overlay/
+Network.requestWillBeSentExtraInfo 45A095702B0B45C216D0FE9CD1B67CCC /embed/kCc8FmEb1nY https://dev.vto.overlay/
+200 https://www.youtube-nocookie.com/embed/kCc8FmEb1nY
+[wait] fallback 153
+65B1D216D3C456E6122E8274CAC301EE https://www.youtube.com/watch https://www.youtube-nocookie.com/
+Network.requestWillBeSentExtraInfo 65B1D216D3C456E6122E8274CAC301EE /watch https://www.youtube-nocookie.com/
+200 https://www.youtube.com/watch
+153 [
+  'https://www.youtube.com/watch?v=kCc8FmEb1nY',
+  595,
+  333,
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 333, 'visible' ],
+  [ 0, 0, 595, 56, 'hidden' ],
+  [ 0, 0, 0, 0, 'hidden' ],
+  [ 16, 4381.1875, 563, 504, 'hidden' ]
+]

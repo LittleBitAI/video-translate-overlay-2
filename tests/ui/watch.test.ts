@@ -348,8 +348,8 @@ test.each(['unstarted embed', 'external YouTube', 'external file', 'unsupported 
   expect($(root, '.cue-card.active')).toBeNull();
   expect(text(root)).not.toContain('자막을 누르면');
   if (kind === 'unstarted embed') {
-    $(root, '[aria-label="자막 설명"]')!.click();
-    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('#vto-keyboard-cue')?.value).toBe('Line 0'));
+    button(root, '설명').click();
+    await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent).toContain('Line 0'));
   }
   if (external) {
     const tabs = $(root, '[role="tablist"]')!;
@@ -361,8 +361,8 @@ test.each(['unstarted embed', 'external YouTube', 'external file', 'unsupported 
     expect(explanationActions).toEqual([]);
     button(tabs, '기록').click();
     await vi.waitFor(() => expect(explanationActions).toEqual(['get']));
-    $(root, '.video-stage [aria-label="설명 접기"]')!.click();
-    await vi.waitFor(() => expect($(root, '.video-stage [aria-label="설명 펼치기"]')).toBeTruthy());
+    $(root, '.study-rail [aria-label="설명 접기"]')!.click();
+    await vi.waitFor(() => expect($(root, '.study-rail [aria-label="설명 펼치기"]')).toBeTruthy());
   }
 });
 
@@ -389,7 +389,7 @@ test.each(['stay', 'summary', 'replace'])('delayed subtitles only open history f
   tab('기록').click();
   await vi.waitFor(() => expect(tab('기록').getAttribute('aria-selected')).toBe('true'));
   expect(text(root)).not.toContain('이 영상에서 설명한 자막이 아직 없습니다');
-  if (action === 'summary') tab('강의 요약').click();
+  if (action === 'summary') tab('요약').click();
   if (action === 'replace') {
     type($(root, '#address'), FILE + '?next');
     button(root, '열기').click();
@@ -400,7 +400,7 @@ test.each(['stay', 'summary', 'replace'])('delayed subtitles only open history f
   if (action === 'stay') {
     await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-history-entry"]')!)).toContain('Stored phrase'));
   } else {
-    expect(tab('강의 요약').getAttribute('aria-selected')).toBe('true');
+    expect(tab('요약').getAttribute('aria-selected')).toBe('true');
     expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
   }
   expect(calls.filter(c => c.path.endsWith('/explanations')).map(c => [c.method, c.path]))
