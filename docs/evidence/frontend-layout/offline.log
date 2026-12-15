@@ -1,0 +1,26 @@
+4bee0fc391df2e82f5d486ae42ada72b073dc13f
+
+npm run test:ui -- library-layout.test.ts preferences.test.ts library.test.ts google-account.test.ts recommendations.test.ts watch.test.ts summary.test.ts explainer.test.ts updates.test.ts account-library.test.ts
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+
+ Test Files  10 passed (10)
+      Tests  241 passed (241)
+   Start at  10:04:48
+   Duration  34.06s (tests 70%, worker 20%, import 10%)
+
+
+npm run build
+dist/assets/main-DZWzCIvb.js            112.98 kB │ gzip: 35.30 kB
+
+✓ built in 1.82s
+
+cargo build --locked -p video-translate-overlay --bin vto-web --jobs 2
+
+warning: `video-translate-overlay` (lib) generated 72 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.74s
+
+cargo build --locked -p video-translate-overlay --features app --bin video-translate-overlay --jobs 2
+
+warning: `video-translate-overlay` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized] target(s) in 54.52s

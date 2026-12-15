@@ -206,6 +206,27 @@ async function exercise(page, label, geometry) {
     const child = page.context().pages().find(p => p.url() === media);
     assert(child, 'native saved lecture child');
     await child.waitForFunction(() => document.querySelector('video')?.readyState >= 1);
+    session.playback = await child.evaluate(async () => {
+      const video = document.querySelector('video');
+      video.muted = true;
+      video.currentTime = 0;
+      await video.play();
+      const start = video.currentTime;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      video.pause();
+      return { start, end: video.currentTime, duration: video.duration, width: video.videoWidth, height: video.videoHeight };
+    });
+    check(label + ' decoded frames and advanced playback', true,
+      session.playback.width > 0 && session.playback.end > session.playback.start);
+    const windows = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File',
+      'scripts/verification/watch-stage.ps1', String(app.pid), '0'], { windowsHide: true }));
+    const host = await page.locator('.video-stage > div > div').first().boundingBox();
+    const bounds = [host.x, host.y, host.width, host.height].map(n => n * geometry.dpi / 96);
+    const match = windows.children.find(rect => rect.every((n, i) => Math.abs(n - bounds[i]) <= 2));
+    check(label + ' single top-level app window', 1, windows.count);
+    check(label + ' native child matches video stage', true, !!match);
+    session.placement = { bounds, child: match };
+
     const file = label + '-child.png';
     session.child = { file, sha256: sha(await child.screenshot({path: join(dir, file)})),
       video: await child.evaluate(() => ({ duration: document.querySelector('video').duration, width: innerWidth, height: innerHeight })) };
