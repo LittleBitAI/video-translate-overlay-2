@@ -120,10 +120,10 @@
   });
 </script>
 
-<section data-feature="video-summary" aria-labelledby="summary-heading" aria-busy={look === 'loading' || look === 'checking'} class="flex flex-col gap-[18px]">
+<section data-feature="video-summary" aria-labelledby="summary-heading" aria-busy={look === 'loading' || look === 'checking'} class="flex flex-col gap-4">
   {#if look === 'none' || look === 'loading'}
-    <div class="flex flex-col gap-[18px] rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="summary-heading" class="text-[20px] font-bold leading-[1.35] tracking-[0.01em] text-ink">강의 요약</h2>
         <button
           type="button"
@@ -133,23 +133,23 @@
         >
       </div>
       {#if look === 'loading'}
-        <p role="status" class="text-[15px] leading-[1.7] text-[var(--ink-2)]">요약하는 중입니다. 화면을 떠나도 요약은 저장되고, 영상을 다시 열면 보입니다.</p>
+        <p role="status" class="text-base leading-[1.7] text-[var(--ink-2)]">요약하는 중입니다. 화면을 떠나도 요약은 저장되고, 영상을 다시 열면 보입니다.</p>
       {:else if !error}
         <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">제목과 원문 자막으로 Gemini가 요약합니다. 몇 원 정도의 비용이 들고, 영상 비용에 더해집니다.</p>
-        <ul class="m-0 grid list-none gap-3.5 border-t border-[var(--border)] p-0 pt-[18px]">
-          <li class="flex items-center gap-3 text-[15px] leading-[1.6] text-[var(--ink-2)]">
-            <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-0.5 text-[12px] font-semibold text-ink">구성</span>
+        <ul class="m-0 grid list-none gap-4 border-t border-[var(--border)] p-0 pt-4">
+          <li class="flex items-center gap-2 text-base leading-[1.6] text-[var(--ink-2)]">
+            <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-sm font-semibold text-ink">구성</span>
             <span>한 줄 요약과 핵심 내용 정리</span>
           </li>
-          <li class="flex items-center gap-3 text-[15px] leading-[1.6] text-[var(--ink-2)]">
-            <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-0.5 text-[12px] font-semibold text-ink">주제</span>
+          <li class="flex items-center gap-2 text-base leading-[1.6] text-[var(--ink-2)]">
+            <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-sm font-semibold text-ink">주제</span>
             <span>난이도, 선수 지식, 다음 학습 주제</span>
           </li>
         </ul>
       {/if}
     </div>
   {:else}
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 id="summary-heading" class="text-[20px] font-bold leading-[1.3] text-ink">강의 요약</h2>
       {#if look === 'shown'}
         <button type="button" class="vto-btn vto-btn-ghost" onclick={() => summarize(true)}>다시 요약</button>
@@ -158,36 +158,36 @@
   {/if}
 
   {#if error}
-    <div role="alert" class="flex flex-col gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3 text-sm">
+    <div role="alert" class="flex flex-col gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4 text-sm">
       <p class="text-accent">{error}</p>
       <button type="button" class="vto-btn vto-btn-ghost self-start" onclick={() => summarize(lastAgain)}>다시 시도</button>
     </div>
   {/if}
 
   {#if look === 'shown'}
-    <article class="flex flex-col gap-[18px]">
+    <article class="flex flex-col gap-4">
       {#each sections as sec, idx (idx)}
         {#if sec.heading === '한 줄 요약'}
-          <div class="flex flex-col gap-1.5 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] px-[18px] py-4 max-md:p-4">
-            <h3 class="text-[13px] font-bold text-[var(--primary-text)]">{sec.heading}</h3>
+          <div class="flex flex-col gap-2">
+            <h3 class="text-sm font-bold text-[var(--primary-text)]">{sec.heading}</h3>
             {#each sec.items as b, j (j)}
               {#if b.kind === 'paragraph'}
                 <p class="text-[16px] font-medium leading-[1.72] tracking-[0.02em] text-ink">{b.text}</p>
               {:else if b.kind === 'list'}
-                <ul class="list-disc space-y-1 pl-5 text-[15px] text-ink">
+                <ul class="list-disc space-y-1 pl-4 text-base text-ink">
                   {#each b.items as item, k (k)}<li>{item}</li>{/each}
                 </ul>
               {/if}
             {/each}
           </div>
         {:else if sec.heading === '핵심 내용'}
-          <div class="flex flex-col gap-3">
-            <h3 class="text-[15px] font-bold text-ink">{sec.heading}</h3>
+          <div class="flex flex-col gap-2">
+            <h3 class="text-base font-bold text-ink">{sec.heading}</h3>
             {#each sec.items as b, j (j)}
               {#if b.kind === 'list'}
-                <ul class="m-0 flex list-none flex-col gap-3.5 p-0">
+                <ul class="m-0 flex list-none flex-col gap-4 p-0">
                   {#each b.items as item, k (k)}
-                    <li class="relative pl-[18px] text-[16px] leading-[1.7] tracking-[0.02em] text-ink before:absolute before:left-0 before:top-[10px] before:size-1.5 before:rounded-full before:bg-primary">{item}</li>
+                    <li class="relative pl-4 text-[16px] leading-[1.7] tracking-[0.02em] text-ink before:absolute before:left-0 before:top-[10px] before:size-1.5 before:rounded-full before:bg-primary">{item}</li>
                   {/each}
                 </ul>
               {:else if b.kind === 'paragraph'}
@@ -196,15 +196,15 @@
             {/each}
           </div>
         {:else if sec.heading === '난이도'}
-          <div class="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5">
-            <h3 class="text-[13px] font-semibold text-[var(--ink-3)]">{sec.heading}</h3>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h3 class="text-sm font-semibold text-[var(--ink-3)]">{sec.heading}</h3>
             {#each sec.items as b, j (j)}
               {#if b.kind === 'paragraph'}
-                <p class="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[13px] font-bold text-accent">{b.text}</p>
+                <p class="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-1 text-sm font-bold text-accent">{b.text}</p>
               {:else if b.kind === 'list'}
                 <ul class="flex flex-wrap gap-2 list-none p-0 m-0">
                   {#each b.items as item, k (k)}
-                    <li class="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[13px] font-bold text-accent">{item}</li>
+                    <li class="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-1 text-sm font-bold text-accent">{item}</li>
                   {/each}
                 </ul>
               {/if}
@@ -212,13 +212,13 @@
           </div>
         {:else if sec.heading === '다루는 주제' || sec.heading === '먼저 알면 좋은 것' || sec.heading === '다음에 볼 주제'}
           {@const nextTopic = sec.heading === '다음에 볼 주제'}
-          <div class="flex flex-col gap-2 border-t border-[var(--border)] pt-3.5">
-            <h3 class="text-[13px] font-semibold text-[var(--ink-3)]">{sec.heading}</h3>
+          <div class="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+            <h3 class="text-sm font-semibold text-[var(--ink-3)]">{sec.heading}</h3>
             {#each sec.items as b, j (j)}
               {#if b.kind === 'list'}
                 <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
                   {#each b.items as item, k (k)}
-                    <li class="inline-flex items-center rounded-full border px-3 py-1 text-[14px] font-medium {nextTopic ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : 'border-[var(--border-strong)] bg-[var(--surface-2)] text-ink'}">{item}</li>
+                    <li class="inline-flex items-center rounded-full border px-4 py-1 text-[14px] font-medium {nextTopic ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]' : 'border-[var(--border-strong)] bg-[var(--surface-2)] text-ink'}">{item}</li>
                   {/each}
                 </ul>
               {:else if b.kind === 'paragraph'}
@@ -228,20 +228,20 @@
           </div>
         {:else}
           <div class="flex flex-col gap-2">
-            {#if sec.heading}<h3 class="text-[15px] font-bold text-ink">{sec.heading}</h3>{/if}
+            {#if sec.heading}<h3 class="text-base font-bold text-ink">{sec.heading}</h3>{/if}
             {#each sec.items as b, j (j)}
               {#if b.kind === 'list'}
                 <ul class="list-disc space-y-1 pl-6 text-ink/90">
                   {#each b.items as item, k (k)}<li>{item}</li>{/each}
                 </ul>
               {:else if b.kind === 'paragraph'}
-                <p class="text-[15px] leading-[1.65] text-ink/90">{b.text}</p>
+                <p class="text-base leading-[1.65] text-ink/90">{b.text}</p>
               {/if}
             {/each}
           </div>
         {/if}
       {/each}
     </article>
-    <p class="mt-1 border-t border-[var(--border)] pt-3 text-[13px] text-[var(--ink-3)]">요약 비용 {won(cost)} · 영상 비용에 포함</p>
+    <p class="mt-1 border-t border-[var(--border)] pt-4 text-sm text-[var(--ink-3)]">요약 비용 {won(cost)} · 영상 비용에 포함</p>
   {/if}
 </section>

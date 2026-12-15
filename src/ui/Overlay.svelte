@@ -496,7 +496,7 @@
   {#if expanded !== undefined}
     <button
       type="button"
-      class="pointer-events-auto inline-flex size-[34px] shrink-0 items-center justify-center rounded-[8px] text-[var(--primary-text)] hover:bg-ink/12"
+      class="pointer-events-auto inline-flex size-11 shrink-0 items-center justify-center rounded-[8px] text-[var(--primary-text)] hover:bg-ink/12"
       aria-label={expanded ? '설명 접기' : '설명 펼치기'}
       aria-expanded={expanded}
       onclick={() => externalExplainer?.toggleSheet()}
@@ -523,7 +523,7 @@
         <button
           type="button"
           data-feature="detect-video"
-          class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen ? 'max-md:hidden' : ''} {ready
+          class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen ? 'max-md:hidden' : ''} {ready
             ? 'border border-transparent bg-transparent text-ink hover:bg-ink/12'
             : 'bg-primary text-[var(--primary-ink)] font-bold shadow'}"
           disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
@@ -534,7 +534,7 @@
             type="button"
             data-feature="explain-selection"
             aria-label="자막 설명"
-            class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
+            class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen && readerMode !== 'history'
               ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
               : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
             disabled={!cue || !canSelect || (readerOpen && readerMode !== 'history')}
@@ -544,7 +544,7 @@
             type="button"
             data-feature="explain-history"
             aria-label="설명 기록"
-            class="pointer-events-auto inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:min-h-11 max-md:px-2 max-md:text-[12px] {readerOpen && readerMode === 'history'
+            class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] border px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] {readerOpen && readerMode === 'history'
               ? 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary-text)]'
               : 'border-transparent bg-transparent text-ink hover:bg-ink/12'}"
             onclick={() => activeExplainer?.history()}>기록</button

@@ -185,12 +185,12 @@
 
 <div use:fitStage>
 <Nav>
-  <form class="flex max-w-[1180px] flex-1 items-center gap-2.5 max-md:gap-2" onsubmit={submit} novalidate>
+  <form class="flex max-w-[1180px] flex-1 items-center gap-2" onsubmit={submit} novalidate>
     <label class="sr-only" for="address">영상 주소</label>
     <input
       id="address"
       data-feature="open-site"
-      class="h-9 min-w-0 flex-1 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface-1)] px-3.5 text-[14px] text-ink placeholder:text-[var(--ink-3)] max-md:h-11 max-md:px-3 max-md:text-[16px]"
+      class="h-11 min-w-0 flex-1 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface-1)] px-4 text-base text-ink placeholder:text-[var(--ink-3)]"
       type="text"
       inputmode="url"
       autocomplete="url"
@@ -201,19 +201,19 @@
     />
     <button
       data-feature="open-site"
-      class="vto-btn vto-btn-primary shrink-0 max-md:px-3.5"
+      class="vto-btn vto-btn-primary shrink-0"
       disabled={opening}>{opening ? '여는 중' : '열기'}</button
     >
   </form>
   {#if addressError}
-    <p id="address-error" role="alert" class="pt-1.5 text-sm text-accent">{addressError}</p>
+    <p id="address-error" role="alert" class="pt-1 text-sm text-accent">{addressError}</p>
   {/if}
 </Nav>
 
 {#if readyNotice}
-  <div role="status" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--surface-1)] p-2.5 text-sm">
+  <div role="status" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--surface-1)] p-2 text-sm">
     <p class="min-w-0 flex-1 break-words">{readyNotice.text}</p>
-    <button type="button" class="vto-btn vto-btn-primary !min-h-8 !px-3 !text-sm" onclick={() => (open(readyNotice!.url), (readyNotice = null))}>
+    <button type="button" class="vto-btn vto-btn-primary" onclick={() => (open(readyNotice!.url), (readyNotice = null))}>
       영상 열기
     </button>
   </div>
@@ -222,7 +222,7 @@
   {#if screen === 'loading'}
     <section class="stage-pane" aria-label="영상 재생">
       <div aria-busy="true" aria-label="불러오는 중" class="video-stage relative mx-auto aspect-video w-full overflow-hidden rounded-[14px] bg-ink/10 max-md:rounded-none">
-        <div class="absolute inset-0 flex flex-col justify-between p-3.5 max-md:p-2">
+        <div class="absolute inset-0 flex flex-col justify-between p-4 max-md:p-2">
           <div class="flex items-start justify-between gap-2">
             <div data-feature="job-progress" class="w-48 max-w-[60%] rounded-[10px] bg-surface/90 p-2 text-sm">
               <p class="flex justify-between gap-2"><span>진행 상태</span><span class="h-4 w-8 animate-pulse rounded bg-ink/20"></span></p>
@@ -236,14 +236,14 @@
     </section>
   {:else if screen === 'error'}
     <section class="stage-pane" aria-label="오류 안내">
-      <div role="alert" class="rounded-[14px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-5">
+      <div role="alert" class="rounded-[14px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4">
         <p class="text-base text-accent">화면을 불러오지 못했습니다. 앱이 켜져 있는지 확인하고 다시 불러와 주세요.</p>
         <button type="button" class="vto-btn vto-btn-ghost mt-4" onclick={() => load()}>다시 불러오기</button>
       </div>
     </section>
   {:else if gateNext !== null && !inApp()}
     <section class="stage-pane" aria-label="유튜브 계정 화면">
-      <div class="rounded-[14px] border border-[var(--border)] bg-[var(--surface-1)] p-6">
+      <div class="min-w-0">
         <h1 class="text-lg font-bold">유튜브 계정 화면</h1>
         <p class="mt-2 text-base text-[var(--ink-2)]">
           처음 유튜브를 열 때는 구글의 로그인 화면이 먼저 뜹니다. 로그인은 구글의 화면에서 하고, 이 앱은 비밀번호를 받지 않습니다.
@@ -275,14 +275,14 @@
 
         <!-- Lower Lecture Info & Live Subtitle Script Dock (desktop only) -->
         <section class="lecture-dock" aria-label="강의 자막 흐름">
-          <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] pb-3">
-            <div class="flex min-w-0 items-baseline gap-3">
-              <h1 class="truncate text-[18px] font-bold leading-[1.3] text-ink">{stageMeta.title || hostOf(opened) || '강의 영상'}</h1>
-              <span class="whitespace-nowrap text-[13px] text-[var(--ink-3)]">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-4">
+            <div class="flex min-w-0 items-baseline gap-2">
+              <h1 class="truncate text-lg font-bold leading-[1.3] text-ink">{stageMeta.title || hostOf(opened) || '강의 영상'}</h1>
+              <span class="whitespace-nowrap text-sm text-[var(--ink-3)]">
                 {hostOf(opened)}{stageMeta.durationMs > 0 ? ` · ${timestamp(stageMeta.durationMs)}` : ''}{overlayState?.ready ? ' · 저장 자막 있음' : ''}
               </span>
             </div>
-            <span class="text-[13px] text-[var(--ink-3)]">
+            <span class="text-sm text-[var(--ink-3)]">
               {#if readerState.open}
                 {readerState.mode === 'history' ? '저장된 설명 기록 확인 중' : overlayState?.frozenCue ? '일시정지된 자막에서 표현을 고르는 중' : '자막 설명 보는 중'}
               {:else if dockCues.length && overlayState?.canSeek}
@@ -352,18 +352,18 @@
                 <Summary videoKey={stageJob.video_key} />
               {/key}
             {:else}
-              <div class="flex flex-col gap-[18px] rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
-                <div class="flex items-center justify-between gap-3">
+              <div class="flex flex-col gap-4">
+                <div class="flex items-center justify-between gap-2">
                   <h2 class="text-[20px] font-bold leading-[1.35]">강의 요약</h2>
                 </div>
                 <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">영상감지로 자막이 준비되면 제목과 원문 자막으로 Gemini가 강의를 요약해 드립니다.</p>
-                <ul class="m-0 grid list-none gap-3.5 border-t border-[var(--border)] p-0 pt-[18px]">
-                  <li class="flex items-center gap-3 text-[15px] leading-[1.6] text-[var(--ink-2)]">
-                    <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-0.5 text-[12px] font-semibold text-ink">구성</span>
+                <ul class="m-0 grid list-none gap-4 border-t border-[var(--border)] p-0 pt-4">
+                  <li class="flex items-center gap-2 text-base leading-[1.6] text-[var(--ink-2)]">
+                    <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-sm font-semibold text-ink">구성</span>
                     <span>한 줄 요약과 핵심 내용 정리</span>
                   </li>
-                  <li class="flex items-center gap-3 text-[15px] leading-[1.6] text-[var(--ink-2)]">
-                    <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-0.5 text-[12px] font-semibold text-ink">주제</span>
+                  <li class="flex items-center gap-2 text-base leading-[1.6] text-[var(--ink-2)]">
+                    <span class="inline-flex shrink-0 items-center justify-center rounded-[6px] border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-sm font-semibold text-ink">주제</span>
                     <span>난이도, 선수 지식, 다음 학습 주제</span>
                   </li>
                 </ul>
@@ -372,14 +372,14 @@
           </div>
 
           <div class="max-md:hidden" class:hidden={activeTab !== 'explain'}>
-            <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
+            <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">자막 설명</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">{inApp() ? '영상 창에서 현재 자막을 선택해 설명을 확인하세요.' : '영상 우상단의 설명 버튼을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.'}</p>
             </div>
           </div>
 
           <div class="max-md:hidden" class:hidden={activeTab !== 'history'}>
-            <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px] max-md:p-4">
+            <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">설명 기록</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">자막이 준비되면 이 영상의 설명 기록을 불러옵니다.</p>
             </div>
@@ -395,9 +395,9 @@
     </section>
     <aside class="study-rail empty-rail" aria-label="학습 패널">
       <div class="rail-body">
-        <div class="flex flex-col gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface-2)] p-[22px]">
+        <div class="flex flex-col gap-2">
           <h2 class="text-[20px] font-bold leading-[1.35]">학습 패널</h2>
-          <p class="text-[15px] leading-[1.7] text-[var(--ink-2)]">강의를 열면 이 자리에서 강의 요약, 자막 표현 설명, 설명 기록을 함께 볼 수 있습니다.</p>
+          <p class="text-base leading-[1.7] text-[var(--ink-2)]">강의를 열면 이 자리에서 강의 요약, 자막 표현 설명, 설명 기록을 함께 볼 수 있습니다.</p>
         </div>
       </div>
     </aside>
@@ -409,50 +409,46 @@
   .workbench {
     display: grid;
     grid-template-columns: minmax(0, 68fr) minmax(380px, 32fr);
-    min-height: calc(100dvh - 52px);
+    min-height: calc(100dvh - 53px);
   }
   @media (min-width: 768px) {
     .workbench {
-      height: calc(100dvh - 52px);
+      height: calc(100dvh - 53px);
       min-height: 540px;
     }
   }
   .stage-pane {
-    padding: 16px 20px 18px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
     min-width: 0;
     height: 100%;
     overflow-y: auto;
   }
   .lecture-dock {
     width: min(100%, calc(max(180px, 100dvh - max(240px, var(--stage-top, 68px) + 40px)) * 16 / 9));
-    margin: 0 auto;
+    margin: 0;
     flex: 1;
     min-height: 0;
-    background: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    padding: 16px 20px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
   }
   .script-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 8px;
     align-items: stretch;
   }
   .cue-card {
-    padding: 12px 14px;
+    padding: 8px;
     border-radius: var(--r-md);
     background: var(--surface);
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     text-align: left;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
@@ -473,7 +469,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 700;
     color: var(--ink-3);
   }
@@ -490,7 +486,6 @@
   }
 
   .study-rail {
-    background: var(--surface-1);
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
@@ -500,14 +495,14 @@
   .rail-tabs {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    padding: 14px 20px;
+    gap: 8px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
     flex-shrink: 0;
   }
   .rail-tab {
-    min-height: 36px;
+    min-height: 44px;
     border-radius: var(--r-sm);
     border: 1px solid transparent;
     background: transparent;
@@ -528,10 +523,10 @@
   }
   .rail-body {
     flex: 1;
-    padding: 20px 22px 24px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
     min-width: 0;
     overflow-y: auto;
   }
@@ -568,21 +563,21 @@
     .study-rail {
       background: transparent;
       border-left: 0;
-      margin-top: 14px;
+      margin-top: 16px;
     }
     .rail-tabs {
       display: none;
     }
     .rail-body {
-      padding: 0 16px 20px;
-      gap: 14px;
+      padding: 0 16px 24px;
+      gap: 16px;
       overflow: visible;
     }
     /* Top-right collapsible overlay drawer on mobile when Explainer is open. */
     .study-rail.drawer-open {
       position: relative;
-      width: calc(100% - 20px);
-      margin: 0 10px 16px auto;
+      width: calc(100% - 32px);
+      margin: 0 16px 16px auto;
       border: 1px solid var(--primary-border);
       border-top: 2px solid var(--primary);
       border-radius: 0 0 16px 16px;
@@ -604,7 +599,7 @@
     .study-rail.drawer-open.collapsed {
       width: fit-content;
       min-width: 180px;
-      margin-right: 10px;
+      margin-right: 16px;
       border-radius: 0 0 12px 12px;
     }
   }

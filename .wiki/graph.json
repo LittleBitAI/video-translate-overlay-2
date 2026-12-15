@@ -384,6 +384,7 @@
   "docs/design/library-verification.md",
   "docs/design/subtitle-reader.md",
   "docs/design/visual-runtime.md",
+  "docs/evidence/frontend-layout/README.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/gemini-reliability/README.md",
   "docs/evidence/library-rail/README.md",
@@ -404,10 +405,10 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 59,
+  "docs": 60,
   "linked": 34,
   "read": 3,
-  "orphans": 22,
+  "orphans": 23,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6
