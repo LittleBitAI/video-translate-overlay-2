@@ -938,25 +938,48 @@ impl TauriBrowser {
         if !matches!(url.scheme(), "http" | "https") || crate::screens::is_app_url(page) {
             return Err("invalid stage URL".into());
         }
+        let video_id = youtube::video_id(&url);
         self.forget_video_grant();
         self.companion_close_surface(slot);
         slot.clear();
         #[cfg(windows)]
         {
             let app = app(&self.0)?;
-            if let Some(view) = app.get_webview(SITE) {
-                view.navigate(url.clone()).map_err(|e| e.to_string())?;
+            let view = if let Some(view) = app.get_webview(SITE) {
+                view
             } else {
                 let main = app.get_window("main").ok_or("no main window")?;
-                let builder = tauri::webview::WebviewBuilder::new(SITE, WebviewUrl::External(url.clone()))
-                    .on_navigation(|u| matches!(u.scheme(), "http" | "https") && !crate::screens::is_app_url(u.as_str()))
+                let builder = tauri::webview::WebviewBuilder::new(SITE, WebviewUrl::External("about:blank".parse().unwrap()))
+                    .on_navigation(|u| u.as_str() == "about:blank" || matches!(u.scheme(), "http" | "https") && !crate::screens::is_app_url(u.as_str()))
                     .initialization_script_for_all_frames(OVERLAY_JS);
                 main.add_child(builder, tauri::PhysicalPosition::new(-2, -2), tauri::PhysicalSize::new(1u32, 1u32))
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| e.to_string())?
+            };
+            if let Some(id) = video_id {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment2, ICoreWebView2_2};
+                use windows::core::{Interface, HSTRING, w};
+                let cookies = view.cookies_for_url("https://www.youtube.com/".parse().unwrap()).map_err(|e| e.to_string())?;
+                let signed_in = cookies.iter().any(|c| matches!(c.name(), "SID" | "LOGIN_INFO" | "__Secure-3PSID" | "__Secure-1PSID"));
+                let host = if signed_in { "www.youtube.com" } else { "www.youtube-nocookie.com" };
+                let target = format!("https://{host}/embed/{id}?enablejsapi=1&playsinline=1&rel=0");
+                let (tx, rx) = std::sync::mpsc::channel();
+                view.with_webview(move |wv| {
+                    // Both COM objects belong to this child and stay on its UI thread.
+                    let navigate = || unsafe {
+                        let env: ICoreWebView2Environment2 = wv.environment().cast()?;
+                        let core: ICoreWebView2_2 = wv.controller().CoreWebView2()?.cast()?;
+                        let request = env.CreateWebResourceRequest(&HSTRING::from(target.as_str()), w!("GET"), None, w!("Referer: https://dev.vto.overlay/\r\n"))?;
+                        core.NavigateWithWebResourceRequest(&request)
+                    };
+                    let _ = tx.send(navigate().map_err(|e| e.to_string()));
+                }).map_err(|e| e.to_string())?;
+                rx.recv().map_err(|e| e.to_string())??;
+            } else {
+                view.navigate(url.clone()).map_err(|e| e.to_string())?;
             }
         }
         #[cfg(target_os = "android")]
-        self.android()?.site("siteOpen", serde_json::json!({"url":page,"js":OVERLAY_JS}))?;
+        self.android()?.site("siteOpen", serde_json::json!({"url":page,"js":OVERLAY_JS,"videoId":video_id.unwrap_or_default()}))?;
         slot.stage_key = Some(crate::api::video_key(&url));
         slot.stage_page = Some(page.into());
         Ok(())
