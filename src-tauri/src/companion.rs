@@ -369,7 +369,13 @@ pub fn report(core: &Core, generation: Option<u64>, caller: Option<&str>, docume
         _ => None,
     };
     let digest = served_digest.unwrap_or_default();
-    let body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
+    let mut body = payload(&report, &video_key, &digest, cue.and_then(|_| report.cue_seq), cue, title);
+    // Watch may be showing an outer lecture URL with no job of its own.
+    // Only forward the fields resolved here, never job data supplied by the site.
+    body["job"] = json!({
+        "video_key":video_key, "stage":job["stage"], "percent":job["percent"],
+        "cost_krw":job["cost_krw"], "failure_reason":job["failure_reason"]
+    });
     // The document may have been replaced while this report was resolved (or
     // while its confirmation was open): its cue or opener must not land on the
     // new document's companion. The entry it resolved may also have been
@@ -1229,6 +1235,8 @@ mod tests {
         assert_eq!(prompts.lock().unwrap().len(), 2);
         assert!(core.svc.browser.video_granted(lecture, KEY));
         let payload = reports.lock().unwrap().pop().unwrap();
+        assert_eq!(payload["job"]["video_key"], KEY);
+        assert_eq!(payload["job"]["stage"], "ready");
         assert_eq!(payload["action"], "open_history");
         assert_eq!(payload["cue_text"], "어텐션만 있으면 됩니다.");
         // The answer is now the grant: the next opener asks nothing new.

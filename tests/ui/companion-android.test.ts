@@ -6,6 +6,13 @@ import '../../src/ui/app.css';
 
 test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarded Return at %i', async width => {
   await page.viewport(width, width === 384 ? 854 : width === 1280 ? 720 : 1080);
+  expect([innerWidth, innerHeight]).toEqual([width, width === 384 ? 854 : width === 1280 ? 720 : 1080]);
+  if (import.meta.env.VITE_WATCH_HEAD) {
+    const html = await (await fetch('/index.html')).text();
+    const head = new DOMParser().parseFromString(html, 'text/html').querySelector<HTMLMetaElement>('meta[name=wiki-build-head]')?.content;
+    expect(head).toBe(import.meta.env.VITE_WATCH_HEAD);
+    console.log('Watch viewport', JSON.stringify({head, width:innerWidth, height:innerHeight, browser:navigator.userAgent}));
+  }
   const url = 'https://example.org/video.mp4';
   const job = { job_id: 'j', video_key: 'vk', stage: 'ready', cost_krw: 0 };
   const digest = 'a'.repeat(64);
@@ -64,4 +71,75 @@ test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarde
   await vi.waitFor(() => expect($(root, '[role=dialog]')).toBeNull());
   expect(actions.filter(a => a.action === 'play')).toHaveLength(1);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+});
+
+
+test('confirmed embedded player supplies the job, live cues and pending opener without polling the outer page', async () => {
+  await page.viewport(1280, 720);
+  const url = 'https://lecture.example.org/week1';
+  const video_key = 'abcdefghijk';
+  const job = {video_key, stage:'ready', cost_krw:0};
+  const digest = 'a'.repeat(64);
+  const actions: any[] = [];
+  const reads: string[] = [];
+  const creates: any[] = [];
+  const history: string[] = [];
+  let bounds = false;
+  let jobs = 0;
+  let rejectMode = true;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal('__TAURI_INTERNALS__', {invoke: async (cmd: string, args: any) => {
+    if (cmd === 'get_google_account') return {generation:3};
+    if (cmd === 'get_browser') return {url, job:null, account_generation:3};
+    if (cmd === 'get_job') { jobs++; throw {status:404}; }
+    if (cmd === 'stage_bounds') { bounds = !!args.bounds; return {}; }
+    if (cmd === 'get_subtitles') {
+      reads.push(args.video_key);
+      await waiting;
+      return {subtitle_version_digest:digest, duration_ms:4000, cues:[0,1,2,3].map(seq =>
+        ({seq, start_ms:seq*1000, end_ms:(seq+1)*1000, text_ko:'표현 '+seq}))};
+    }
+    if (cmd === 'companion_action') {
+      actions.push(args.action);
+      if (args.action.reader_open && rejectMode) {
+        rejectMode = false;
+        throw {status:409};
+      }
+      return {};
+    }
+    if (cmd === 'video_explanations') {
+      if (args.explanation_action === 'create') creates.push(args);
+      else history.push(args.video_key);
+    }
+    throw {status:404};
+  }});
+  const root = open('/');
+  await vi.waitFor(() => expect(bounds).toBe(true));
+  const event = (extra = {}) => window.dispatchEvent(new CustomEvent('vto-study', {detail:{
+    active:true, ownership:{stage:url,account:3,document:1,session:0}, video_key, job,
+    subtitle_version_digest:digest, player:'frame', navigation:0, clock:1, playing:true,
+    duration_ms:4000, position_ms:1000, cue_seq:1, ...extra,
+  }}));
+  const baseline = jobs;
+  event({action:'open_select'});
+  for (let n=0; n<12; n++) event();
+  await vi.waitFor(() => expect(reads).toEqual([video_key]));
+  release();
+  await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent).toContain('표현 1'));
+  expect(creates).toHaveLength(0);
+  await vi.waitFor(() => expect(rejectMode).toBe(false));
+  event({clock:3, playing:false});
+  await vi.waitFor(() => expect(actions.at(-1)).toMatchObject({action:'mode', reader_open:true, reading:3}));
+  button(root, '영상으로 돌아가기').click();
+  await vi.waitFor(() => expect(root.querySelectorAll('.script-grid button')).toHaveLength(3));
+  root.querySelectorAll<HTMLButtonElement>('.script-grid button')[1].click();
+  await vi.waitFor(() => expect(actions.at(-1)).toMatchObject({action:'seek', position_ms:2000}));
+  button(root, '기록').click();
+  await vi.waitFor(() => expect(history).toContain(video_key));
+  event({action:'select', page:'band', receiver:actions[0].page, reading:4, was_playing:true,
+    cue_text:'표현 1', cue_start_ms:1000, cue_end_ms:2000, start_utf16:0, end_utf16:2});
+  await vi.waitFor(() => expect(creates.map(c => c.video_key)).toEqual([video_key]));
+  expect(reads).toEqual([video_key]);
+  expect(jobs).toBe(baseline);
 });

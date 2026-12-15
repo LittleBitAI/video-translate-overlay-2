@@ -689,6 +689,130 @@ fn eval_all(app: &AppHandle<Wry>, js: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(windows, target_os = "android"))]
+enum StudyDelivery {
+    Band(bool, u64),
+    Watch(serde_json::Value),
+    Playback(serde_json::Value),
+    ExitFullscreen,
+}
+
+#[cfg(any(windows, target_os = "android"))]
+impl CompanionSlot {
+    // Commit only after the receiving page accepts dispatch. The caller
+    // serializes playback turns and checks live generations at each exit.
+    fn apply_study(
+        &mut self, main: bool, account: Option<u64>, document: u64,
+        binding: &CompanionBinding, raw: &serde_json::Value,
+        mut send: impl FnMut(&Self, StudyDelivery) -> Option<()>,
+    ) -> Option<()> {
+        use serde_json::json;
+        use StudyDelivery::*;
+        let slot = self;
+        let last = slot.last.clone()?;
+        let player = last["player"].as_str()?;
+        let navigation = last["navigation"].as_u64()?;
+        let action = raw["action"].as_str()?;
+        let page = raw["page"].as_str().filter(|p| crate::companion::valid_player(p))?;
+        let reading = raw["reading"].as_u64().unwrap_or(0);
+        let current_doc = if main { slot.main_document } else { slot.mode_document };
+        if document != current_doc || !main && raw["band_document"].as_u64() != Some(document)
+            || account != last["ownership"]["account"].as_u64()
+            || raw["ownership"] != last["ownership"] || last["ownership"]["main"].as_u64() != Some(slot.main_document)
+            || raw["player"] != player || raw["navigation"] != navigation
+            || binding.session != slot.session_generation(player) || binding.video != slot.video
+            || slot.stage_page.as_deref() != last["ownership"]["stage"].as_str() || slot.stage_page.is_none()
+            || !main && slot.stage.is_none() && matches!(action, "pause" | "select")
+        { return None; }
+        let identity = if main { &slot.main_page } else { &slot.mode_page };
+        if identity.as_deref().is_some_and(|id| id != page) { return None; }
+        let owner = (main, page.to_owned(), document);
+        let mut message = json!({"player":player,"navigation":navigation,"action":action,"page":page,"reading":reading});
+        if action != "mode" && last["ad"] == true { return None; }
+        match action {
+            "mode" => {
+                let seq = raw["seq"].as_u64()?;
+                let previous = if main { slot.main_seq } else { slot.mode_seq };
+                if seq <= previous || main && reading < slot.reading_clock { return None; }
+                let open = if main { raw["reader_open"].as_bool()? } else { slot.reader_open };
+                // A concurrent History open must not cancel an in-flight
+                // band pause. Watch retries mode after release or handoff.
+                if main && open && slot.press.is_some() { return None; }
+                if slot.ready { send(slot, Band(open, slot.reading_clock))?; }
+                if main {
+                    slot.main_seq = seq;
+                    slot.reader_open = open;
+                    if open { slot.press = None; }
+                } else {
+                    slot.mode_seq = seq;
+                    if !open && raw["pressed"] == false && reading == slot.reading_clock {
+                        slot.press = None;
+                    }
+                }
+                slot.interaction = if open || slot.press.is_some() { slot.player.clone() } else { None };
+            }
+            "pause" => {
+                if reading <= slot.reading_clock || !main && (slot.reader_open || !matches_cue(raw, &last)) { return None; }
+                if main {
+                    if slot.ready { send(slot, Band(slot.reader_open, reading))?; }
+                } else {
+                    let mut update = last.clone();
+                    update["action"] = serde_json::Value::Null;
+                    update["clock"] = reading.into();
+                    send(slot, Watch(update))?;
+                }
+                send(slot, Playback(message))?;
+                slot.press = (!main).then(|| last.clone());
+                slot.interaction = slot.player.clone();
+                slot.reading_clock = reading;
+                slot.reading_owner = Some(owner);
+                slot.readings.insert(player.to_owned(), reading);
+            }
+            "select" | "play" => {
+                if slot.reading_owner.as_ref() != Some(&owner) || reading != slot.reading_clock ||
+                    !reading_allows("play", reading, slot.reading_generation(player), slot.returned_generation(player))
+                    || slot.returned_generation(player) >= reading { return None; }
+                if action == "select" {
+                    let mut frozen = slot.press.clone()?;
+                    if slot.reader_open || !matches_cue(raw, &frozen) || !valid_range(raw, &frozen) { return None; }
+                    let receiver = slot.main_page.clone()?;
+                    frozen["action"] = "select".into();
+                    frozen["start_utf16"] = raw["start_utf16"].clone();
+                    frozen["end_utf16"] = raw["end_utf16"].clone();
+                    frozen["was_playing"] = raw["was_playing"].as_bool()?.into();
+                    frozen["reading"] = reading.into();
+                    frozen["page"] = page.into();
+                    frozen["receiver"] = receiver.clone().into();
+                    send(slot, ExitFullscreen)?;
+                    send(slot, Watch(frozen))?;
+                    slot.reading_owner = Some((true, receiver, slot.main_document));
+                    slot.reader_open = true;
+                    slot.press = None;
+                    // Watch already owns Return. A failed mirror is retried by P27.
+                    if slot.ready && send(slot, Band(true, reading)).is_none() {
+                        vto::log("band refresh deferred until next report");
+                    }
+                } else {
+                    send(slot, Playback(message))?;
+                    slot.returned.insert(player.to_owned(), reading);
+                    slot.reading_owner = None;
+                }
+            }
+            "seek" => {
+                let ms = raw["position_ms"].as_u64()?;
+                if ms > last["duration_ms"].as_u64()? || reading != slot.reading_clock { return None; }
+                message["position_ms"] = ms.into();
+                send(slot, Playback(message))?;
+                slot.reading_owner = None;
+            }
+            _ => return None,
+        }
+        let identity = if main { &mut slot.main_page } else { &mut slot.mode_page };
+        identity.get_or_insert_with(|| page.to_owned());
+        Some(())
+    }
+}
+
 impl TauriBrowser {
     /// The companion slot, after dropping the identity of a companion page the
     /// app replaced. Every worker that uses the slot comes through here, so a
@@ -855,10 +979,15 @@ impl TauriBrowser {
 
     /// The last accepted report, evaluated into whichever companion exists.
     #[cfg(any(windows, target_os = "android"))]
-    fn companion_deliver(&self, slot: &mut CompanionSlot) -> Result<(), String> {
+    fn companion_deliver(&self, slot: &CompanionSlot) -> Result<(), String> {
+        self.deliver_band(slot, slot.reader_open, slot.reading_clock)
+    }
+
+    #[cfg(any(windows, target_os = "android"))]
+    fn deliver_band(&self, slot: &CompanionSlot, open: bool, clock: u64) -> Result<(), String> {
         let Some(mut report) = slot.last.clone() else { return Ok(()) };
-        report["reader_open"] = slot.reader_open.into();
-        report["clock"] = slot.reading_clock.into();
+        report["reader_open"] = open.into();
+        report["clock"] = clock.into();
         report["band_document"] = self.companion_document().into();
         let js = format!("window.vtoReport && window.vtoReport({report})");
         #[cfg(windows)]
@@ -934,12 +1063,7 @@ impl TauriBrowser {
             } else { None }
         };
         let bounds = Self::stage_rect(bounds, fullscreen);
-        if bounds.is_none() {
-            slot.press = None;
-            slot.reading_owner = None;
-            slot.reader_open = false;
-            slot.interaction = None;
-        }
+        // Clipping and minimization change geometry only. detach_stage owns retirement.
         slot.stage = bounds;
         #[cfg(windows)]
         {
@@ -1201,7 +1325,7 @@ impl Browser for TauriBrowser {
             vto::log("companion report discarded: the document, account, video or player session that sent it was replaced");
             return Ok(true);
         }
-        if slot.stage.is_none() { return Ok(true); }
+        if slot.stage_page.is_none() { return Ok(true); }
         let claim = slot.interaction.as_ref().map(|(player, navigation)| (player.as_str(), *navigation));
         if !takeover_allowed(slot.saved_player(), owner.player, claim, slot.panel) {
             vto::log("companion report discarded: another player's report cannot take the companion the person is using");
@@ -1463,7 +1587,22 @@ impl Browser for TauriBrowser {
             return true;
         }
         let _turn = self.4.lock().unwrap_or_else(|p| p.into_inner());
-        self.apply_study(main, account, document, binding, raw).is_some()
+        let mut slot = self.slot();
+        let current = |slot: &CompanionSlot| {
+            account == self.current_account() && self.main_document() == slot.main_document
+                && (main || self.companion_document() == slot.mode_document)
+                && self.mutation_allowed(slot, slot.saved_owner())
+        };
+        if !current(&slot) { return false; }
+        slot.apply_study(main, account, document, binding, raw, |slot, delivery| {
+            if !current(slot) { return None; }
+            match delivery {
+                StudyDelivery::Band(open, clock) => self.deliver_band(slot, open, clock).ok(),
+                StudyDelivery::Watch(report) => self.send_watch(&report).ok(),
+                StudyDelivery::Playback(message) => self.eval_site(&crate::companion::playback_message(message)).ok(),
+                StudyDelivery::ExitFullscreen => { self.exit_site_fullscreen(); Some(()) }
+            }
+        }).is_some()
     }
 
     fn clear_site_data(&self) -> Result<(), String> {
@@ -1507,108 +1646,6 @@ impl TauriBrowser {
     #[cfg(any(windows, target_os = "android"))]
     fn exit_site_fullscreen(&self) {
         let _ = self.eval_site("if(document.fullscreenElement) document.exitFullscreen()");
-    }
-
-    // The caller holds the playback turn from validation through dispatch. No
-    // callback from either child is awaited while the slot is held.
-    #[cfg(any(windows, target_os = "android"))]
-    fn apply_study(&self, main: bool, account: Option<u64>, document: u64, binding: &CompanionBinding, raw: &serde_json::Value) -> Option<()> {
-        use serde_json::json;
-        let mut slot = self.slot();
-        let last = slot.last.clone()?;
-        let player = last["player"].as_str()?;
-        let navigation = last["navigation"].as_u64()?;
-        let action = raw["action"].as_str()?;
-        let page = raw["page"].as_str().filter(|p| crate::companion::valid_player(p))?;
-        let reading = raw["reading"].as_u64().unwrap_or(0);
-        let current_doc = if main { slot.main_document } else { slot.mode_document };
-        if document != current_doc || !main && raw["band_document"].as_u64() != Some(document)
-            || account != self.current_account() || account != last["ownership"]["account"].as_u64()
-            || raw["ownership"] != last["ownership"] || last["ownership"]["main"].as_u64() != Some(slot.main_document)
-            || raw["player"] != player || raw["navigation"] != navigation
-            || binding.session != slot.session_generation(player) || binding.video != slot.video
-            || !self.mutation_allowed(&slot, slot.saved_owner()) || slot.stage.is_none()
-        { return None; }
-        let identity = if main { &mut slot.main_page } else { &mut slot.mode_page };
-        if identity.get_or_insert_with(|| page.to_owned()) != page { return None; }
-        if action == "mode" {
-            let seq = raw["seq"].as_u64()?;
-            let previous = if main { &mut slot.main_seq } else { &mut slot.mode_seq };
-            if seq <= *previous { return None; }
-            *previous = seq;
-            if main {
-                if reading < slot.reading_clock { return None; }
-                slot.reader_open = raw["reader_open"].as_bool()?;
-                if slot.reader_open { slot.press = None; }
-            } else if !slot.reader_open && raw["pressed"] == false && reading == slot.reading_clock {
-                slot.press = None;
-            }
-            slot.interaction = if slot.reader_open || slot.press.is_some() { slot.player.clone() } else { None };
-            if slot.ready { self.companion_deliver(&mut slot).ok()?; }
-            return Some(());
-        }
-        if last["ad"] == true { return None; }
-        let owner = (main, page.to_owned(), document);
-        let mut message = json!({"player":player,"navigation":navigation,"action":action,"page":page,"reading":reading});
-        match action {
-            "pause" => {
-                if reading <= slot.reading_clock || !main && slot.reader_open { return None; }
-                if !main {
-                    if !matches_cue(raw, &last) { return None; }
-                    slot.press = Some(last.clone());
-                } else { slot.press = None; }
-                slot.interaction = slot.player.clone();
-                slot.reading_clock = reading;
-                slot.reading_owner = Some(owner);
-                slot.readings.insert(player.to_owned(), reading);
-                // Both trusted pages need the new counter even if the press
-                // ends before the player sends its next heartbeat.
-                if main {
-                    if slot.ready { self.companion_deliver(&mut slot).ok()?; }
-                } else {
-                    let mut update = last.clone();
-                    update["action"] = serde_json::Value::Null;
-                    update["clock"] = reading.into();
-                    self.send_watch(&update).ok()?;
-                }
-            }
-            "select" | "play" => {
-                if slot.reading_owner.as_ref() != Some(&owner) || reading != slot.reading_clock ||
-                    !reading_allows("play", reading, slot.reading_generation(player), slot.returned_generation(player))
-                    || slot.returned_generation(player) >= reading { return None; }
-                if action == "select" {
-                    let mut frozen = slot.press.clone()?;
-                    if slot.reader_open || !matches_cue(raw, &frozen) || !valid_range(raw, &frozen) { return None; }
-                    let receiver = slot.main_page.clone()?;
-                    slot.reading_owner = Some((true, receiver.clone(), slot.main_document));
-                    slot.reader_open = true;
-                    slot.press = None;
-                    frozen["action"] = "select".into();
-                    frozen["start_utf16"] = raw["start_utf16"].clone();
-                    frozen["end_utf16"] = raw["end_utf16"].clone();
-                    frozen["was_playing"] = raw["was_playing"].as_bool()?.into();
-                    frozen["reading"] = reading.into();
-                    frozen["page"] = page.into();
-                    frozen["receiver"] = receiver.into();
-                    self.exit_site_fullscreen();
-                    if !self.mutation_allowed(&slot, slot.saved_owner()) || self.main_document() != slot.main_document { return None; }
-                    self.send_watch(&frozen).ok()?;
-                    if slot.ready { self.companion_deliver(&mut slot).ok()?; }
-                    return Some(());
-                }
-                slot.returned.insert(player.to_owned(), reading);
-                slot.reading_owner = None;
-            }
-            "seek" => {
-                let ms = raw["position_ms"].as_u64()?;
-                if ms > last["duration_ms"].as_u64()? || reading != slot.reading_clock { return None; }
-                message["position_ms"] = ms.into();
-                slot.reading_owner = None;
-            }
-            _ => return None,
-        }
-        drop(slot);
-        self.eval_site(&crate::companion::playback_message(message)).ok()
     }
 
     /// One playback command's gate, record and dispatch as one turn. Two
@@ -2191,6 +2228,115 @@ fn site_update_notice(_app: &AppHandle<Wry>, _window: &tauri::Window<Wry>, updat
 #[cfg(test)]
 mod window_tests {
     use super::*;
+
+    #[cfg(any(windows, target_os = "android"))]
+    mod study {
+        use super::*;
+        use serde_json::{json, Value};
+
+        fn stage() -> CompanionSlot {
+            CompanionSlot {
+                stage: Some([0, 0, 640, 360]), stage_page: Some("lecture".into()),
+                player: Some(("player".into(), 0)), ready: true,
+                last: Some(json!({"ownership":{"main":0,"stage":"lecture","account":2},
+                    "player":"player","navigation":0,"cue_text":"word","cue_seq":1,
+                    "video_key":"video","subtitle_version_digest":"digest","duration_ms":3000})),
+                ..Default::default()
+            }
+        }
+
+        fn request(main: bool, action: &str) -> Value {
+            let mut raw = stage().last.unwrap();
+            raw["page"] = if main { "main" } else { "band" }.into();
+            raw["action"] = action.into();
+            raw["band_document"] = 0.into();
+            raw["reading"] = 1.into();
+            raw["seq"] = 1.into();
+            raw["reader_open"] = true.into();
+            raw["was_playing"] = true.into();
+            raw["start_utf16"] = 0.into();
+            raw["end_utf16"] = 4.into();
+            raw["position_ms"] = 100.into();
+            raw
+        }
+
+        fn run(slot: &mut CompanionSlot, main: bool, raw: &Value, fail: usize) -> bool {
+            let mut delivered = 0;
+            slot.apply_study(main, Some(2), 0, &CompanionBinding::default(), raw, |_, _| {
+                delivered += 1;
+                (delivered != fail).then_some(())
+            }).is_some()
+        }
+
+        fn state(slot: &CompanionSlot) -> Value {
+            json!([slot.main_page,slot.main_seq,slot.mode_page,slot.mode_seq,slot.reading_clock,
+                slot.reader_open,slot.press,slot.reading_owner,slot.interaction,slot.readings,slot.returned])
+        }
+
+        #[test]
+        fn return_survives_clipping_and_restore_but_not_detachment() {
+            for restore in [false, true] {
+                let mut slot = stage();
+                assert!(run(&mut slot, true, &request(true, "pause"), 0));
+                assert!(run(&mut slot, true, &request(true, "mode"), 0));
+                let visible = slot.stage.take();
+                if restore { slot.stage = visible; }
+                assert!(slot.reader_open && slot.interaction == slot.player);
+                let mut band = request(false, "pause");
+                band["reading"] = 2.into();
+                assert!(!run(&mut slot, false, &band, 0));
+                assert!(run(&mut slot, true, &request(true, "play"), 0));
+                let mut close = request(true, "mode");
+                close["seq"] = 2.into();
+                close["reader_open"] = false.into();
+                assert!(run(&mut slot, true, &close, 0));
+                assert!(!slot.reader_open && slot.interaction.is_none());
+                slot.detach_stage();
+                assert!(!run(&mut slot, true, &request(true, "seek"), 0));
+            }
+        }
+
+        #[test]
+        fn rejected_study_actions_leave_every_counter_and_owner_unchanged() {
+            for (main, action, fail) in [(true,"mode",1),(false,"mode",1),(false,"pause",1),
+                (false,"pause",2),(true,"pause",1),(true,"pause",2),(false,"select",1),
+                (false,"select",2),(false,"play",1),(true,"seek",1)] {
+                let mut slot = stage();
+                if matches!(action, "select" | "play" | "seek") {
+                    slot.main_page = Some("main".into());
+                    assert!(run(&mut slot, false, &request(false, "pause"), 0));
+                }
+                let before = state(&slot);
+                let raw = request(main, action);
+                assert!(!run(&mut slot, main, &raw, fail), "{action} {fail}");
+                assert_eq!(state(&slot), before, "{action} {fail}");
+                assert!(run(&mut slot, main, &raw, 0));
+                if action == "select" {
+                    assert!(!run(&mut slot, false, &request(false,"play"), 0));
+                    assert!(run(&mut slot, true, &request(true,"play"), 0));
+                }
+            }
+        }
+
+        #[test]
+        fn stale_history_mode_cannot_claim_identity_or_consume_sequence() {
+            let mut slot = stage();
+            assert!(run(&mut slot, false, &request(false,"pause"), 0));
+            let before = state(&slot);
+            let mut stale = request(true, "mode");
+            stale["reading"] = 0.into();
+            stale["page"] = "earlier".into();
+            assert!(!run(&mut slot, true, &stale, 0));
+            assert_eq!(state(&slot), before);
+            assert!(!run(&mut slot, true, &request(true, "mode"), 0));
+            assert_eq!(state(&slot), before);
+            let mut release = request(false, "mode");
+            release["pressed"] = false.into();
+            assert!(run(&mut slot, false, &release, 0));
+            assert!(run(&mut slot, true, &request(true, "mode"), 0));
+            assert!(!run(&mut slot, false, &request(false, "select"), 0));
+        }
+    }
 
     #[test]
     fn trusted_selection_rejects_invalid_utf16_and_different_cue_identity() {

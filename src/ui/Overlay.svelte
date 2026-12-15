@@ -2,7 +2,7 @@
   const studyPage = crypto.randomUUID();
   let studySequence = 0;
   type StudyReport = {
-    active: boolean; ownership: { stage: string; account: number; document: number; session: number };
+    job?: Job; active: boolean; ownership: { stage: string; account: number; document: number; session: number };
     video_key: string; subtitle_version_digest: string; player: string; navigation: number;
     playing: boolean; ad: boolean; cue_seq: number; cue_text: string; cue_start_ms: number; cue_end_ms: number;
     duration_ms: number; position_ms: number; title: string; clock: number;
@@ -68,7 +68,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
   import { videoArea, SUBTITLE_SIZE, SUBTITLE_TEXT } from '../overlay/geometry';
   import { request, won } from './api';
@@ -254,6 +254,10 @@
   let transferredReading = 0;
   let playbackGeneration = $state(0);
   let pendingStudy = Promise.resolve();
+  let retryMode = false;
+  let pendingReport: StudyReport | null = null;
+  let pendingOpener: StudyReport | null = null;
+  let retrySubtitlesAt = 0;
   let acknowledge: ((r: StudyReport) => void) | undefined;
   const sameOwner = (a: StudyReport, b: StudyReport) => JSON.stringify(a.ownership) === JSON.stringify(b.ownership);
   function sendStudy(r: StudyReport, action: string, extra: object = {}) {
@@ -262,10 +266,16 @@
     pendingStudy = pendingStudy.then(async () => {
       if (gone || accountRetired || !nativeReport || !sameOwner(nativeReport, r)) return;
       const reply = await request('POST', '/companion/action', payload);
+      if (gone || accountRetired || !nativeReport || !sameOwner(nativeReport, r)) return;
+      if (action === 'mode' && (extra as {seq:number}).seq === studySequence) {
+        retryMode = reply.status !== 200;
+        if (retryMode && clock > payload.reading) announce();
+      }
       if (reply.status !== 200 && action === 'pause' && clock === payload.reading) playbackGeneration++;
     });
   }
   function announce() {
+    retryMode = false;
     if (nativeReport) sendStudy(nativeReport, 'mode', { seq: ++studySequence, panel: false, pressed: false, reader_open: readerOpen });
   }
   export function seekNative(ms: number) {
@@ -298,28 +308,17 @@
   onMount(() => {
     if (!remote) return;
     const account = owner;
-    const receive = (event: Event) => {
-      const r: StudyReport = (event as CustomEvent).detail;
-      if (gone || accountRetired || !r?.ownership || r.ownership.stage !== pageUrl || r.ownership.account !== account) return;
-      if (!r.active) {
-        if (nativeReport && sameOwner(nativeReport, r)) {
-          playbackGeneration++;
-          nativeReport = null;
-          dismissReader();
-        }
-        return;
-      }
+    function accept(r: StudyReport) {
       if (r.action === 'select') {
-        if (!ready || videoKey !== r.video_key || r.receiver !== studyPage || !nativeReport || !sameOwner(nativeReport, r) || readerOpen || r.reading < clock || r.reading <= transferredReading) return;
+        if (!ready || videoKey !== r.video_key || r.receiver !== studyPage || !nativeReport || !sameOwner(nativeReport, r) || r.reading < clock || r.reading <= transferredReading) return;
         const selected = { seq: r.cue_seq, start_ms: r.cue_start_ms, end_ms: r.cue_end_ms, text_ko: r.cue_text };
         transferredReading = r.reading;
+        // A band release can win the turn while a History mode update
+        // is still in flight. Its trusted selection owns the pause.
+        if (readerOpen) dismissReader();
         handoff = r;
         if (activeExplainer?.press(selected)) activeExplainer.explain(selected, r.start_utf16, r.end_utf16);
         handoff = null;
-        return;
-      }
-      if (!ready || videoKey !== r.video_key || digest !== r.subtitle_version_digest) {
-        if (!timer && subs !== 'loading' && !deletedKeys.has(r.video_key)) void poll();
         return;
       }
       const changed = !nativeReport || !sameOwner(nativeReport, r);
@@ -328,9 +327,73 @@
       nativeReport = r;
       acknowledge?.(r);
       onclock?.(r.position_ms ?? r.cue_start_ms, r.duration_ms ?? mainMs, r.title);
-      if (changed) announce();
+      if (changed || retryMode) announce();
       if (r.action === 'open_select' && !readerOpen && cue) activeExplainer?.selectCurrent();
-    };
+    }
+
+    // The native host has already resolved the player and the library job.
+    // Coalesce heartbeats while loading this version, retaining a one-shot opener.
+    async function receive(event: Event) {
+      const r: StudyReport = (event as CustomEvent).detail;
+      if (gone || accountRetired || !r?.ownership || r.ownership.stage !== pageUrl || r.ownership.account !== account) return;
+      if (!r.active) {
+        if (pendingReport && sameOwner(pendingReport, r)) {
+          generation++;
+          pendingReport = pendingOpener = null;
+          subs = 'none';
+        }
+        if (nativeReport && sameOwner(nativeReport, r)) {
+          playbackGeneration++;
+          nativeReport = null;
+          dismissReader();
+        }
+        return;
+      }
+      if (deletedKeys.has(r.video_key)) return;
+      if (r.action === 'select' && r.receiver !== studyPage) return;
+      if (pendingReport && sameOwner(pendingReport, r) &&
+          (r.action === 'select' || pendingReport.subtitle_version_digest === r.subtitle_version_digest)) {
+        if (r.action !== 'select') pendingReport = r;
+        if (r.action === 'select' || r.action === 'open_select') pendingOpener = r;
+        return;
+      }
+      if (r.action === 'select') return accept(r);
+      if (pendingReport || !ready || videoKey !== r.video_key || digest !== r.subtitle_version_digest) {
+        if (!r.job || r.job.video_key !== r.video_key || !['ready', 'failed'].includes(r.job.stage)) return;
+        if (videoKey === r.video_key && performance.now() < retrySubtitlesAt) return;
+        const mine = ++generation;
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        if (!nativeReport || !sameOwner(nativeReport, r)) {
+          nativeReport = null;
+          playbackGeneration++;
+          dismissReader();
+        }
+        pendingReport = r;
+        pendingOpener = r.action === 'open_select' ? r : null;
+        job = r.job;
+        videoKey = r.video_key;
+        look = 'done';
+        cues = [];
+        digest = null;
+        await loadSubtitles(r.video_key);
+        await tick();
+        if (gone || accountRetired || generation !== mine) return;
+        const latest = pendingReport;
+        const opener = pendingOpener as StudyReport | null;
+        pendingReport = pendingOpener = null;
+        if (!latest || !ready || digest !== latest.subtitle_version_digest) {
+          retrySubtitlesAt = performance.now() + POLL_MS;
+          return;
+        }
+        retrySubtitlesAt = 0;
+        if (opener?.action === 'open_select') accept({...opener, clock: latest.clock});
+        if (latest !== opener) accept({...latest, action: undefined});
+        if (opener?.action === 'select') accept(opener);
+        return;
+      }
+      accept(r);
+    }
     window.addEventListener('vto-study', receive);
     return () => window.removeEventListener('vto-study', receive);
   });
@@ -383,7 +446,7 @@
     const mine = generation;
     subs = 'loading';
     const r = await request('GET', `/videos/${encodeURIComponent(videoKey)}/subtitles`);
-    if (gone || mine !== generation) return;
+    if (gone || accountRetired || mine !== generation) return;
     if (r.status === 200) {
       subs = 'none';
       cues = [...(r.body.cues as Cue[])].sort((a, b) => a.start_ms - b.start_ms);
@@ -400,6 +463,7 @@
 
   /** Shows a job's state: its progress, or its subtitles once it is ready. */
   async function follow(j: Job | null) {
+    const mine = generation;
     look = 'done';
     job = j;
     if (j) videoKey = j.video_key;
@@ -408,7 +472,7 @@
       loadedJob = id;
       await loadSubtitles(j.video_key);
     }
-    if (!gone && j) timer = setTimeout(poll, POLL_MS);
+    if (!gone && mine === generation && j) timer = setTimeout(poll, POLL_MS);
   }
 
   /** One look at the job (P7). */
@@ -438,6 +502,7 @@
     if (accountRetired) return;
     if (deletionToken && !confirm('삭제한 영상의 자막을 새로 만듭니다. 추가 API 비용이 발생할 수 있습니다. 번역을 시작할까요?')) return;
     const mine = ++generation;
+    pendingReport = pendingOpener = null;
     // Consent starts a new attempt even when the earlier video's key is unknown.
     deletedKeys.clear();
     if (timer) clearTimeout(timer);
@@ -474,6 +539,7 @@
       const key = event instanceof MessageEvent ? event.data : (event as CustomEvent).detail;
       if (typeof key !== 'string' || !key || (videoKey && key !== videoKey)) return;
       deletedKeys.add(key);
+      if (pendingReport?.video_key === key) pendingReport = pendingOpener = null;
       if (!videoKey) return;
       generation++; job = null; cues = []; loadedJob = ''; starting = false; digest = null;
       dismissReader();
