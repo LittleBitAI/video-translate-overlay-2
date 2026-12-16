@@ -302,9 +302,9 @@ async function exercise(page, label, geometry) {
     check(label + ' tabs', 3, await page.locator('.rail-tab').count());
     await page.getByRole('tab', {name: '설명', exact: true}).click();
     await page.locator('.rail-tab[aria-selected=true]').filter({hasText:'설명'}).waitFor();
-    await page.getByRole('tab', {name: '강의 요약', exact: true}).click();
+    await page.getByRole('tab', {name: '요약', exact: true}).click();
     await page.locator(summary).waitFor();
-    check(label + ' returned to summary', '강의 요약', await page.locator('.rail-tab[aria-selected=true]').innerText());
+    check(label + ' returned to summary', '요약', await page.locator('.rail-tab[aria-selected=true]').innerText());
   }
   await nav('설정');
   console.log(label, viewport, session.captures.length, 'screens checked');
