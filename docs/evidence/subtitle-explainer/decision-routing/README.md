@@ -114,6 +114,64 @@ re-derives the default from this summary and refuses a mismatch.
 - A dispatched call with no usage report is never recorded as free: the module
   reports its cost as unknown, and the benchmark would charge the reservation's
   maximum. This run had none (`unknown_usage_calls: 0`).
+- The harness now (after review round 1) checks both caps before it reserves or
+  dispatches, writes a settlement before its cap is checked, and holds the
+  shared budget lock (`target/explanation-budget.lock`, the same file the
+  explanation live check takes) for its whole run. The recorded run's amounts
+  above are unchanged.
+
+## Review round 1 receipts
+
+Review round 1 asked for head-bound machine receipts for the offline unit and
+the isolated stand-in API checks. They were run at
+`5e3708fe22f3ea28d8be5dbef111dd11b672db58` (the repair commit) from the
+repository root on Windows 11 (10.0.26200), with rustc 1.98.1 and cargo 1.98.1:
+
+```powershell
+cargo test --locked -p video-translate-overlay --lib decision --jobs 2
+```
+
+Exit code 0, `test result: ok. 18 passed; 0 failed; 1 ignored; 0 measured; 385
+filtered out; finished in 0.05s`. The raw output, the tested head and the
+environment are in [receipts/](receipts/): `decision-lib.txt`, `head.txt`,
+`environment.txt` and `receipt.json` (a machine-readable copy of the head,
+command, exit code, counts, test names, environment and file digests). The one
+ignored test is the opt-in live benchmark; this run made no provider call and
+settled nothing.
+
+The run covers both groups the review names:
+
+| Group | Tests (all passed in the raw output) |
+| --- | --- |
+| Offline unit | request JSON, option orders, slice filter, reply parsing, usage parsing, empty-key redaction, KRW metering, language policy, benchmark summary binding, concept coverage, budget cap refusal, settlement order, ledger lock |
+| Isolated stand-in API | `a_local_stand_in_answers_the_choice_in_both_orders_and_the_bridge_is_metered`, `an_unusable_reply_is_refused_with_its_charge_and_omitted_usage_stays_unknown`, `provider_failures_keep_their_class_and_never_echo_the_key`, `a_failure_after_the_bridge_keeps_both_charges`, `a_blank_or_control_character_key_is_refused_before_any_request` |
+
+The stand-in tests start a loopback HTTP server inside the test process that
+plays both provider endpoints (`POST /v1beta/decisions` and
+`/v1beta/models/gemini-3.1-flash-lite:generateContent`) and records every
+request, so they observe the real request bytes, the key header, reply parsing,
+error classification, metering and key redaction without a paid call.
+
+### Reused live benchmark evidence
+
+The live benchmark artifacts ([summary.json](summary.json),
+[results.json](results.json) and the ledger settlements) were produced at
+`97385e115d26938a6cf7dfdaa21ab8467749c408` (`tested_head` in both files). The
+commits after it change nothing that decides a routing result:
+
+- `fcd40db` sets the default mode from this run, adds this evidence and the
+  ledger's task budget;
+- `92ca1dc` is a doc comment and changes no code path;
+- `5e3708f` (the repair) adds the pre-dispatch key refusal and moves the
+  benchmark harness's cap checks ahead of dispatch, its settlement before the
+  cap check and its ledger writes under the shared lock. A normal device key
+  takes the same request body, instructions, criteria, reply parsing and
+  metering arithmetic as at `97385e11`, and the concept list, conditions and
+  option orders are unchanged.
+
+The recorded numbers and the ledger settlements are therefore reused instead of
+measured again with a second paid run; the ledger also refuses a second
+decision-routing run against the same budget (`attempts` guard).
 
 ## Files
 
@@ -122,6 +180,8 @@ re-derives the default from this summary and refuses a mismatch.
 - `results.json` — one row per routing call (concept, expected class,
   condition, order, chosen class, confidence, latency, input tokens, cost) and
   the 28 bridge records, including the translated slice text.
+- `receipts/` — the review round 1 offline unit and stand-in API receipt:
+  `decision-lib.txt`, `head.txt`, `environment.txt`, `receipt.json`.
 - Sources: `src-tauri/src/decision.rs`, `src-tauri/src/decision_live_tests.rs`,
   `src-tauri/src/decision_tests.rs`; the contract is
   `docs/design/subtitle-explainer.md` ("Diagram routing — `gemini-decision-2`").

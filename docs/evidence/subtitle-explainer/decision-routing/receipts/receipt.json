@@ -1,0 +1,48 @@
+{
+  "tested_head": "5e3708fe22f3ea28d8be5dbef111dd11b672db58",
+  "recorded_at_utc": "2026-12-16T11:34:51Z",
+  "command": "cargo test --locked -p video-translate-overlay --lib decision --jobs 2",
+  "exit_code": 0,
+  "tests": {
+    "passed": 18,
+    "failed": 0,
+    "ignored": 1,
+    "filtered_out": 385
+  },
+  "ignored": [
+    "decision::live_tests::live_decision_routing_benchmark"
+  ],
+  "isolated_stand_in_tests": [
+    "decision::tests::a_local_stand_in_answers_the_choice_in_both_orders_and_the_bridge_is_metered",
+    "decision::tests::an_unusable_reply_is_refused_with_its_charge_and_omitted_usage_stays_unknown",
+    "decision::tests::provider_failures_keep_their_class_and_never_echo_the_key",
+    "decision::tests::a_failure_after_the_bridge_keeps_both_charges",
+    "decision::tests::a_blank_or_control_character_key_is_refused_before_any_request"
+  ],
+  "offline_unit_tests": [
+    "decision::tests::the_request_asks_one_choice_with_literal_criteria_over_a_minimal_slice",
+    "decision::tests::the_permuted_order_moves_every_class_and_keeps_the_same_criteria",
+    "decision::tests::the_concept_slice_keeps_only_a_filtered_title_concept_and_sentence",
+    "decision::tests::the_answer_key_maps_through_the_order_that_was_sent",
+    "decision::tests::usage_is_read_exactly_and_a_missing_report_is_unknown_never_free",
+    "decision::tests::an_empty_key_never_mangles_a_provider_or_transport_detail",
+    "decision::tests::krw_is_exact_for_both_models_and_unknown_when_a_dispatched_call_reported_no_usage",
+    "decision::tests::five_percentage_points_of_either_measure_switch_the_language_policy",
+    "decision::tests::the_recorded_benchmark_selected_the_default_language_mode",
+    "decision::tests::the_benchmark_concepts_cover_all_seven_classes_and_name_the_six_required_concepts",
+    "decision::live_tests::a_reservation_that_would_pass_a_cap_is_refused_before_anything_is_reserved",
+    "decision::live_tests::a_settlement_that_passes_a_cap_is_recorded_before_the_run_fails",
+    "decision::live_tests::the_ledger_lock_excludes_a_second_live_check"
+  ],
+  "environment": {
+    "os": "Microsoft Windows NT 10.0.26200.0",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "node": "v24.18.0"
+  },
+  "receipts": {
+    "decision-lib.txt": "72c489019c15509b2aba8f36bd3ff5b28441dbe8e4fb120fe77aee9b8e3fa21c",
+    "environment.txt": "d67ea5ac989e2922ba912c59dec20912b82d2a04b5c30072f5a7f556dd5322f0",
+    "head.txt": "70d2ab8e0ef1e4df6e72cacc7bdde234160998b4396d1caf10c90c0587a902dd"
+  }
+}
