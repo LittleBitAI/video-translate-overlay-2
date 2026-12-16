@@ -1219,6 +1219,12 @@ struct StreamState<'a> {
     slots: usize,
     slot_ids: Vec<String>,
     prose: String,
+    /// The zero-based index of the prose block now streaming.
+    prose_blocks: usize,
+    /// Whether a prose block has started and not yet closed.
+    prose_open: bool,
+    /// Where the current prose block begins inside `prose`.
+    prose_start: usize,
     main_usage: Option<Usage>,
 }
 
@@ -1232,6 +1238,9 @@ impl<'a> StreamState<'a> {
             slots: 0,
             slot_ids: Vec::new(),
             prose: String::new(),
+            prose_blocks: 0,
+            prose_open: false,
+            prose_start: 0,
             main_usage: None,
         }
     }
@@ -1240,6 +1249,20 @@ impl<'a> StreamState<'a> {
         if let Some(send) = self.stream {
             send(event);
         }
+    }
+
+    /// Starts a prose block when none is open. Complete blocks stay in
+    /// `prose` separated by a blank line so diagram sub-calls see the whole
+    /// answer so far; only the current block is truncated on a correction.
+    fn open_prose(&mut self) {
+        if self.prose_open {
+            return;
+        }
+        self.prose_open = true;
+        if !self.prose.is_empty() && !self.prose.ends_with('\n') {
+            self.prose.push_str("\n\n");
+        }
+        self.prose_start = self.prose.len();
     }
 
     fn on_chunk(&mut self, value: &Value) -> Result<(), StreamFail> {
@@ -1273,18 +1296,32 @@ impl<'a> StreamState<'a> {
             for step in steps.drain(..) {
                 match step {
                     Step::ProseDelta(text) => {
+                        self.open_prose();
                         self.prose.push_str(&text);
-                        if self.prose.len() > 200_000 {
-                            self.prose = tail_chars(&self.prose, 100_000);
-                        }
-                        self.emit(json!({"type":"prose_delta","text":text}));
+                        self.emit(json!({"type":"prose_delta","block":self.prose_blocks,"text":text}));
                     }
                     Step::ProseReplace(text) => {
-                        self.prose = text.clone();
-                        self.emit(json!({"type":"prose_replace","text":text}));
+                        self.open_prose();
+                        self.prose.truncate(self.prose_start);
+                        self.prose.push_str(&text);
+                        self.emit(json!({"type":"prose_replace","block":self.prose_blocks,"text":text}));
                     }
                     Step::Block(block) => {
                         let prose = block["kind"] == "prose";
+                        if prose {
+                            if let Some(text) = block["text"].as_str() {
+                                self.open_prose();
+                                self.prose.truncate(self.prose_start);
+                                self.prose.push_str(text);
+                            }
+                            self.prose_open = false;
+                            let block_index = self.prose_blocks;
+                            self.prose_blocks += 1;
+                            self.emit(json!({"type":"prose_end","block":block_index}));
+                            if self.prose.len() > 200_000 {
+                                self.prose = tail_chars(&self.prose, 100_000);
+                            }
+                        }
                         let index = self.blocks.len();
                         self.blocks.push(block.clone());
                         if !prose {
@@ -1493,7 +1530,9 @@ fn run_stream(
         }
         let mut pending: Vec<u8> = Vec::new();
         let mut data = String::new();
-        let mut read_buf = [0u8; 8192];
+        // A small read buffer keeps SSE events flowing as they arrive: WinHTTP
+        // may fill the requested buffer before returning from a read.
+        let mut read_buf = [0u8; 256];
         let handle_line = |line: &str, data: &mut String, state: &mut StreamState| -> Result<(), StreamFail> {
             if line.is_empty() {
                 if !data.is_empty() {
@@ -2154,7 +2193,7 @@ mod flow_tests;
 
 #[cfg(test)]
 #[path = "explanation_stream_tests.rs"]
-mod stream_tests;
+pub(crate) mod stream_tests;
 
 #[cfg(test)]
 #[path = "explanation_live_tests.rs"]

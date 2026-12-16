@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -32,6 +33,98 @@ const snapshotTurn = {
     { kind: 'visual', id: 'stepper', caption: '단계 넘기기', fallback: '그림을 표시하지 못했습니다.', program: STEPPER, initial_state: { step: 0 } },
   ],
 };
+
+/** A local Gemini stand-in that streams a follow-up with a diagram slot. */
+async function startStreamingProvider() {
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const path = req.url ?? '';
+    if (req.method === 'GET') {
+      calls.push({ method: 'GET', path });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'models/gemini-3.8-flash' }] }));
+      return;
+    }
+    const data = JSON.parse(body || '{}');
+    if (path.includes(':streamGenerateContent')) {
+      const order = JSON.parse(data.contents?.[0]?.parts?.[0]?.text ?? '{}');
+      calls.push({ method: 'POST', path: path.split('?')[0], task: order.task, at: Date.now() });
+      const envelope = { version: 1, blocks: [
+        { kind: 'prose', text: '후속 질문에 스트림으로 답합니다. 먼저 두 방식을 나란히 놓고 봅니다.' },
+        { kind: 'diagram_slot', id: 'native-compare', caption: '두 방식 비교', concept: '비교', sentence: '표준 어텐션과 잠재 어텐션을 같은 기준으로 비교합니다.' },
+        { kind: 'prose', text: '그림처럼 잠재 어텐션은 캐시를 줄이면서 계산을 조금 늘립니다.' },
+      ] };
+      const text = JSON.stringify(envelope);
+      const size = Math.ceil(text.length / 16);
+      const pieces = [];
+      for (let i = 0; i < text.length; i += size) pieces.push(text.slice(i, i + size));
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'close' });
+      // Hold the stream after the slot block completes so the live diagram
+      // stays on screen before the trailing prose and the final result.
+      const gapAt = text.indexOf('그림처럼 잠재');
+      let sent = 0;
+      let gapped = false;
+      for (let i = 0; i < pieces.length; i++) {
+        const event = { candidates: [{ content: { role: 'model', parts: [{ text: pieces[i] }] } }] };
+        if (i === pieces.length - 1) event.usageMetadata = { promptTokenCount: 900, candidatesTokenCount: 120, thoughtsTokenCount: 20 };
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+        sent += pieces[i].length;
+        await delay(70);
+        if (!gapped && gapAt >= 0 && sent >= gapAt) {
+          gapped = true;
+          await delay(1500);
+        }
+      }
+      res.end();
+      return;
+    }
+    if (path.includes('/v1beta/decisions')) {
+      const input = JSON.parse(data.input ?? '{}');
+      calls.push({ method: 'POST', path: '/v1beta/decisions', concept: input.concept, at: Date.now() });
+      await delay(150);
+      const criteria = data.questions?.diagram?.criteria ?? {};
+      const key = Object.entries(criteria).find(([, value]) => String(value).includes('contrasted on the same attributes'))?.[0] ?? 'opt_a';
+      const probabilities = Object.fromEntries(Object.keys(criteria).map((option) => [option, option === key ? 0.9 : 0.01]));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        answers: { diagram: { type: 'choice', choice: key, probabilities, confidence: 0.9 } },
+        usage: { total_input_tokens: 320, input_tokens_by_modality: [{ modality: 'text', tokens: 320 }], total_output_tokens: 0, total_tokens: 320 },
+      }));
+      return;
+    }
+    if (path.includes(':generateContent')) {
+      const order = JSON.parse(data.contents?.[0]?.parts?.[0]?.text ?? '{}');
+      calls.push({ method: 'POST', path: path.split('?')[0], task: order.task, layout: order.layout, at: Date.now() });
+      await delay(250);
+      const id = order.slot?.id ?? 'd1';
+      const caption = order.slot?.caption ?? '그림';
+      let block;
+      if (order.task === 'make_visual') {
+        block = { kind: 'visual', id, caption, fallback: '그림을 표시하지 못했습니다.',
+          program: "function init(input){return {state:0,view:{tag:'p',text:'값 0'}}} function update(state,event){return {state:state,view:{tag:'p',text:'값 '+state}}}",
+          initial_state: 0 };
+      } else {
+        block = { kind: 'diagram', id, caption, layout: 'compare',
+          nodes: [{ id: 'a', label: '표준 어텐션' }, { id: 'b', label: '잠재 어텐션' }],
+          attributes: [{ label: '캐시 크기', values: { a: '큼', b: '작음' } }, { label: '계산량', values: { a: '적음', b: '조금 많음' } }],
+          steps: [{ note: '표준 방식', active: ['a'] }, { note: '잠재 방식', active: ['b'] }] };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(block) }] } }],
+        usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 100, thoughtsTokenCount: 20 },
+      }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address();
+  return { url: `http://127.0.0.1:${port}`, calls, close: () => new Promise((done) => server.close(done)) };
+}
 
 function seed(data) {
   execFileSync('python', ['scripts/verification/seed.py', data, '127.0.0.1', '8137']);
@@ -88,7 +181,9 @@ function seed(data) {
 async function check(name, exe) {
   const native = name === 'windows';
   const data = join(out, name + '-data');
+  const provider = native ? await startStreamingProvider() : null;
   seed(data);
+  if (provider) writeFileSync(join(data, 'gemini_base_url.txt'), provider.url);
   const port = native ? 19688 : 18688;
   const origin = 'http://127.0.0.1:' + port;
   const env = native ? { WIKI_NATIVE_PROFILE: data, WEBVIEW2_USER_DATA_FOLDER: join(out, 'wv'),
@@ -123,6 +218,15 @@ async function check(name, exe) {
     if (native) {
       receipt.native = await page.evaluate(() => window.__WIKI_NATIVE_BUILD_HEAD__);
       assert.equal(receipt.native, head);
+      const storedKey = await page.evaluate(async (apiKey) => {
+        try {
+          return await window.__TAURI_INTERNALS__.invoke('put_api_key', { api_key: apiKey });
+        } catch (error) {
+          return { error: error?.message ?? String(error) };
+        }
+      }, 'AIza' + 'v'.repeat(35));
+      assert.ok(storedKey && !storedKey.error, `put_api_key failed: ${JSON.stringify(storedKey)}`);
+      receipt.apiKeyStored = true;
     }
     await page.getByRole('link', { name: '보관함', exact: true }).click();
     await page.getByRole('button', { name: 'Saved attention 영상 열기' }).click();
@@ -213,6 +317,52 @@ async function check(name, exe) {
     await figures.nth(1).locator('.vto-visual-snapshot:not([hidden])').getByText('단계: 1').waitFor();
     receipt.checks.push({ label: 'snapshot', visibleTogether: true, restoredState: true });
     await capture(page.locator('.vto-answer').last(), 'snapshot-first-live');
+
+    if (native && provider) {
+      await openHistory('멀티 헤드 잠재 어텐션');
+      await page.locator('.visual-card').first().waitFor();
+      const before = await page.locator('.visual-card').count();
+      await page.locator('[data-feature="explanation-follow-up"]').fill('다른 그림으로 비교해 주세요.');
+      const started = Date.now();
+      await page.locator('[data-feature="explanation-send"]').click();
+      const liveAnswer = page.locator('[data-feature="explanation-stream"]');
+      await liveAnswer.waitFor();
+      await liveAnswer.getByText('후속 질문에 스트림으로 답합니다', { exact: false }).first().waitFor();
+      const proseMs = Date.now() - started;
+      await page.locator('[data-feature="diagram-loading"]').waitFor();
+      const loaderMs = Date.now() - started;
+      await liveAnswer.locator('.visual-card').first().waitFor();
+      const blockMs = Date.now() - started;
+      await liveAnswer.getByText('그림처럼 잠재 어텐션은', { exact: false }).first().waitFor();
+      const afterMs = Date.now() - started;
+      const liveText = await liveAnswer.textContent();
+      await liveAnswer.waitFor({ state: 'detached' });
+      const finalMs = Date.now() - started;
+      await page.getByText('그림처럼 잠재 어텐션은 캐시를 줄이면서 계산을 조금 늘립니다.', { exact: false }).first().waitFor();
+      const cards = await page.locator('.visual-card').count();
+      const bodyText = await page.textContent('body');
+      const streamed = {
+        transport: 'tauri-ipc-channel',
+        proseMs, loaderMs, blockMs, afterMs, finalMs,
+        proseBeforeLoader: proseMs <= loaderMs,
+        loaderBeforeBlock: loaderMs <= blockMs,
+        blockBeforeTrailingProse: blockMs <= afterMs,
+        liveTextHadProseBlockAndTrailingProse: ['후속 질문에 스트림으로 답합니다', '캐시 크기', '그림처럼 잠재 어텐션은'].every((part) => liveText.includes(part)),
+        storedTurn: cards === before + 1 && bodyText.includes('그림처럼 잠재 어텐션은 캐시를 줄이면서 계산을 조금 늘립니다.'),
+        providerCalls: provider.calls.map((call) => [call.method, call.path, call.task, call.layout, call.concept].filter(Boolean).join(' ')),
+      };
+      assert.ok(streamed.proseBeforeLoader, JSON.stringify(streamed));
+      assert.ok(streamed.loaderBeforeBlock, JSON.stringify(streamed));
+      assert.ok(streamed.blockBeforeTrailingProse, JSON.stringify(streamed));
+      assert.ok(streamed.liveTextHadProseBlockAndTrailingProse && streamed.storedTurn, JSON.stringify(streamed));
+      assert.ok(provider.calls.some((call) => call.path.includes(':streamGenerateContent')), 'no streamed call reached the stand-in');
+      assert.ok(provider.calls.some((call) => call.path.includes('/v1beta/decisions')), 'the slot was not routed');
+      assert.ok(provider.calls.some((call) => call.task === 'make_diagram' && call.layout === 'compare'), 'no diagram was generated');
+      receipt.streamed = streamed;
+      receipt.checks.push({ label: 'native-streamed-followup', proseBeforeLoader: streamed.proseBeforeLoader, loaderBeforeBlock: streamed.loaderBeforeBlock, storedTurn: streamed.storedTurn });
+      await capture(page.locator('.study-rail'), 'stream-final');
+      await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('delete_api_key', {})).catch(() => {});
+    }
     writeFileSync(join(out, name + '.json'), JSON.stringify(receipt, null, 2) + '\n');
     console.log('PASS', name, receipt.build);
   } catch (error) {
@@ -221,6 +371,7 @@ async function check(name, exe) {
   } finally {
     await browser?.close();
     app.kill();
+    await provider?.close();
   }
 }
 

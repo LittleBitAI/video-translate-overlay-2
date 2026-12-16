@@ -577,6 +577,158 @@ fn a_refused_key_during_generation_aborts_without_storing_the_turn() {
 }
 
 #[test]
+fn prose_blocks_around_a_skipped_slot_keep_their_boundaries() {
+    let harness = Harness::start(|call| {
+        if call.path.contains(":streamGenerateContent") {
+            let text = json!({"version":1,"blocks":[
+                {"kind":"prose","text":"첫 문단입니다."},
+                {"kind":"diagram_slot","id":"d1","caption":"정의 그림","concept":"정의만 있는 개념","sentence":"정의는 한 문장입니다."},
+                {"kind":"prose","text":"둘째 문단입니다."},
+                {"kind":"diagram_slot","id":"d2","caption":"단계 그림","concept":"단계 흐름","sentence":"입력이 단계를 지나 출력이 됩니다."},
+                {"kind":"prose","text":"셋째 문단입니다."}
+            ]}).to_string();
+            return Reply::sse(sse_from_text(&text, 24, Some((1200, 200, 20))));
+        }
+        standard_reply(&call)
+    });
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let (result, events) = stream_events(&harness.core, "video_explanations", &create_body(&digest, "stream-boundaries"));
+    let view = result.expect("the answer with separate prose blocks failed");
+    let pos = |predicate: &dyn Fn(&Value) -> bool| events.iter().position(predicate).expect("missing event");
+    let first = pos(&|e| e["type"] == "prose_delta" && e["block"] == 0);
+    let end0 = pos(&|e| e["type"] == "prose_end" && e["block"] == 0);
+    let loading0 = pos(&|e| e["type"] == "diagram_loading" && e["slot"] == 0);
+    let skipped0 = pos(&|e| e["type"] == "slot_skipped" && e["slot"] == 0);
+    let second = pos(&|e| e["type"] == "prose_delta" && e["block"] == 1);
+    let end1 = pos(&|e| e["type"] == "prose_end" && e["block"] == 1);
+    let ready1 = pos(&|e| e["type"] == "block_ready" && e["slot"] == 1);
+    let third = pos(&|e| e["type"] == "prose_delta" && e["block"] == 2);
+    let end2 = pos(&|e| e["type"] == "prose_end" && e["block"] == 2);
+    assert!(
+        first < end0 && end0 < loading0 && loading0 < skipped0 && skipped0 < second && second < end1 && end1 < ready1 && ready1 < third && third < end2,
+        "event order: {:?}",
+        kinds(&events)
+    );
+    let second_delta = events.iter().find(|e| e["type"] == "prose_delta" && e["block"] == 1).unwrap();
+    assert_eq!(second_delta["text"], "둘째 문단입니다.", "a new prose block continued the previous one");
+    let blocks = view["turns"][0]["blocks"]["blocks"].as_array().unwrap();
+    assert_eq!(blocks.iter().map(|b| b["kind"].as_str().unwrap()).collect::<Vec<_>>(), vec!["prose", "prose", "diagram", "prose"]);
+    assert_eq!(blocks[0]["text"], "첫 문단입니다.");
+    assert_eq!(blocks[1]["text"], "둘째 문단입니다.");
+    assert_eq!(blocks[3]["text"], "셋째 문단입니다.");
+    let diagram_call = harness.record.lock().unwrap().iter().find(|c| c.task.as_deref() == Some("make_diagram")).cloned().expect("no diagram call");
+    let prose = diagram_call.order.as_ref().unwrap()["answer_so_far"].as_str().unwrap();
+    assert!(prose.contains("첫 문단입니다.\n\n둘째 문단입니다."), "the diagram sub-call lost earlier prose: {prose}");
+}
+
+#[test]
+fn streamed_prose_is_delivered_before_the_provider_response_ends() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = server.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            let path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+            let mut len = 0usize;
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
+                    break;
+                }
+                if let Some(n) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = n.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0u8; len];
+            let _ = reader.read_exact(&mut body);
+            if !path.contains(":streamGenerateContent") {
+                continue;
+            }
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            let text = json!({"version":1,"blocks":[
+                {"kind":"prose","text":"첫째 문장입니다."},
+                {"kind":"prose","text":"둘째 문장입니다."}
+            ]}).to_string();
+            let chars: Vec<char> = text.chars().collect();
+            let size = chars.len().div_ceil(8).max(1);
+            for (index, chunk) in chars.chunks(size).enumerate() {
+                let piece: String = chunk.iter().collect();
+                let mut event = sse_text_delta(&piece);
+                if (index + 1) * size >= chars.len() {
+                    let usage = sse_usage(600, 80, 10);
+                    event["usageMetadata"] = usage["usageMetadata"].clone();
+                }
+                let frame = format!("data: {event}\n\n");
+                write!(stream, "{:x}\r\n", frame.len()).unwrap();
+                stream.write_all(frame.as_bytes()).unwrap();
+                stream.write_all(b"\r\n").unwrap();
+                stream.flush().unwrap();
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            stream.write_all(b"0\r\n\r\n").unwrap();
+            let _ = stream.flush();
+        }
+    });
+    let dir = temp();
+    let mut core = idle_core(&dir, &format!("http://{at}"));
+    core.account = signed_in_manager(&dir, "stream-account");
+    let harness = Harness { core, dir, record: Arc::new(Mutex::new(Vec::new())) };
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let log = events.clone();
+    let started = std::time::Instant::now();
+    let sink = move |event: Value| log.lock().unwrap().push((event["type"].as_str().unwrap_or("").to_string(), started.elapsed().as_millis() as u64));
+    let result = library_request_stream(&harness.core, Some(generation(&harness.core)), "video_explanations", &create_body(&digest, "stream-incremental"), Some(&sink));
+    let total = started.elapsed().as_millis() as u64;
+    result.expect("the chunked stream failed");
+    let events = events.lock().unwrap().clone();
+    let deltas: Vec<(String, u64)> = events.iter().filter(|(kind, _)| kind == "prose_delta").cloned().collect();
+    assert!(deltas.len() >= 2, "prose was not split into deltas: {events:?}");
+    let first = deltas.first().unwrap().1;
+    let last = deltas.last().unwrap().1;
+    assert!(first + 150 < total, "the first prose delta waited for the stream to end: first={first} total={total} events={events:?}");
+    assert!(last > first, "all prose deltas arrived at once: {events:?}");
+}
+
+#[test]
+fn a_prose_replace_keeps_earlier_blocks_and_corrects_only_its_own() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let log = events.clone();
+    let sink = move |event: Value| log.lock().unwrap().push(event);
+    let passage = Passage { selected_text: "선택".into(), source_sentence: "문장".into(), before: vec![], after: vec![], terms: vec![] };
+    let rates = rates_now();
+    let mut state = StreamState::new("http://127.0.0.1:9", "key", "제목", &passage, rates, Some(&sink));
+    let prose = |text: &str| json!({"kind": "prose", "text": text});
+    state
+        .apply(vec![
+            Step::ProseDelta("첫 문단".into()),
+            Step::Block(prose("첫 문단")),
+            Step::ProseDelta("가짜".into()),
+            Step::ProseReplace("진짜 문장".into()),
+            Step::Block(prose("진짜 문장")),
+        ])
+        .unwrap();
+    let events = events.lock().unwrap().clone();
+    let replace = events.iter().find(|e| e["type"] == "prose_replace").expect("no replace event");
+    assert_eq!(replace["block"], 1);
+    assert_eq!(replace["text"], "진짜 문장");
+    let ends: Vec<_> = events.iter().filter(|e| e["type"] == "prose_end").map(|e| e["block"].as_u64().unwrap()).collect();
+    assert_eq!(ends, vec![0, 1]);
+    assert_eq!(state.prose, "첫 문단\n\n진짜 문장");
+    assert_eq!(state.blocks.len(), 2);
+    assert_eq!(state.blocks[0]["text"], "첫 문단");
+    assert_eq!(state.blocks[1]["text"], "진짜 문장");
+}
+
+#[test]
 fn an_account_change_mid_stream_stores_the_answer_only_in_the_library_that_paid() {
     use std::sync::mpsc;
     let (arrived, called) = mpsc::channel();

@@ -56,11 +56,16 @@ The reader receives these events in order on an optional stream channel
 
 | Event | Meaning |
 | --- | --- |
-| `prose_delta` | append this text to the current prose block |
-| `prose_replace` | replace the current prose block's text (a decoding correction) |
+| `prose_delta` | append this text to the prose block numbered `block` (zero-based within the turn) |
+| `prose_replace` | replace the `block`-numbered prose block's text (a decoding correction) |
+| `prose_end` | the `block`-numbered prose block closed; the next prose event starts a new block |
 | `diagram_loading` | the stream paused at a slot; `slot`, `id` and `caption` name the inline loader |
 | `block_ready` | a generated block is ready: `slot`, `id` and `block` for a slot, or `index` and `block` for a non-prose block |
 | `slot_skipped` | the slot routed to `none`, was malformed or its generation failed; no block is stored for it |
+
+Prose blocks are numbered so that a skipped slot or two adjacent prose blocks
+never merge into one another on screen or in the prose context sent to later
+diagram sub-calls.
 
 The final response stays the same P24 JSON body. On `vto-web` the last SSE
 event is `{"type":"result","status":…,"body":…}` carrying that response; IPC

@@ -14,7 +14,7 @@
 
   type Mode = 'select' | 'history' | 'conversation';
   type LiveItem =
-    | { kind: 'prose'; text: string }
+    | { kind: 'prose'; block: number; text: string; open: boolean }
     | { kind: 'loading'; slot: number; id: string; caption: string }
     | { kind: 'block'; block: AnswerBlock };
 
@@ -310,24 +310,44 @@
       if (mine !== generation || retired) return;
       applyStreamEvent(event);
     };
-    return host.stream ? host.stream(method, path, body, onEvent) : host.request(method, path, body);
+    try {
+      return host.stream ? await host.stream(method, path, body, onEvent) : await host.request(method, path, body);
+    } catch {
+      // Every transport failure becomes an ordinary failed reply so the
+      // reader clears its busy state and shows the error.
+      return { status: 0, body: { error: 'unreachable', message: '앱에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.' } };
+    }
   }
 
   function applyStreamEvent(event: StreamEvent): void {
     if (!live) return;
     const items = live.items;
     const text = typeof event.text === 'string' ? event.text : '';
+    const block = typeof event.block === 'number' && Number.isInteger(event.block) ? event.block : null;
+    const proseItem = () => block === null
+      ? [...items].reverse().find((item) => item.kind === 'prose')
+      : items.find((item) => item.kind === 'prose' && item.block === block);
+    const openProse = () => {
+      const found = proseItem();
+      if (found && found.kind === 'prose') return found;
+      const fresh: LiveItem = { kind: 'prose', block: block ?? items.filter((item) => item.kind === 'prose').length, text: '', open: true };
+      items.push(fresh);
+      return items[items.length - 1] as Extract<LiveItem, { kind: 'prose' }>;
+    };
     switch (event.type) {
       case 'prose_delta': {
-        const last = items[items.length - 1];
-        if (last && last.kind === 'prose') last.text += text;
-        else items.push({ kind: 'prose', text });
+        const item = openProse();
+        item.text += text;
         break;
       }
       case 'prose_replace': {
-        const last = items[items.length - 1];
-        if (last && last.kind === 'prose') last.text = text;
-        else items.push({ kind: 'prose', text });
+        const item = openProse();
+        item.text = text;
+        break;
+      }
+      case 'prose_end': {
+        const item = proseItem();
+        if (item && item.kind === 'prose') item.open = false;
         break;
       }
       case 'diagram_loading':

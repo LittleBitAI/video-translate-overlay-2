@@ -166,23 +166,55 @@ async function viaIpcStream(call: Invoke, cmd: string, args: Record<string, unkn
   let callbackId: number | undefined;
   let chunks: string[] = [];
   let sent = { ...args };
+  // Tauri 2 wraps every channel message as { message, index } (and sends
+  // { end: true, index } when the channel drops). Frames are delivered in
+  // send order by index, and an event arriving after an account change is
+  // dropped without touching the reader.
+  let nextIndex = 0;
+  const pending = new Map<number, unknown>();
+  const handlePayload = (payload: any) => {
+    if (scoped && epoch !== accountEpoch) return;
+    try {
+      if (payload && payload.$chunk) {
+        chunks[payload.i] = String(payload.data ?? '');
+        if (typeof payload.of === 'number' && payload.i === payload.of - 1) {
+          const text = chunks.join('');
+          chunks = [];
+          onEvent(JSON.parse(text));
+        }
+        return;
+      }
+      onEvent(payload);
+    } catch {
+      // A malformed streamed event does not break the final reply.
+    }
+  };
+  const receive = (envelope: any) => {
+    if (!envelope || typeof envelope !== 'object') return;
+    if (envelope.end === true) return;
+    const index = envelope.index;
+    if (typeof index === 'number') {
+      if (index < nextIndex || pending.has(index)) return;
+      pending.set(index, envelope.message);
+      while (pending.has(nextIndex)) {
+        const payload = pending.get(nextIndex);
+        pending.delete(nextIndex);
+        nextIndex++;
+        handlePayload(payload);
+      }
+      return;
+    }
+    // A transport without the envelope (plain callback) passes the event itself.
+    handlePayload(envelope.message !== undefined && envelope.type === undefined ? envelope.message : envelope);
+  };
   try {
     const bound = await scope(call, args, scoped, epoch);
     if ('status' in bound && 'body' in bound) return bound as Reply;
     sent = bound as Record<string, unknown>;
     if (internals?.transformCallback) {
-      callbackId = internals.transformCallback((message: any) => {
+      callbackId = internals.transformCallback((envelope: any) => {
         try {
-          if (message && message.$chunk) {
-            chunks[message.i] = String(message.data ?? '');
-            if (typeof message.of === 'number' && message.i === message.of - 1) {
-              const text = chunks.join('');
-              chunks = [];
-              onEvent(JSON.parse(text));
-            }
-            return;
-          }
-          onEvent(message);
+          receive(envelope);
         } catch {
           // A malformed streamed event does not break the final reply.
         }
@@ -246,20 +278,27 @@ async function viaHttpStream(
       data = data ? `${data}\n${part}` : part;
     }
   };
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    pending += decoder.decode(value, { stream: true });
-    let index: number;
-    while ((index = pending.indexOf('\n')) >= 0) {
-      pushLine(pending.slice(0, index).replace(/\r$/, ''));
-      pending = pending.slice(index + 1);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      let index: number;
+      while ((index = pending.indexOf('\n')) >= 0) {
+        pushLine(pending.slice(0, index).replace(/\r$/, ''));
+        pending = pending.slice(index + 1);
+      }
     }
+    pending += decoder.decode();
+    if (pending.trim()) pushLine(pending.replace(/\r$/, ''));
+    pushLine('');
+    return result ?? UNREACHABLE;
+  } catch {
+    // A reset or cut stream is an unreachable reply, like a failed request;
+    // the reader clears its busy state and shows the failure.
+    void reader.cancel().catch(() => {});
+    return UNREACHABLE;
   }
-  pending += decoder.decode();
-  if (pending.trim()) pushLine(pending.replace(/\r$/, ''));
-  pushLine('');
-  return result ?? UNREACHABLE;
 }
 
 /** Won with at most one decimal, as the cost is shown. */

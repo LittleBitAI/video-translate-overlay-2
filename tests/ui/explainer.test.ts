@@ -238,6 +238,61 @@ test('a streamed follow-up shows its question, prose and loader above the earlie
   expect(text(root)).not.toContain('비교를 시작합니다.');
 });
 
+test('streamed prose blocks stay separate after a skipped slot and replace only their own block', async () => {
+  const answer = sseAnswer();
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return answer.response;
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  answer.send({ type: 'prose_delta', block: 0, text: '첫 프로 문단입니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('첫 프로 문단입니다.'));
+  answer.send({ type: 'prose_end', block: 0 });
+  answer.send({ type: 'diagram_loading', slot: 0, id: 'd1', caption: '그림' });
+  await vi.waitFor(() => expect($(root, '[data-feature="diagram-loading"]')).not.toBeNull());
+  answer.send({ type: 'slot_skipped', slot: 0, id: 'd1' });
+  await vi.waitFor(() => expect($(root, '[data-feature="diagram-loading"]')).toBeNull());
+  answer.send({ type: 'prose_delta', block: 1, text: '둘째 프로 문단입니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('둘째 프로 문단입니다.'));
+  const liveProse = () => $$(root, '[data-feature="explanation-stream"] .vto-prose');
+  expect(liveProse()).toHaveLength(2);
+  expect(text(liveProse()[0])).toBe('첫 프로 문단입니다.');
+  expect(text(liveProse()[1])).toBe('둘째 프로 문단입니다.');
+  answer.send({ type: 'prose_replace', block: 1, text: '고쳐진 둘째 문단입니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('고쳐진 둘째 문단입니다.'));
+  expect(liveProse()).toHaveLength(2);
+  expect(text(liveProse()[0])).toBe('첫 프로 문단입니다.');
+  expect(text(root)).not.toContain('둘째 프로 문단입니다.');
+  answer.send({ type: 'result', status: 200, body: view() });
+  answer.close();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-cost"]')).not.toBeNull());
+  expect($(root, '[data-feature="explanation-stream"]')).toBeNull();
+});
+
+test('a broken event stream clears the reader and shows a retryable failure', async () => {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') {
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'prose_delta', block: 0, text: '도중까지 온 글' })}\n\n`));
+  await vi.waitFor(() => expect(text(root)).toContain('도중까지 온 글'));
+  controller.error(new Error('connection reset'));
+  await vi.waitFor(() => expect(text(root)).toContain('앱에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.'), { timeout: 5_000 });
+  expect($(root, '[data-feature="explanation-stream"]')).toBeNull();
+  expect($(root, '[role="status"][aria-busy="true"]')).toBeNull();
+  const alert = $(root, '[role="alert"]')!;
+  expect(alert).not.toBeNull();
+  expect([...alert.querySelectorAll('button')].map((b) => text(b))).toContain('다시 시도');
+});
+
 test('a repeated delivery of one gesture sends one paid request', async () => {
   const { root } = await ready(() => [200, view()]);
   const line = $(root, '[data-feature="watch-subtitles"]')!;
