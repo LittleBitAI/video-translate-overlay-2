@@ -6,6 +6,9 @@ use vto_contract_tests::*;
 const PAGE: &str = "https://lectures.example.org/talks/42";
 const OTHER_KEY: &str = "AIzaSyZ9y8X7w6V5u4T3s2R1q0P9o8N7m6LQRST";
 
+/// The AQ. key's last four characters, shown by the mask.
+const AQ_LAST4: &str = "Q7VX";
+
 fn assert_masked(masked: &str) {
     assert!(masked.ends_with("WXYZ"), "key_masked {masked:?} does not end with the last four characters");
     let shown = &masked[..masked.len() - 4];
@@ -98,6 +101,100 @@ fn save_surfaces_provider_causes_without_storing_or_logging_the_key() {
         assert!(!log.contains("other-header-secret"));
         assert!(!contains(&app.logs(), KEY.as_bytes()));
         assert!(!contains(&app.logs(), b"other-header-secret"));
+    }
+}
+
+#[test]
+fn aq_keys_are_probed_saved_and_never_leaked() {
+    let mut app = App::new(Options::default());
+    app.launch();
+    let put = app.set_key(AQ_KEY);
+    assert_eq!(put.body["key_set"], true, "{put:?}");
+    let masked = put.body["key_masked"].as_str().unwrap_or("");
+    assert!(masked.ends_with(AQ_LAST4), "key_masked {masked:?} does not end with the last four characters");
+    assert!(!masked[..masked.len() - AQ_LAST4.len()].chars().any(|c| c.is_ascii_alphanumeric()), "key_masked {masked:?} shows more than four characters");
+
+    // The probe is the same model lookup on the Developer API path, with the
+    // key in x-goog-api-key.
+    let calls = app.gemini.calls();
+    let probe = calls.iter().find(|c| c.path == format!("/v1beta/models/{MODEL}")).unwrap_or_else(|| panic!("no model lookup probe: {calls:?}"));
+    assert_eq!(probe.method, "GET");
+    assert_eq!(probe.api_key.as_deref(), Some(AQ_KEY));
+    assert!(probe.body.is_empty(), "the probe sent a body: {probe:?}");
+    assert!(calls.iter().all(|c| c.path.starts_with("/v1beta/")), "an AQ key left the Developer API model path: {calls:?}");
+
+    assert!(contains(&app.keystore_bytes(), AQ_KEY.as_bytes()), "the key is not in the secure store");
+    assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key was written into the data folder");
+    assert!(!app.sqlite_contains(AQ_KEY.as_bytes()), "the AQ key is in SQLite");
+    assert!(!contains(&app.logs(), AQ_KEY.as_bytes()), "the AQ key reached stdout/stderr");
+    let diagnostic = std::fs::read_to_string(app.data_dir().join("diagnostics.log")).unwrap();
+    assert!(diagnostic.contains("[vto] api key stored"), "{diagnostic}");
+    assert!(!diagnostic.contains(AQ_KEY) && !diagnostic.contains("Ab8RN6"), "{diagnostic}");
+
+    let s = app.settings();
+    assert_eq!(s.body["key_set"], true, "{s:?}");
+    assert!(s.body["key_masked"].as_str().unwrap_or("").ends_with(AQ_LAST4), "{s:?}");
+    let d = app.app_call("DELETE", "/settings/api-key", json!(null));
+    assert_eq!((d.status, d.body["key_set"].as_bool()), (200, Some(false)), "{d:?}");
+    assert!(!contains(&app.keystore_bytes(), AQ_KEY.as_bytes()), "the key stayed in the secure store");
+}
+
+#[test]
+fn malformed_keys_are_rejected_before_any_provider_call() {
+    let mut app = App::new(Options::default());
+    app.launch();
+    let too_long = format!("AQ.{}", "a".repeat(254));
+    assert_eq!(too_long.len(), 257);
+    for key in [
+        "short".to_string(),
+        format!("AQ.{}", "a".repeat(16)),
+        "AQ.Ab8RN6Lio6fXQ9Vn 7bC2dE4fG6hJ8kL0mN2pQ7VX".to_string(),
+        ".AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ7VX".to_string(),
+        "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ7VX.".to_string(),
+        "\"AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ7VX\u{7f}\"".to_string(),
+        too_long,
+        "AIzaSyD-test-key-0123!".to_string(),
+        "AIzaSyD-test-key-0123 é".to_string(),
+    ] {
+        let r = app.app_call("PUT", "/settings/api-key", json!({"api_key": key}));
+        assert_eq!((r.status, r.body["error"].as_str()), (400, Some("bad_key")), "{key:?}: {r:?}");
+    }
+    assert!(app.gemini.calls().is_empty(), "a malformed key reached the provider: {:?}", app.gemini.calls());
+
+    // Both ends of the accepted length range pass the local shape check.
+    for key in [format!("AQ.{}", "a".repeat(17)), format!("AQ.{}", "a".repeat(253))] {
+        assert!(key.len() == 20 || key.len() == 256, "{}", key.len());
+        let r = app.app_call("PUT", "/settings/api-key", json!({"api_key": key}));
+        assert_eq!(r.status, 200, "{} bytes: {r:?}", key.len());
+    }
+}
+
+#[test]
+fn aq_key_save_surfaces_provider_causes_without_storing_or_logging_the_key() {
+    for (http_status, status, code, reason) in [
+        (400, 400, "bad_key", "INVALID_ARGUMENT"),
+        (401, 401, "key_rejected", "API_KEY_INVALID"),
+        (403, 403, "key_restricted", "SERVICE_DISABLED"),
+        (404, 403, "model_unavailable", "NOT_FOUND"),
+        (429, 429, "rate_limited", "RESOURCE_EXHAUSTED"),
+        (503, 503, "gemini_unreachable", "UNAVAILABLE"),
+    ] {
+        let mut app = App::new(Options::default());
+        app.gemini = FakeGemini::with_routes(GeminiOptions::default(), move |_| Some(HttpResponse::json(http_status,
+            &json!({"error":{"status":reason,"message":format!("refused {AQ_KEY}; x-goog-api-key: other-header-secret"),"details":[{"reason":reason}]}}))));
+        app.launch();
+        let reply = app.app_call("PUT", "/settings/api-key", json!({"api_key":AQ_KEY}));
+        assert_eq!(reply.status, status, "{http_status}: {reply:?}");
+        assert_eq!(reply.body["error"], code, "{http_status}: {reply:?}");
+        assert_eq!(app.settings().body["key_set"], false);
+        assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty());
+        let log = std::fs::read_to_string(app.data_dir().join("diagnostics.log")).unwrap();
+        assert!(log.contains(&format!("HTTP {http_status}")), "{log}");
+        assert!(log.contains(reason), "{log}");
+        assert!(!log.contains(AQ_KEY) && !log.contains("Ab8RN6"), "{log}");
+        assert!(!log.contains("other-header-secret"), "{log}");
+        assert!(!contains(&app.logs(), AQ_KEY.as_bytes()));
+        assert!(!reply.body.to_string().contains(AQ_KEY), "the reply echoed the key: {reply:?}");
     }
 }
 

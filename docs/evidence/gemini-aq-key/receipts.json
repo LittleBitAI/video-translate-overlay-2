@@ -1,0 +1,63 @@
+{
+  "task": "fix-gemini-aq-vertex-api-keys",
+  "tested_head": "d7ac3723f7620d98496c9414c39012be1495c1d8",
+  "environment": {
+    "os": "Windows 11 Home 10.0.26200",
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "node": "v24.18.0"
+  },
+  "commands": [
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib explanation::tests --jobs 2",
+      "exit_code": 0,
+      "result": "18 passed; 0 failed; 0 ignored; 0 measured; 412 filtered out",
+      "output": "receipts/explanation-tests.txt"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib explanation::stream_tests --jobs 2",
+      "exit_code": 0,
+      "result": "10 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out",
+      "output": "receipts/explanation-stream-tests.txt"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib gemini --jobs 2",
+      "exit_code": 0,
+      "result": "15 passed; 0 failed; 1 ignored; 0 measured; 414 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib diagnostics --jobs 2",
+      "exit_code": 0,
+      "result": "3 passed; 0 failed; 0 ignored; 0 measured; 427 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib decision::tests --jobs 2",
+      "exit_code": 0,
+      "result": "16 passed; 0 failed; 0 ignored; 0 measured; 414 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p vto-contract-tests --test settings --test translation --test explanation --test summary --test recommendations --jobs 2",
+      "exit_code": 0,
+      "result": "settings 8 passed; translation 6 passed; explanation 12 passed; summary 3 passed; recommendations 1 passed"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib live_aq_key --jobs 2 -- --ignored --nocapture",
+      "exit_code": 0,
+      "result": "1 passed; 0 failed; 0 ignored; 0 measured; 429 filtered out; finished in 3.63s"
+    }
+  ],
+  "live_check": {
+    "saved": true,
+    "translation_model": "gemini-3.1-flash-lite",
+    "explanation_model": "gemini-3.8-flash",
+    "input_tokens": 597,
+    "output_tokens": 20,
+    "cost_krw": 0.2599,
+    "decision_model": "gemini-decision-2",
+    "decision_class": "none",
+    "decision_confidence": 0.9,
+    "decision_input_tokens": 559,
+    "decision_cost_krw": 0.081055,
+    "key_in_diagnostics": false
+  }
+}

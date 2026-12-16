@@ -574,7 +574,7 @@ fn call_decision(base_url: &str, api_key: &str, body: &Value) -> Result<Called, 
 /// The `gemini-3.1-flash-lite` bridge: one `generateContent` call with the
 /// short Korean slice and a JSON reply of the same three fields.
 fn call_translation(base_url: &str, api_key: &str, order: &Value) -> Result<Called, CallError> {
-    let url = format!("{}/v1beta/models/{TRANSLATION_MODEL}:generateContent", base_url.trim_end_matches('/'));
+    let url = crate::gemini::model_url(base_url, TRANSLATION_MODEL, ":generateContent");
     let body = json!({
         "systemInstruction": {"parts": [{"text": TRANSLATION_SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": order.to_string()}]}],

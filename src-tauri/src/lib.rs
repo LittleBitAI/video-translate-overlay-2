@@ -447,6 +447,27 @@ pub(crate) fn redact(msg: &str) -> String {
             at = i + 10;
         } else { at = end; }
     }
+    // Keys starting with `AQ.` carry dots; a token is scrubbed when it is
+    // long enough to be a key (14 bytes or more).
+    let mut at = 0;
+    while let Some(i) = out[at..].find("AQ.").map(|i| at + i) {
+        let end = i + out[i..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')).count();
+        if end - i >= 14 {
+            out.replace_range(i..end, "[redacted]");
+            at = i + 10;
+        } else { at = end; }
+    }
+    // A key in a URL query string (`?key=…`) is a secret even when it does not
+    // have either key shape.
+    let mut at = 0;
+    while let Some(i) = out[at..].find("key=").map(|i| at + i) {
+        let start = i + 4;
+        let end = start + out[start..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'~' | b'%' | b'+')).count();
+        if end > start {
+            out.replace_range(start..end, "[redacted]");
+            at = start + 10;
+        } else { at = start; }
+    }
     let mut at = 0;
     while let Some(i) = out[at..].to_ascii_lowercase().find("x-goog-api-key").map(|i| at + i) {
         let start = i + "x-goog-api-key".len();

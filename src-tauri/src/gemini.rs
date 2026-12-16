@@ -116,6 +116,13 @@ pub struct Usage {
     pub output: i64,
 }
 
+/// The Gemini Developer API URL for `model` and `tail` (such as
+/// `:generateContent`): `{base}/v1beta/models/{model}{tail}`. Both `AIza…`
+/// and `AQ.…` keys are served on this path with the key in `x-goog-api-key`.
+pub fn model_url(base_url: &str, model: &str, tail: &str) -> String {
+    format!("{}/v1beta/models/{model}{tail}", base_url.trim_end_matches('/'))
+}
+
 pub struct Client {
     pub base_url: String,
     pub key: String,
@@ -124,7 +131,7 @@ pub struct Client {
 
 impl Client {
     fn url(&self, tail: &str) -> String {
-        format!("{}/v1beta/models/{}{tail}", self.base_url.trim_end_matches('/'), self.model)
+        model_url(&self.base_url, &self.model, tail)
     }
 
     /// Checks that the key works without spending tokens (a model lookup).
@@ -308,6 +315,10 @@ pub fn parse_translations(reply: &Value, asked: &[(i64, String)]) -> Vec<(i64, S
 #[cfg(test)]
 #[path = "gemini_key_tests.rs"]
 mod key_tests;
+
+#[cfg(test)]
+#[path = "gemini_live_tests.rs"]
+mod live_tests;
 
 #[cfg(test)]
 mod tests {

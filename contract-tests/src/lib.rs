@@ -85,7 +85,9 @@
 //! # Gemini wire format (served by [`FakeGemini`])
 //!
 //! `POST {gemini_base_url}/v1beta/models/{model}:generateContent` with the key
-//! in `x-goog-api-key` (or `?key=`). The work order is the last text part in
+//! in `x-goog-api-key` (or `?key=`), for both an `AIza…` key and an `AQ.…`
+//! key; `GET {gemini_base_url}/v1beta/models/{model}` answers the key check.
+//! The work order is the last text part in
 //! `contents` that is a JSON object with a `task` field:
 //!
 //! * `{"task":"glossary", …the whole transcript…}` → the reply text is
@@ -115,6 +117,8 @@ pub use serde_json;
 
 /// A Gemini key shaped like a real one; its last four characters are `WXYZ`.
 pub const KEY: &str = "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4OWXYZ";
+/// An `AQ.`-prefixed key shaped like a real one; its last four characters are `Q7VX`.
+pub const AQ_KEY: &str = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ7VX";
 pub const MODEL: &str = "gemini-3.1-flash-lite";
 pub const STAGES: [&str; 4] = ["downloading", "writing", "translating", "ready"];
 pub const APP: &str = "app";

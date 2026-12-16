@@ -420,3 +420,51 @@ fn the_prompt_resource_is_the_supplied_prompt() {
     assert!(DIAGRAM_SYSTEM.contains("Plot:"));
     assert!(VISUAL_SYSTEM.contains("function update"));
 }
+
+#[test]
+fn both_key_kinds_stream_generate_and_route_on_the_developer_api_paths() {
+    use crate::explanation::stream_tests::{local_provider, standard_reply, Call};
+    use std::sync::{Arc, Mutex};
+
+    let passage = Passage {
+        selected_text: "가중합".into(),
+        source_sentence: "Attention is a weighted sum.".into(),
+        before: vec!["Each token builds a query, a key and a value.".into()],
+        after: vec!["The model keeps a value vector.".into()],
+        terms: vec![],
+    };
+    let order = json!({"task": "explain", "title": "Attention", "passage": passage_json(&passage)});
+    let rates = rates_now();
+    // Main 1200 in / 220 out, decision 500 in / 0 out, targeted diagram 800 in / 150 out.
+    let expected_cost = cost_krw(Usage { input: 1200, output: 220 }, rates)
+        + cost_krw(Usage { input: 800, output: 150 }, rates)
+        + 500.0 * crate::decision::INPUT_USD_PER_MILLION / 1e6 * crate::decision::KRW_PER_USD;
+
+    for (label, key) in [("AIza", "AIzaSyD-test-key-0123"), ("AQ.", "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ")] {
+        let record: Arc<Mutex<Vec<Call>>> = Arc::default();
+        let log = record.clone();
+        let base = local_provider(move |call: Call| {
+            log.lock().unwrap().push(call.clone());
+            standard_reply(&call)
+        });
+        let result = run_stream(&base, key, &order, "Attention", &passage, rates, None);
+        let envelope = result.outcome.unwrap_or_else(|e| panic!("{label}: the streamed explanation failed: {e:?}"));
+        let calls = record.lock().unwrap().clone();
+        let paths: Vec<&String> = calls.iter().map(|c| &c.path).collect();
+        assert!(calls.iter().all(|c| c.api_key.as_deref() == Some(key)), "{label}: the key did not travel in x-goog-api-key: {paths:?}");
+        assert!(calls.iter().all(|c| c.path.starts_with("/v1beta/")), "{label}: a call left the Developer API: {paths:?}");
+        let stream = calls.iter().find(|c| c.path.contains(":streamGenerateContent")).expect("no stream call");
+        assert_eq!(stream.path, format!("/v1beta/models/{MODEL}:streamGenerateContent?alt=sse"), "{label}");
+        assert_eq!(stream.model.as_deref(), Some(MODEL), "{label}");
+        let decision = calls.iter().find(|c| c.path == "/v1beta/decisions").expect("the slot was not routed through the Decisions API");
+        assert_eq!(decision.model.as_deref(), Some(crate::decision::MODEL), "{label}");
+        let generation = calls.iter().find(|c| c.task.as_deref() == Some("make_diagram")).expect("no targeted generation");
+        assert_eq!(generation.path, format!("/v1beta/models/{MODEL}:generateContent"), "{label}");
+        // The routed slot produced a diagram block, as for an AIza key.
+        let blocks = envelope["blocks"].as_array().unwrap();
+        assert!(blocks.iter().any(|b| b["kind"] == "prose"), "{label}: {envelope}");
+        assert!(blocks.iter().any(|b| b["kind"] == "diagram" && b["layout"] == "flow"), "{label}: {envelope}");
+        assert_eq!(result.usage, Some(Usage { input: 2500, output: 370 }), "{label}");
+        assert!((result.cost.unwrap() - expected_cost).abs() < 1e-6, "{label}: {:?} vs {expected_cost}", result.cost);
+    }
+}

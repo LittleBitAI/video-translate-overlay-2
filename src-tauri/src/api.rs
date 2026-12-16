@@ -229,7 +229,13 @@ pub fn get_google_account(core: &Core) -> ApiResult {
 pub fn put_api_key(core: &Core, api_key: &str) -> ApiResult {
     let cleaned: String = api_key.chars().filter(|c| !matches!(c, '\u{feff}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{ad}')).collect();
     let key = cleaned.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\"' | '\'' | '“' | '”' | '‘' | '’'));
-    if !(20..=200).contains(&key.len()) || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    // Both `AIza…` and `AQ.…` keys are letters, digits, `.`, `-` and `_`; an
+    // `AQ.` key carries dots, but a dot cannot start or end the key.
+    let shaped = (20..=256).contains(&key.len())
+        && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        && !key.starts_with('.')
+        && !key.ends_with('.');
+    if !shaped {
         return Err(err(400, "bad_key", "Gemini API 키 모양이 아닙니다."));
     }
     let client = gemini::Client { base_url: core.cfg.gemini_base_url.clone(), key: key.into(), model: MODEL.into() };

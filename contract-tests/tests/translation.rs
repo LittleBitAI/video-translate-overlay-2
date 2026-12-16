@@ -6,6 +6,35 @@ use serde_json::{json, Value};
 const TALK: &str = "https://lectures.example.org/talks/42";
 
 #[test]
+fn aq_keys_translate_on_the_developer_api_model_path() {
+    let mut app = App::new(Options::default());
+    let url = app.media.serve("/talks/aq.wav", "audio/wav", speech_wav(12_000, &regular_spans(4, 500, 3_000, 2_000)));
+    app.launch();
+    app.set_key(AQ_KEY);
+    let seen = app.run_job(TALK, Some(&url), "Transformers in twelve seconds", 12_000);
+    let video_key = seen[0]["video_key"].as_str().unwrap().to_string();
+    let cues = cues(&app.subtitles(TALK, &video_key));
+    assert!(!cues.is_empty());
+    for c in &cues {
+        assert!(has_hangul(c["text_ko"].as_str().unwrap_or("")), "cue without Korean text: {c}");
+    }
+
+    let calls = app.gemini.generate_calls();
+    assert!(calls.iter().any(|c| c.task.as_deref() == Some("translate")), "no translate request reached the fixture");
+    for c in &calls {
+        assert_eq!(c.model.as_deref(), Some(MODEL), "Gemini was asked for another model: {}", c.path);
+        assert_eq!(c.path, format!("/v1beta/models/{MODEL}:generateContent"), "{c:?}");
+        assert_eq!(c.api_key.as_deref(), Some(AQ_KEY));
+    }
+    let probe = app.gemini.calls().into_iter().find(|c| c.path == format!("/v1beta/models/{MODEL}")).expect("no model lookup probe");
+    assert_eq!(probe.method, "GET");
+    assert_eq!(probe.api_key.as_deref(), Some(AQ_KEY));
+    assert!(app.gemini.calls().iter().all(|c| c.path.starts_with("/v1beta/")), "an AQ key left the Developer API model path");
+    assert!(!contains(&app.logs(), AQ_KEY.as_bytes()), "the AQ key reached stdout/stderr");
+    assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key is in the data folder");
+}
+
+#[test]
 fn test_translation_makes_korean_cues() {
     let mut app = App::new(Options { gemini: GeminiOptions { delay_ms: 300, ..Default::default() }, ..Options::default() });
     let url = app.media.serve("/talks/42.wav", "audio/wav", speech_wav(12_000, &regular_spans(4, 500, 3_000, 2_000)));
