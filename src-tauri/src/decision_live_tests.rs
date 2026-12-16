@@ -491,6 +491,7 @@ impl Budget {
         let task = &value["task_budgets"]["decision_routing"];
         assert_eq!(task["combined_cap_usd"], COMBINED_CAP_USD);
         assert_eq!(task["benchmark_cap_usd"], BENCHMARK_CAP_USD);
+        assert_eq!(task["attempts"], 0, "the decision-routing benchmark already ran against this ledger; its recorded evidence is final and a second run would spend the cap again");
         let settled = task["settled_usd"].as_f64().expect("task settled_usd");
         Budget { path, value, settled, remaining_before: None }
     }

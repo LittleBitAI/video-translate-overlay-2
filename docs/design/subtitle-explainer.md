@@ -545,14 +545,16 @@ routes the English slice: the bridge posts
 with `responseMimeType: "application/json"`, `temperature: 0.2`, `minimal`
 thinking and a 1,024-token output ceiling, and reads back the same three fields.
 
-The default mode is `DEFAULT_LANGUAGE_MODE` in `src-tauri/src/decision.rs`,
-chosen by the recorded benchmark described in
-`docs/evidence/subtitle-explainer/decision-routing/README.md`: **`direct_korean`**
-currently. The rule that chooses it: if direct Korean trails English or the
-KO→EN bridge by 5 percentage points or more on accuracy or on option-order
+The default mode is `DEFAULT_LANGUAGE_MODE` in `src-tauri/src/decision.rs`:
+`direct_korean`. The rule that chooses it: if direct Korean trails English or
+the KO→EN bridge by 5 percentage points or more on accuracy or on option-order
 consistency, the default is `translate_to_english`; otherwise it stays
 `direct_korean`. `decision::language_policy` implements the rule and
-`decision::tests` re-derives the default from the recorded summary.
+`decision::tests` re-derives the default from the recorded summary. In the
+recorded benchmark (`docs/evidence/subtitle-explainer/decision-routing/README.md`)
+direct Korean measured 96.4% accuracy and 96.4% order consistency, English
+96.4% / 100%, and the KO→EN bridge 94.6% / 96.4%: Korean trails by 0.0 and 3.6
+percentage points, both under 5, so it stays the default.
 
 ### Metering
 
@@ -675,6 +677,13 @@ kinds, a contextual follow-up, prompt adherence (the answer keeps the supplied
 selected wording and follows the requested prose style) and the reported
 usage. It is written under `docs/evidence/subtitle-explainer/` without keys,
 credentials or full provider bodies.
+
+The diagram-routing benchmark reserves and settles in the same ledger under its
+own caps — US$0.50 for the benchmark, inside the user's US$1.00 combined cap
+for `gemini-decision-2` and the `gemini-3.1-flash-lite` bridge — and records
+sanitized accuracy, option-order consistency, latency and cost per condition
+with the selected default mode under
+`docs/evidence/subtitle-explainer/decision-routing/`.
 
 ## Integration notes for parts 2–4
 

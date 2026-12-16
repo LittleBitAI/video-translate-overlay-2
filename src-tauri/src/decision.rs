@@ -230,8 +230,12 @@ pub fn language_policy(korean: RoutingScores, english: RoutingScores, translated
 }
 
 /// The default the benchmark selected; `decision::tests` re-derives it from the
-/// recorded summary and refuses a mismatch.
-pub const DEFAULT_LANGUAGE_MODE: RoutingLanguage = RoutingLanguage::TranslateToEnglish;
+/// recorded summary and refuses a mismatch. Direct Korean measured 96.4%
+/// accuracy and 96.4% order consistency against English's 96.4% / 100% and the
+/// KO->EN bridge's 94.6% / 96.4%, so Korean trails by less than 5 percentage
+/// points on both measures and stays the default
+/// (`docs/evidence/subtitle-explainer/decision-routing/README.md`).
+pub const DEFAULT_LANGUAGE_MODE: RoutingLanguage = RoutingLanguage::DirectKorean;
 
 /// The routing state, filtered before it is sent: the lecture title, the
 /// concept wording and the one sentence that teaches it. Neighbouring

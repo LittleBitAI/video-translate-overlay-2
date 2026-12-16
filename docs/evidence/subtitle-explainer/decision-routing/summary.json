@@ -1,0 +1,86 @@
+{
+  "classes": [
+    "none",
+    "flow",
+    "compare",
+    "matrix",
+    "plot",
+    "bars",
+    "visual"
+  ],
+  "concepts": 28,
+  "conditions": {
+    "en": {
+      "accuracy": 0.9642857142857143,
+      "canonical_accuracy": 0.9642857142857143,
+      "canonical_latency_ms": 331.2857142857143,
+      "cost_krw": 4.763540000000001,
+      "cost_usd": 0.0032852000000000007,
+      "mean_routing_latency_ms": 323.3392857142857,
+      "mean_translation_latency_ms": null,
+      "order_consistency": 1.0,
+      "permuted_accuracy": 0.9642857142857143,
+      "permuted_latency_ms": 315.39285714285717,
+      "routing_calls": 56,
+      "routing_cost_usd": 0.0032852000000000007,
+      "translation_calls": 0,
+      "translation_cost_usd": 0.0
+    },
+    "ko": {
+      "accuracy": 0.9642857142857143,
+      "canonical_accuracy": 0.9642857142857143,
+      "canonical_latency_ms": 319.85714285714283,
+      "cost_krw": 4.853149999999997,
+      "cost_usd": 0.003346999999999998,
+      "mean_routing_latency_ms": 325.0892857142857,
+      "mean_translation_latency_ms": null,
+      "order_consistency": 0.9642857142857143,
+      "permuted_accuracy": 0.9642857142857143,
+      "permuted_latency_ms": 330.32142857142856,
+      "routing_calls": 56,
+      "routing_cost_usd": 0.003346999999999998,
+      "translation_calls": 0,
+      "translation_cost_usd": 0.0
+    },
+    "ko_en": {
+      "accuracy": 0.9464285714285714,
+      "canonical_accuracy": 0.9285714285714286,
+      "canonical_latency_ms": 342.2857142857143,
+      "cost_krw": 10.560712500000003,
+      "cost_usd": 0.0072832500000000015,
+      "mean_routing_latency_ms": 331.94642857142856,
+      "mean_translation_latency_ms": 1115.9642857142858,
+      "order_consistency": 0.9642857142857143,
+      "permuted_accuracy": 0.9642857142857143,
+      "permuted_latency_ms": 321.60714285714283,
+      "routing_calls": 56,
+      "routing_cost_usd": 0.003293000000000001,
+      "translation_calls": 28,
+      "translation_cost_usd": 0.003990250000000001
+    }
+  },
+  "date_utc": "2026-12-16",
+  "failed_calls": 0,
+  "model": "gemini-decision-2",
+  "orders": [
+    "canonical",
+    "permuted"
+  ],
+  "policy": {
+    "accuracy_gap": 0.0,
+    "consistency_gap": 0.0357142857142857,
+    "default_mode": "direct_korean",
+    "rule": "translate_to_english when direct Korean trails English or KO->EN by 5 percentage points or more on accuracy or order consistency; otherwise direct_korean"
+  },
+  "spend": {
+    "benchmark_cap_usd": 0.5,
+    "benchmark_settled_usd": 0.013915450000000003,
+    "combined_cap_usd": 1.0,
+    "ledger_remaining_usd": 4.958051799999997,
+    "ledger_settled_usd": 0.04194819999999993
+  },
+  "task": "decision-routing",
+  "tested_head": "97385e115d26938a6cf7dfdaa21ab8467749c408",
+  "translation_model": "gemini-3.1-flash-lite",
+  "unknown_usage_calls": 0
+}

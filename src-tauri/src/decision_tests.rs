@@ -524,6 +524,56 @@ fn five_percentage_points_of_either_measure_switch_the_language_policy() {
 }
 
 #[test]
+fn the_recorded_benchmark_selected_the_default_language_mode() {
+    let summary: Value = serde_json::from_str(include_str!("../../docs/evidence/subtitle-explainer/decision-routing/summary.json")).expect("the recorded benchmark summary");
+    let scores = |condition: &str| RoutingScores {
+        accuracy: summary["conditions"][condition]["accuracy"].as_f64().expect("condition accuracy"),
+        consistency: summary["conditions"][condition]["order_consistency"].as_f64().expect("condition order consistency"),
+    };
+    let (korean, english, translated) = (scores("ko"), scores("en"), scores("ko_en"));
+    assert_eq!(DEFAULT_LANGUAGE_MODE, language_policy(korean, english, translated), "the default must be the mode the recorded rule selects");
+    assert_eq!(summary["policy"]["default_mode"], DEFAULT_LANGUAGE_MODE.key());
+    assert_eq!(summary["model"], MODEL);
+    assert_eq!(summary["translation_model"], TRANSLATION_MODEL);
+    assert_eq!(summary["concepts"], 28);
+    assert_eq!(summary["classes"], json!(["none", "flow", "compare", "matrix", "plot", "bars", "visual"]));
+    assert_eq!(summary["orders"], json!(["canonical", "permuted"]));
+    for condition in ["ko", "en", "ko_en"] {
+        assert_eq!(summary["conditions"][condition]["routing_calls"], 56, "{condition} routed all 28 concepts in both orders");
+        for order in ["canonical_accuracy", "permuted_accuracy"] {
+            let accuracy = summary["conditions"][condition][order].as_f64().expect(order);
+            assert!((0.0..=1.0).contains(&accuracy), "{condition} {order}");
+        }
+    }
+    assert_eq!(summary["conditions"]["ko_en"]["translation_calls"], 28);
+    assert_eq!(summary["conditions"]["ko"]["translation_calls"], 0);
+    // The gaps the rule read are the recorded scores' gaps.
+    let accuracy_gap = english.accuracy.max(translated.accuracy) - korean.accuracy;
+    let consistency_gap = english.consistency.max(translated.consistency) - korean.consistency;
+    assert!((summary["policy"]["accuracy_gap"].as_f64().unwrap() - accuracy_gap).abs() < 1e-12);
+    assert!((summary["policy"]["consistency_gap"].as_f64().unwrap() - consistency_gap).abs() < 1e-12);
+    // The run stayed inside its own cap and the user's combined cap, and every
+    // dispatched call reported its usage.
+    let spend = &summary["spend"];
+    assert_eq!(spend["benchmark_cap_usd"], 0.5);
+    assert_eq!(spend["combined_cap_usd"], 1.0);
+    assert!(spend["benchmark_settled_usd"].as_f64().unwrap() > 0.0);
+    assert!(spend["benchmark_settled_usd"].as_f64().unwrap() <= spend["combined_cap_usd"].as_f64().unwrap());
+    assert_eq!(summary["unknown_usage_calls"], 0);
+    assert_eq!(summary["failed_calls"], 0);
+    // The per-call record holds one row for every concept and condition, and
+    // the same tested head as the summary.
+    let results: Value = serde_json::from_str(include_str!("../../docs/evidence/subtitle-explainer/decision-routing/results.json")).expect("the recorded benchmark results");
+    assert_eq!(results["tested_head"], summary["tested_head"]);
+    assert_eq!(results["rows"].as_array().expect("rows").len(), 28 * 3 * 2);
+    assert_eq!(results["bridges"].as_array().expect("bridges").len(), 28);
+    for row in results["rows"].as_array().unwrap() {
+        assert_eq!(row["state"], "succeeded", "{row}");
+        assert!(row["chosen"].is_string(), "every routing call chose a class: {row}");
+    }
+}
+
+#[test]
 fn the_benchmark_concepts_cover_all_seven_classes_and_name_the_six_required_concepts() {
     let concepts = &super::live_tests::CONCEPTS;
     assert!((24..=30).contains(&concepts.len()), "{} concepts", concepts.len());
