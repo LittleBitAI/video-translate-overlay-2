@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="71" failures="0" errors="0" time="25.4491">
+    <testsuite name="tests/ui/explainer.test.ts" timestamp="2026-12-16T00:41:59.374Z" hostname="DESKTOP-HTM3VOH" tests="40" failures="0" errors="0" skipped="0" time="13.6413">
+        <testcase classname="tests/ui/explainer.test.ts" name="a right-drag selects the exact UTF-16 range, pauses, and sends one request" time="0.3088">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="an ordinary right-click or a cancelled drag sends nothing, unfreezes the cue and resumes the player" time="0.2939">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a repeated delivery of one gesture sends one paid request" time="0.3074">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="Close and Escape leave the player paused; a fresh selection may then resume only itself" time="0.3307">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the keyboard action opens the same selection controls without a mouse gesture" time="0.2333">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a chip updates the preview and submits its exact UTF-16 range" time="0.2344">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="reselecting the explanation tab preserves a pending answer, draft and player session" time="0.2341">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a pending visual change belongs to the outgoing conversation when opening history" time="0.8403">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a pending visual change belongs to the outgoing conversation when opening another thread" time="0.8541">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a saved demonstration only writes to its original native account on close" time="0.8396">
+            <system-err>
+stage_bounds {
+  status: 404,
+}
+stage_bounds {
+  status: 404,
+}
+            </system-err>
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a saved demonstration only writes to its original native account on account change" time="0.8294">
+            <system-err>
+stage_bounds {
+  status: 404,
+}
+stage_bounds {
+  status: 404,
+}
+stage_bounds {
+  status: 404,
+}
+stage_bounds {
+  status: 404,
+}
+            </system-err>
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="history reads a stored conversation and its visual state with no model call" time="0.2825">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a follow-up uses the stored conversation and keeps earlier answers when it fails" time="0.3316">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a failed follow-up refreshes the stored charges and keeps the earlier answers" time="0.2427">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="each turn keeps its own visual state under the same block id" time="0.8285">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the reader says when part of the charge is unknown" time="0.1661">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a missing key opens the settings screen in the watch screen itself" time="0.2273">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="an advertisement that ends before Return still invalidates the pending resume" time="0.2768">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="an account change closes the reader and leaves the player paused" time="0.2301">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="YouTube selection captures the connected iframe after drag" time="0.2174">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="YouTube selection captures the connected iframe after preview then history" time="0.3606">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="YouTube selection captures the connected iframe after manual pause in history" time="0.3707">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a narrow portrait window uses an expandable reader drawer" time="0.2173">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the desktop player collapses and restores selection without resetting the reader at 1280" time="0.1195">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the desktop player collapses and restores selection without resetting the reader at 1920" time="0.116">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the desktop player collapses and restores history without resetting the reader at 1920" time="0.18">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="the desktop player collapses and restores conversation without resetting the reader at 1920" time="0.1716">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a subtitle drag leaves playback and the live script untouched in collapsed history" time="0.3805">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a subtitle drag leaves playback and the live script untouched in expanded history" time="0.2788">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="a subtitle drag leaves playback and the live script untouched in saved conversation" time="0.3194">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="resuming playback releases the band and script but keeps the collapsed reader selection via rail" time="0.2809">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="resuming playback releases the band and script but keeps the collapsed reader selection via drag" time="0.2764">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="resuming playback releases the band and script but keeps the collapsed reader selection via embed" time="0.3107">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="after a script seek the band, script, selector and request agree on the new cue" time="0.2815">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=true, answered=false, none)" time="0.2843">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=true, answered=true, none)" time="0.3513">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=false, answered=false, none)" time="0.2822">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=true, answered=false, play)" time="0.2845">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=false, answered=true, play)" time="0.3319">
+        </testcase>
+        <testcase classname="tests/ui/explainer.test.ts" name="selection after history respects the latest playback state (playing=true, answered=true, play then pause)" time="0.3328">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/visual-renderer.test.ts" timestamp="2026-12-16T00:41:59.381Z" hostname="DESKTOP-HTM3VOH" tests="15" failures="0" errors="0" skipped="0" time="2.7212">
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="the served browser page names its build 2f67dce55d6a2ef150a0385954169059f3efe9d6" time="0.0024">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="markers resolve only to local definitions and background is color-only" time="0.0033">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="diagrams wrap Korean, escape labels and restore bounded step overrides" time="0.1354">
+            <system-err>
+[Error: ResizeObserver loop completed with undelivered notifications.]
+            </system-err>
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="flow arrows fit between layers and labels keep separate line boxes" time="0.0042">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a prose-only answer renders trusted text and starts no visual worker" time="0.0093">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="trusted prose stays text while a visual block renders beside it" time="0.163">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="controls work by keyboard and carry accessible names" time="0.2607">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="reduced motion removes the visual entrance animation" time="0.0706">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="narrow and wide layouts keep the visual inside the page" time="0.1515">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a rejected visual shows its caption, fallback text and a trusted retry that still responds" time="0.1718">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="closing, switching and failure release workers, listeners and object URLs" time="0.1858">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="an answer runs one visual at a time and restores state after switching" time="0.4675">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="two answers share the one worker slot and hand it over in turn" time="0.3448">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="valid visual ids that are inherited object property names start from their initial state" time="0.6662">
+        </testcase>
+        <testcase classname="tests/ui/visual-renderer.test.ts" name="a visual id that resembles a generated prose key does not collide with it" time="0.0831">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/visual-sandbox.test.ts" timestamp="2026-12-16T00:41:59.384Z" hostname="DESKTOP-HTM3VOH" tests="16" failures="0" errors="0" skipped="0" time="9.0866">
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="generated code runs with no host capability beyond init and update" time="0.2957">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="process, Softmax and gradient demonstrations share one runtime without topic branches" time="0.6276">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="Softmax supports 0.1 to 5 and matches an independent stable softmax within 0.0001" time="0.1232">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="control changes and restored state make no model or network request" time="0.3427">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an infinite initialization loop fails to the fallback while trusted controls stay responsive" time="2.2385">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an update that never returns fails safely and leaves the screen usable" time="0.3767">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="allocation exhaustion fails to the fallback" time="2.2221">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="excessive tree depth and node count are rejected at the sandbox boundary" time="0.3134">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="oversized view output and interaction state fail safely" time="0.2399">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="unsafe markup fails as a whole and no part of it reaches the DOM" time="0.3098">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a forged event on the root or a plain node never reaches the guest" time="0.2209">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="resource-bearing style values are denied across every property that could carry one" time="0.7408">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a replacement view resets edited text and checkbox state, not only attributes" time="0.1922">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="every rapid button click reaches the program, in order" time="0.7175">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="a saved null state is restored instead of the initial state" time="0.0625">
+        </testcase>
+        <testcase classname="tests/ui/visual-sandbox.test.ts" name="an absent saved state starts from the initial state" time="0.0619">
+        </testcase>
+    </testsuite>
+</testsuites>

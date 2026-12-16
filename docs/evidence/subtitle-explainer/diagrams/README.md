@@ -48,6 +48,33 @@ The normal Windows window passed at 288 px SVG width. The recorded Windows
 captures use a maximized window to fit the whole card in the reader.
 The sequence layout was checked offline in Chromium.
 
+## Review round 1 focused receipts
+
+The rerun used reviewed commit `2f67dce55d6a2ef150a0385954169059f3efe9d6`.
+The [environment record](environment.json) captures UTC times, versions,
+commands, exit codes, receipt hashes and the contract host SHA-256 before
+and after the tests. The checkout had no changes outside wiki metadata and
+evidence at either boundary. File hashes use UTF-8 with LF line endings.
+
+| Suite | Machine observations |
+| --- | --- |
+| [Rust unit and lifecycle](explanation-lib.txt) | 12 passed including diagram normalization, bounds and shared IDs. Only the paid test was ignored. |
+| [Isolated API](explanation-contract.txt) | 10 passed against local stand-ins. All 14 launches including restarts reported the reviewed commit. An earlier attempt used a relative executable path and failed before launch. The recorded run used the absolute path. |
+| [Chromium JUnit](visual-junit.xml) | 40 reader, 15 renderer and 16 sandbox cases passed. The served page test names the reviewed commit. The Korean wrapping and step override test uses sequence nodes. The marker test covers local references and color-only backgrounds. |
+
+JUnit retains stage bounds 404 diagnostics and a ResizeObserver notification
+warning in the sequence test. All three suites reported zero errors, failures
+and skips.
+
+The repair adds only these records and documentation. Compared with the
+replay build `7873b9f`, the reviewed commit added evidence and two lines in
+the replay script to maximize the Windows window and capture the updated
+counter. Application and test sources were unchanged. The browser and
+Windows replay receipts above are reused. The provider path under
+`src-tauri/src` has no changes since `05ae1e6`, so the live results and
+ledger are reused without another paid call. The server's earlier round
+gate is a separate owner report covering sync and summary.
+
 ## Commands and results
 
 Both mockups were inspected before design in the adopted run
