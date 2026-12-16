@@ -1,0 +1,25 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오전 8:11:36 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+ ✓ |chromium| tests/ui/updates.test.ts (9 tests) 2670ms
+   ✓ a later dismissal wins over a pending automatic check 488ms
+   ✓ a later dismissal wins over a pending manual check 471ms
+   ✓ a later dismissal wins over a pending queued manual check 483ms
+   ✓ a later dismissal wins over a pending manual failure check 454ms
+ ✓ |chromium| tests/ui/google-account.test.ts (14 tests) 4520ms
+   ✓ connection recovery updates automatically and an unrelated account event retires the displayed identity 567ms
+   ✓ native sign-in uses its captured account generation and observes immediate completion 513ms
+   ✓ cancel and a newer sign-in retire an older pending status response without blocking polling 1051ms
+   ✓ an unsolicited account generation requires explicit reload before adopting the other account 568ms
+   ✓ expired authentication and failed re-queries show recovery without claiming success 563ms
+
+ Test Files  2 passed (2)
+      Tests  23 passed (23)
+   Start at  08:11:36
+   Duration  6.00s (tests 75%, worker 13%, import 12%)
+
+exit=0

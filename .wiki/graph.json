@@ -422,6 +422,7 @@
   "docs/evidence/subtitle-explainer/typography-selection/README.md",
   "docs/evidence/visual-runtime/README.md",
   "docs/evidence/watch-stage/README.md",
+  "docs/evidence/youtube-key-removal/README.md",
   "docs/releases/0.1.10.md",
   "docs/releases/0.1.11.md",
   "docs/research/review-desktop-subtitle-explainer-reader-f1-1.md",
@@ -435,10 +436,10 @@
   "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 67,
+  "docs": 68,
   "linked": 36,
   "read": 3,
-  "orphans": 28,
+  "orphans": 29,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6

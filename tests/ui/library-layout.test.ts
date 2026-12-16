@@ -402,33 +402,25 @@ test.each([[1024, 760], [959, 760], [960, 760], [1280, 720], [1920, 1080], [2560
         const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
         const key = $(root, '#api-key')!.closest('section')!.getBoundingClientRect();
         expect(key.left).toBe(nav.getBoundingClientRect().left);
-        const youtube = $(root, '#sec-yt-key')!.getBoundingClientRect();
+        expect(key.right).toBe(main.getBoundingClientRect().right - 16);
         const session = $(root, '#sec-yt-login')!.getBoundingClientRect();
         if (width >= 960) {
-          expect(youtube.top).toBe(key.top);
-          expect(youtube.bottom).toBe(key.bottom);
-          expect(youtube.left).toBe(key.right);
-          expect(youtube.width).toBeCloseTo(key.width, 1);
-          expect($(root, '#youtube-key')!.getBoundingClientRect().top).toBe($(root, '#api-key')!.getBoundingClientRect().top);
           expect(account.top).toBe(session.top);
           expect(account.right).toBe(main.getBoundingClientRect().right - 16);
         } else {
-          expect(youtube.top).toBeGreaterThanOrEqual(key.bottom);
           expect(account.top).toBeGreaterThanOrEqual(session.bottom);
         }
-        expect(session.top).toBeGreaterThan(youtube.bottom);
+        expect(session.top).toBeGreaterThan(key.bottom);
       }
     }
     if (path === '/preferences') {
-      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', 'YouTube Data API 키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
+      expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
       expect($(root, 'aside[aria-label="설정 항목"], .index-rail, .settings-card')).toBeNull();
       expect(text($(root, 'main header')!)).toContain('개인키는 이 기기에만 보관됩니다.');
       expect($$(root, '.group-label').map(text)).toEqual(['API 키 관리', '계정 및 동기화', '앱 정보']);
       for (const group of $$(root, '.group-block')) expect(getComputedStyle(group).borderTopWidth).toBe('1px');
-      for (const id of ['#sec-yt-key', '#sec-google']) {
-        const style = getComputedStyle($(root, id)!);
-        expect([style.borderLeftWidth, style.borderTopWidth]).toEqual(width >= 960 ? ['1px', '0px'] : ['0px', '1px']);
-      }
+      const google = getComputedStyle($(root, '#sec-google')!);
+      expect([google.borderLeftWidth, google.borderTopWidth]).toEqual(width >= 960 ? ['1px', '0px'] : ['0px', '1px']);
       const footer = $(root, '#sec-updates footer')!;
       const update = button(root, '업데이트 확인').getBoundingClientRect();
       const privacy = footer.getBoundingClientRect();

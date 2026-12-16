@@ -1,0 +1,188 @@
+{
+  "task": "remove-youtube-key-innertube-verify",
+  "revision": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+  "environment": {
+    "platform": "win32",
+    "os": "Windows 11 Home",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "playwright": "1.61.0",
+    "chromium": "149.0.7827.55",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)"
+  },
+  "identity": {
+    "file": "receipts/identity.txt",
+    "head": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+    "vto_web_sha256": "ed77dce6f6b36380a029f8e8b931b87b09943ca691462213ec05bb54e6633308",
+    "vto_contract_host_sha256": "4d133fffad44dfd259340a08cf8df45e5fb71e36f26b7527b78b18fd88e9306a"
+  },
+  "library_total_tests": 434,
+  "focused_checks": [
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib youtube_data --jobs 2",
+      "log": "receipts/unit-youtube-data.log",
+      "result": "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 430 filtered out; finished in 0.00s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib youtube_data --jobs 2 -- --ignored --nocapture",
+      "log": "receipts/unit-youtube-data-live.log",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 433 filtered out; finished in 1.11s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib commands:: --jobs 2",
+      "log": "receipts/unit-commands.log",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 426 filtered out; finished in 0.34s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib recommendations --jobs 2",
+      "log": "receipts/unit-recommendations.log",
+      "result": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 429 filtered out; finished in 0.16s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib web::tests --jobs 2",
+      "log": "receipts/unit-web.log",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 426 filtered out; finished in 1.18s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib sync --jobs 2",
+      "log": "receipts/unit-sync.log",
+      "result": "test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 4.57s"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib summary --jobs 2",
+      "log": "receipts/unit-summary.log",
+      "result": "test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 407 filtered out; finished in 8.96s"
+    },
+    {
+      "command": "node scripts/verification/summary-sync-evidence.mjs --round",
+      "log": "receipts/summary-sync-evidence.log",
+      "result": "Summary sync native receipt verified for c81ea98916ad35508f262bd74f17fecb1272ade7 at 9a500590f800a6bfeeb25e5d6d868df562d028c2: 1 Windows request, 0 Galaxy requests, 6.6993625 KRW."
+    },
+    {
+      "command": "cargo test --locked -p vto-contract-tests --test recommendations --test settings --test library --jobs 2 -- --nocapture",
+      "env": "VTO_CONTRACT_HOST=target/debug/vto-contract-host.exe",
+      "log": "receipts/contract-recommendations-settings-library.log",
+      "result": "library 7 passed; recommendations 1 passed; settings 9 passed; 0 failed; 37 contract host launches, all at head 9a500590f800a6bfeeb25e5d6d868df562d028c2"
+    },
+    {
+      "command": "npx vitest run -c vitest.ui.config.ts tests/ui/preferences.test.ts tests/ui/recommendations.test.ts tests/ui/library-layout.test.ts",
+      "log": "receipts/ui-settings-tests.log",
+      "result": "Test Files 3 passed (3); Tests 118 passed (118)"
+    },
+    {
+      "command": "npx vitest run -c vitest.ui.config.ts tests/ui/google-account.test.ts tests/ui/updates.test.ts",
+      "log": "receipts/ui-account-tests.log",
+      "result": "Test Files 2 passed (2); Tests 23 passed (23)"
+    },
+    {
+      "command": "npm run build",
+      "log": "receipts/build-screens.log",
+      "result": "built in 1.80s; exit=0"
+    },
+    {
+      "command": "cargo build --locked -p video-translate-overlay --bin vto-web --bin vto-contract-host --examples --jobs 2",
+      "log": "receipts/build-binaries.log",
+      "result": "Finished `dev` profile; exit=0"
+    },
+    {
+      "command": "cargo check --locked -p video-translate-overlay --all-targets --jobs 2",
+      "log": "receipts/build-all-targets.log",
+      "result": "Finished `dev` profile; exit=0 (the repair example compiles)"
+    }
+  ],
+  "live": {
+    "command": "cargo test --locked -p video-translate-overlay --lib youtube_data --jobs 2 -- --ignored --nocapture",
+    "log": "receipts/unit-youtube-data-live.log",
+    "video_id": "kCc8FmEb1nY",
+    "line": "LIVE innertube video_id=kCc8FmEb1nY title_chars=52 channel=Andrej Karpathy channel_id=UCXUPKJO5MZQN11PqgIvyuvQ subscribers=1810000 duration_seconds=6980 description_chars=4928",
+    "result": "test youtube_data::live_tests::live_innertube_verifies_a_public_lecture ... ok; 1 passed; 0 failed; finished in 1.11s",
+    "requests": [
+      "POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+      "POST https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
+    ],
+    "bounds": "10 s per request, redirects refused, 4 MiB response limit"
+  },
+  "browser": {
+    "layout": {
+      "script": "node scripts/verification/frontend-layout.mjs",
+      "run_log": "receipts/frontend-layout-run.log",
+      "machine_receipt": "receipts/layout-receipt.json",
+      "result": "PASS browser 9a500590f800a6bfeeb25e5d6d868df562d028c2 31 requests 436 assertions",
+      "receipt_fields": {
+        "head": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+        "core_head": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+        "screen_head": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+        "assertions": 436,
+        "requests": 31,
+        "sessions": 6,
+        "server": {"pid": 30916, "port": 18635, "listeners": "127.0.0.1"},
+        "binary": {"name": "vto-web.exe", "sha256": "ed77dce6f6b36380a029f8e8b931b87b09943ca691462213ec05bb54e6633308"}
+      }
+    },
+    "recommendations": {
+      "script": "node scripts/verification/playlist-recommendations.mjs artifacts/youtube-key-removal/playlist-browser",
+      "run_log": "receipts/playlist-recommendations-run.log",
+      "machine_report": "receipts/recommendations-report.json",
+      "result": "Captured 10 playlist states with the isolated stand-in API.",
+      "report_fields": {
+        "revision": "9a500590f800a6bfeeb25e5d6d868df562d028c2",
+        "build": {"head": "9a500590f800a6bfeeb25e5d6d868df562d028c2", "pid": 5608},
+        "observations": 30,
+        "requests": 28,
+        "measurements": 10,
+        "served_assets": 40,
+        "binary": {"name": "vto-web.exe", "sha256": "ed77dce6f6b36380a029f8e8b931b87b09943ca691462213ec05bb54e6633308"}
+      }
+    }
+  },
+  "captures": [
+    {
+      "file": "shots/1280x720-settings-empty.png",
+      "sha256": "6597d40ac93c9fe5653043658e55af793a0c86e0f560ed2f2d5d698ef5878557",
+      "confirms": "Settings at 1280x720 without a saved Gemini key: one full-width Gemini section in Band 1, no YouTube key section"
+    },
+    {
+      "file": "shots/1280x720-settings-saved.png",
+      "sha256": "8502f29670296f628ad430103a232838fab74f8d55ba0837d4f0f4ada903b208",
+      "confirms": "Settings at 1280x720 with a saved Gemini key and signed-in account, all four resting sections within the screen"
+    },
+    {
+      "file": "shots/384x854-settings-empty.png",
+      "sha256": "0f0f383565da2b2f522912ac2182f8036e6f8f0db497321433790b924a9e7eb9",
+      "confirms": "Phone Settings without a saved key: stacked sections, no horizontal overflow"
+    },
+    {
+      "file": "shots/384x854-settings-saved.png",
+      "sha256": "5ec25cbd3d8cb4b51a14d1e4f54e54b9a600cc9800b6d91d16484b63396824a5",
+      "confirms": "Phone Settings with a saved key: masked Gemini key, no YouTube key section"
+    },
+    {
+      "file": "shots/1280x720-recommendations-missing-key.png",
+      "sha256": "f10b64f461a7d38c3ed6917b86d6a3da8a60206d15136d5438d7dfad3ce4a313",
+      "confirms": "Recommendations panel at 1280x720 with only the Gemini key missing: Gemini guidance links to Settings, no YouTube key prompt"
+    },
+    {
+      "file": "shots/1280x720-recommendations-result-cards.png",
+      "sha256": "44984af5b59e964e8a5938cd9e374080fc5cd3c892def3cd8546ce81915f4556",
+      "confirms": "Recommendations verified through unauthenticated InnerTube stand-ins: ten graded cards at 1280x720"
+    },
+    {
+      "file": "shots/384x854-recommendations-missing-key.png",
+      "sha256": "21c8feb0cb84a1dd7d806045d43eed9dc9b02cd143dda7018cdc45658be723cd",
+      "confirms": "Phone recommendations panel with the Gemini key missing: no YouTube key prompt"
+    },
+    {
+      "file": "shots/384x854-recommendations-result-cards.png",
+      "sha256": "b12319df388e4648f580ed2055c61521f326672135142ca549bdddf956a8a74f",
+      "confirms": "Phone recommendations result cards at 384x854"
+    }
+  ],
+  "limits": [
+    "The browser runs used the loopback stand-in YouTube InnerTube replies; the live check made the two real YouTube requests and is the only evidence against the real service.",
+    "The Android VtoPlugin.kt key-slot edit was not compiled or run here: no Android toolchain or device is part of this run.",
+    "One public lecture (kCc8FmEb1nY) was checked live; the filters for private, live, upcoming and short videos are covered by the unit and contract fixtures only.",
+    "The receipts, raw logs and captures were produced at 9a500590f800a6bfeeb25e5d6d868df562d028c2; this record and the files are added in a documentation-only commit after it."
+  ]
+}

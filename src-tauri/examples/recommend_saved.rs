@@ -1,5 +1,5 @@
 //! Runs the live API path against an isolated, ignored SQLite copy, without a job worker.
-//! Supply the keys through the installed credential store or environment variables.
+//! Supply the key through the installed credential store or the environment variable.
 
 use serde_json::json;
 use std::path::Path;
@@ -47,12 +47,6 @@ impl KeyStore for Keys {
     }
     fn delete(&self) -> Result<(), String> {
         Err("read-only credentials".into())
-    }
-    fn youtube(&self) -> Option<Box<dyn KeyStore>> {
-        Some(Box::new(Keys {
-            env: "YOUTUBE_DATA_API_KEY",
-            store: self.store.as_ref().and_then(|s| s.youtube()),
-        }))
     }
 }
 

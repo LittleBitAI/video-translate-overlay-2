@@ -14,8 +14,8 @@ use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Re
 use tauri::{Runtime, State};
 
 /// Every registered command, P1 to P28 and the companion's settings request.
-pub const COMMANDS: [&str; 31] =
-    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
+pub const COMMANDS: [&str; 29] =
+    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "playlist_recommendation", "tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
 /// The commands a site page (the overlay) may call. The last one reports the
 /// player so the app can follow it; it cannot spend, read a conversation or
@@ -279,18 +279,6 @@ pub async fn get_subtitles(core: Shared<'_>, video_key: String, account_generati
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn put_youtube_key(core: Shared<'_>, api_key: String) -> ApiResult {
-    let core = core.inner().clone();
-    blocking(move || crate::youtube_data::settings(&core, Some(&api_key))).await
-}
-
-#[tauri::command(async, rename_all = "snake_case")]
-pub async fn delete_youtube_key(core: Shared<'_>) -> ApiResult {
-    let core = core.inner().clone();
-    blocking(move || crate::youtube_data::settings(&core, None)).await
-}
-
-#[tauri::command(async, rename_all = "snake_case")]
 pub async fn playlist_recommendation(
     core: Shared<'_>, account_generation: Option<u64>, playlist_id: String, recommendation_action: String, video_id: Option<String>,
 ) -> ApiResult {
@@ -470,8 +458,6 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         dismiss_update,
         open_update,
         video_summary,
-        put_youtube_key,
-        delete_youtube_key,
         playlist_recommendation,
         tokenize_subtitle,
         video_explanations,
@@ -506,8 +492,6 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
         ("GET", "/settings") => "get_settings",
         ("PUT", "/settings/api-key") => "put_api_key",
         ("DELETE", "/settings/api-key") => "delete_api_key",
-        ("PUT", "/settings/youtube-key") => "put_youtube_key",
-        ("DELETE", "/settings/youtube-key") => "delete_youtube_key",
         ("GET", "/library/recommendations") => {
             args["recommendation_action"] = json!("get");
             "playlist_recommendation"
@@ -779,8 +763,6 @@ mod tests {
             ("GET", "/settings"),
             ("PUT", "/settings/api-key"),
             ("DELETE", "/settings/api-key"),
-            ("PUT", "/settings/youtube-key"),
-            ("DELETE", "/settings/youtube-key"),
             ("GET", "/library/recommendations"),
             ("POST", "/jobs"),
             ("GET", "/jobs"),

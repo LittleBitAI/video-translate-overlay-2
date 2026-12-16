@@ -18,10 +18,6 @@ impl Default for CredentialStore {
 }
 
 impl CredentialStore {
-    fn youtube_store(&self) -> Self {
-        CredentialStore { target: self.target.replace("gemini-api-key", "youtube-data-api-key") }
-    }
-
     /// The key of the app whose data is in `folder`: a fresh folder starts with none.
     pub fn for_folder(folder: &std::path::Path) -> Self {
         use sha2::{Digest, Sha256};
@@ -37,8 +33,6 @@ mod cred {
     use windows::Win32::Security::Credentials::*;
 
     impl super::KeyStore for super::CredentialStore {
-        fn youtube(&self) -> Option<Box<dyn super::KeyStore>> { Some(Box::new(self.youtube_store())) }
-
         fn get(&self) -> Result<Option<String>, String> {
             let target = HSTRING::from(&self.target);
             let mut p: *mut CREDENTIALW = std::ptr::null_mut();
@@ -79,7 +73,6 @@ mod cred {
 // refused rather than written in plain text.
 #[cfg(not(any(windows, target_vendor = "apple")))]
 impl KeyStore for CredentialStore {
-    fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(self.youtube_store())) }
     fn get(&self) -> Result<Option<String>, String> {
         Ok(None)
     }
@@ -93,8 +86,6 @@ impl KeyStore for CredentialStore {
 
 #[cfg(target_vendor = "apple")]
 impl KeyStore for CredentialStore {
-    fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(self.youtube_store())) }
-
     fn get(&self) -> Result<Option<String>, String> {
         use security_framework::passwords::{generic_password, PasswordOptions};
         match generic_password(PasswordOptions::new_generic_password("dev.vto.overlay", &self.target)) {
@@ -123,25 +114,19 @@ mod apple_tests {
     use super::*;
 
     #[test]
-    fn keychain_roundtrip_keeps_services_and_profiles_separate() {
+    fn keychain_roundtrip_keeps_profiles_separate() {
         let folder = std::env::temp_dir().join(format!("vto-keychain-{}", std::process::id()));
         let store = CredentialStore::for_folder(&folder);
-        let youtube = store.youtube().unwrap();
         let other = CredentialStore::for_folder(&folder.join("other"));
         store.delete().unwrap();
-        youtube.delete().unwrap();
         assert_eq!(store.get().unwrap(), None);
         store.set("test-gemini").unwrap();
-        youtube.set("test-youtube").unwrap();
         assert_eq!(store.get().unwrap().as_deref(), Some("test-gemini"));
-        assert_eq!(youtube.get().unwrap().as_deref(), Some("test-youtube"));
         assert_eq!(other.get().unwrap(), None);
         store.set("replacement").unwrap();
         assert_eq!(store.get().unwrap().as_deref(), Some("replacement"));
         store.delete().unwrap();
         store.delete().unwrap();
         assert_eq!(store.get().unwrap(), None);
-        assert_eq!(youtube.get().unwrap().as_deref(), Some("test-youtube"));
-        youtube.delete().unwrap();
     }
 }

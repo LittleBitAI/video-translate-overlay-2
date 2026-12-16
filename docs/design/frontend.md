@@ -45,9 +45,9 @@ their timestamps.
 
 People open a playlist to find a useful next lecture based on summaries
 they already saved. The playlist's recommendation panel begins with the
-44 px 추천 button. The button is disabled when a key or a stored summary
-is missing. Key guidance links to Settings. A run shows 추천하는 중 and
-continues if the person leaves. When they reopen the playlist, the panel
+44 px 추천 button. The button is disabled when the Gemini key or a stored
+summary is missing. Key guidance links to Settings. A run shows 추천하는 중
+and continues if the person leaves. When they reopen the playlist, the panel
 reads the captured account's stored result and polls while that run is
 pending. It discards replies for a retired screen or a different playlist.
 A failed run shows its message and 다시 시도 above any earlier cards. A successful run shows the
@@ -60,12 +60,13 @@ related playlist video, evidence quote, and a linked credential note or
 when the pane has room. 재생목록에 추가 saves the link for later
 translation and 숨기기 dismisses it on this device.
 
-Settings pairs the YouTube Data API key with Gemini on wide screens.
-The YouTube section shows a password field with 확인하고 저장, a masked saved
-value, and an inline confirmation for removal. The Gemini key stays in its
-own Settings section. Search discovery and judging use Gemini. Verification
-uses the YouTube Data API key. The cost display uses the $14 per 1,000
-reported queries rate plus reported Gemini token usage.
+Settings holds one key, the Gemini key, in a single full-width section of its
+first band: a password field with 저장, a masked saved value, and an inline
+confirmation for removal. Search discovery and judging use Gemini.
+Verification reads YouTube's public InnerTube replies without a key, so
+Settings asks for no YouTube key and the panel never prompts for one. The
+cost display uses the $14 per 1,000 reported queries rate plus reported
+Gemini token usage.
 
 ### Lecture summary (요약)
 

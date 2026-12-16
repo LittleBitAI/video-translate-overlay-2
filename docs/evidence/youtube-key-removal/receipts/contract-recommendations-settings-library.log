@@ -1,0 +1,74 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests\library.rs (target\debug\deps\library-af1b47923c3214b9.exe)
+
+running 7 tests
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=8
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=35652
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=15312
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=29684
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=27480
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=27080
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=15684
+test moves_span_several_places_in_one_request_and_clamp_at_the_ends ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=6088
+test moves_at_the_integer_limits_clamp_instead_of_overflowing ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=38368
+test deletion_rejects_active_processing ... ok
+test playlist_crud_order_and_untranslated_links_persist_without_paid_calls ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=20380
+test saved_library_reopens_after_restart_without_transcription_translation_or_cost ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=19088
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=30772
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=4136
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=5400
+test deletion_clears_only_matching_open_video_urls ... ok
+test deletion_confirmation_retry_and_multiple_memberships_preserve_unrelated_data ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.90s
+
+     Running tests\recommendations.rs (target\debug\deps\recommendations-8fd4a937dddc07d3.exe)
+
+running 1 test
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=22280
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=30152
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=28288
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=19508
+test recommendation_routes_verify_grade_meter_and_persist_without_starting_jobs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.14s
+
+     Running tests\settings.rs (target\debug\deps\settings-eb40f55f92bb2a3f.exe)
+
+running 9 tests
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=19756
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=33436
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=24980
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=13648
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=19980
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=17724
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=29156
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=25644
+test test_key_is_masked_and_deletable ... ok
+test test_favorite_voice_is_not_offered ... ok
+test settings_report_only_the_gemini_key_and_the_youtube_key_routes_are_gone ... ok
+test malformed_keys_are_rejected_before_any_provider_call ... ok
+test pasted_keys_are_sanitized_before_verification_and_storage ... ok
+test aq_keys_are_probed_saved_and_never_leaked ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=21780
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=32032
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=36532
+test test_site_page_cannot_call_key_commands ... ok
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=972
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=23956
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=35200
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=20080
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=23660
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=26816
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=8104
+contract host launched: exe=C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\target\debug\vto-contract-host.exe head=9a500590f800a6bfeeb25e5d6d868df562d028c2 pid=37244
+test aq_key_save_surfaces_provider_causes_without_storing_or_logging_the_key ... ok
+test save_surfaces_provider_causes_without_storing_or_logging_the_key ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s
+
+exit=0

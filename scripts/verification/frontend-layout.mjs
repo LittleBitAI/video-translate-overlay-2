@@ -84,7 +84,6 @@ async function setup(child) {
   const endpoint = '/library/recommendations';
   const query = endpoint + '?playlist_id=' + encodeURIComponent(playlist_id);
   check('one usable summary', 1, (await api(query)).summarized);
-  await api('/settings/youtube-key', 'PUT', { api_key: 'AIzaSy-stand-in-youtube-key' });
   await api(endpoint, 'POST', { playlist_id, recommendation_action: 'run' });
   const result = await api(query);
   check('ten recommendations retained', 10, result.last.cards.length);
@@ -212,7 +211,7 @@ async function exercise(page, label, geometry) {
   async function settings(mode) {
     await page.locator('#api-key:enabled').waitFor();
     await top();
-    const { boxes, scrollHeight } = await capture(mode, ['h1', '#sec-gemini', '#sec-yt-key', '#api-key', '#youtube-key',
+    const { boxes, scrollHeight } = await capture(mode, ['h1', '#sec-gemini', '#api-key',
       '#sec-yt-login', '#sec-google', '#sec-updates', '[data-feature=delete-api-key]', '[data-feature=youtube-logout]', 'main footer .privacy-link']);
     check(label + ' settings inset', 16, boxes.h1.x);
     check(label + ' no index or cards', 0, await page.locator('aside[aria-label="설정 항목"], .index-rail, .settings-card').count());
@@ -222,7 +221,9 @@ async function exercise(page, label, geometry) {
         return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.borderRadius === '0px'
           && css.borderBottomWidth === '0px' && css.borderRightWidth === '0px';
       })));
-    for (const [left, right] of [['#sec-gemini', '#sec-yt-key'], ['#sec-yt-login', '#sec-google']]) {
+    check(label + ' Gemini key spans the band', [boxes['#sec-yt-login'].x, boxes['#sec-google'].x + boxes['#sec-google'].width],
+      [boxes['#sec-gemini'].x, boxes['#sec-gemini'].x + boxes['#sec-gemini'].width]);
+    for (const [left, right] of [['#sec-yt-login', '#sec-google']]) {
       const a = boxes[left], b = boxes[right];
       if (viewport[0] >= 960) check(label + ' paired ' + left, [a.y, a.height, a.x + a.width], [b.y, b.height, b.x]);
       else check(label + ' stacked ' + left, true, b.y >= a.y + a.height);
@@ -241,8 +242,8 @@ async function exercise(page, label, geometry) {
       await page.goto(origin + '/preferences?layout=' + state);
       await button(state === 'saved' ? 'Google 계정 로그아웃' : 'Google 계정으로 로그인').waitFor();
       await settings('settings-' + state);
-      check(label + ' both key states', Array(2).fill(state === 'saved' ? '저장됨' : '미설정'),
-        await page.locator('#sec-gemini .state-chip, #sec-yt-key .state-chip').allTextContents());
+      check(label + ' both key states', [state === 'saved' ? '저장됨' : '미설정'],
+        await page.locator('#sec-gemini .state-chip').allTextContents());
       if (phone) await bottom('settings-' + state);
     }
     await page.goto(origin + '/preferences');
@@ -365,7 +366,7 @@ try {
       const saved = state === 'saved';
       window.__TAURI_INTERNALS__ = { invoke: async command => {
         if (command === 'get_settings') return { key_set: saved, key_masked: saved ? '••••WXYZ' : null,
-          youtube_key_set: saved, youtube_key_masked: saved ? '••••1234' : null, translation_model: 'gemini-3.1-flash-lite' };
+          translation_model: 'gemini-3.1-flash-lite' };
         if (command === 'get_google_account') return { generation: 1, error: null, sync_ready: false,
           state: saved ? 'signed_in' : 'signed_out', email: saved ? email : null, connection: saved ? { state: 'listening' } : undefined };
         return {};

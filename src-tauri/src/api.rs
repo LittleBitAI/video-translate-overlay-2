@@ -205,10 +205,7 @@ fn last4(key: &str) -> &str {
 pub fn get_settings(core: &Core) -> ApiResult {
     // The tail comes from the key itself, so it cannot disagree with what is stored.
     let key = core.svc.keystore.get()?;
-    let youtube_key = crate::youtube_data::key(core)?;
     Ok(json!({
-        "youtube_key_set": youtube_key.is_some(),
-        "youtube_key_masked": youtube_key.as_deref().map(|k| masked(last4(k))),
         "key_set": key.is_some(),
         "key_masked": key.as_deref().map(|k| masked(last4(k))),
         "translation_model": MODEL,

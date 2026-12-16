@@ -108,7 +108,6 @@ pub trait KeyStore: Send + Sync {
     fn get(&self) -> Result<Option<String>, String>;
     fn set(&self, key: &str) -> Result<(), String>;
     fn delete(&self) -> Result<(), String>;
-    fn youtube(&self) -> Option<Box<dyn KeyStore>> { None }
 }
 
 /// The identities a companion mutation belongs to, captured when the invoking

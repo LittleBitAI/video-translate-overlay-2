@@ -5,9 +5,8 @@
   import { go } from './router.svelte';
   import Nav from './Nav.svelte';
   import GoogleAccount from './GoogleAccount.svelte';
-  import YouTubeKey from './YouTubeKey.svelte';
 
-  type Settings = { key_set: boolean; key_masked: string | null; translation_model: string; youtube_key_set?: boolean; youtube_key_masked?: string | null };
+  type Settings = { key_set: boolean; key_masked: string | null; translation_model: string };
 
   let screen = $state<'loading' | 'error' | 'ready'>('loading');
   let s = $state<Settings>({ key_set: false, key_masked: null, translation_model: '' });
@@ -146,108 +145,98 @@
   </header>
 
   <div class="settings-main">
-    <!-- Group 1: API Keys side-by-side -->
+    <!-- Group 1: the Gemini key across the band -->
     <div class="group-block">
       <p class="group-label">API 키 관리</p>
-      <div class="section-grid key-grid">
-        <section id="sec-gemini" class="settings-section" aria-busy={screen === 'loading'}>
-          <div class="section-head">
-            <div class="title-row">
-              <h2 class="section-title">Gemini 개인키</h2>
-              <span class="state-chip" class:state-chip-neutral={!s.key_set}>{keyStatus(s.key_set)}</span>
-            </div>
-            <p class="section-desc">개인키는 이 기기에만 저장됩니다. 번역 비용은 개인키 주인에게 청구됩니다.</p>
+      <section id="sec-gemini" class="settings-section" aria-busy={screen === 'loading'}>
+        <div class="section-head">
+          <div class="title-row">
+            <h2 class="section-title">Gemini 개인키</h2>
+            <span class="state-chip" class:state-chip-neutral={!s.key_set}>{keyStatus(s.key_set)}</span>
           </div>
+          <p class="section-desc">개인키는 이 기기에만 저장됩니다. 번역 비용은 개인키 주인에게 청구됩니다.</p>
+        </div>
 
-          <div class="key-body">
-            {#if screen === 'error'}
-              <!-- The saved settings did not load: its own box, apart from the field, whose place is for a key's own errors. -->
-              <div role="alert" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
-                <p class="min-w-0 flex-1 text-sm text-accent">설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요.</p>
-                <button type="button" class="vto-btn vto-btn-ghost text-accent" onclick={load}>다시 불러오기</button>
-              </div>
-            {/if}
+        <div class="key-body">
+          {#if screen === 'error'}
+            <!-- The saved settings did not load: its own box, apart from the field, whose place is for a key's own errors. -->
+            <div role="alert" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
+              <p class="min-w-0 flex-1 text-sm text-accent">설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요.</p>
+              <button type="button" class="vto-btn vto-btn-ghost text-accent" onclick={load}>다시 불러오기</button>
+            </div>
+          {/if}
 
-            <form class="key-form" onsubmit={save} novalidate>
-              <label for="api-key" class="sr-only">Gemini 개인키</label>
-              <input
-                id="api-key"
-                data-feature="set-api-key"
-                class="field-input {keyError ? '!border-accent' : ''}"
-                type="password"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="개인키 붙여 넣기"
-                aria-describedby="key-message"
-                aria-invalid={keyError ? 'true' : undefined}
-                disabled={saving || screen === 'loading'}
-                bind:value={key}
-              />
-              <button
-                data-feature="set-api-key"
-                class="vto-btn vto-btn-primary md:min-w-[124px] {saving ? 'cursor-wait' : ''}"
-                disabled={saving || screen === 'loading'}
-              >
-                {#if saving}
-                  <span class="size-4 animate-spin rounded-full border-2 border-[var(--primary-ink)] border-t-transparent" aria-hidden="true"></span>확인하는 중
-                {:else}
-                  저장
-                {/if}
-              </button>
-            </form>
-            {#if keyError || keySaved}
-              <p id="key-message" role={keyError ? 'alert' : 'status'} class="text-sm {keyError ? 'text-accent' : 'text-[var(--primary-text)]'}">
-                {#if keyError}{keyError}{:else if keySaved}Gemini가 확인한 개인키를 저장했습니다.{/if}
-              </p>
-            {:else}
-              <p id="key-message" class="sr-only"></p>
-            {/if}
-
-            <div class="key-details">
-              {#if screen === 'loading'}
-                <dl class="meta-dl">
-                  <dt>저장된 개인키</dt>
-                  <dd><span class="inline-block h-4 w-32 animate-pulse rounded bg-ink/20"></span></dd>
-                  <dt>번역 모듈</dt>
-                  <dd><span class="inline-block h-4 w-40 animate-pulse rounded bg-ink/20"></span></dd>
-                </dl>
-              {:else if screen !== 'error'}
-                <dl class="meta-dl">
-                  <dt>저장된 개인키</dt>
-                  {#if s.key_set}
-                    <dd class="mono break-all">{s.key_masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
-                  {:else}
-                    <dd class="text-[var(--ink-3)]">없음</dd>
-                  {/if}
-                  <dt>번역 모듈</dt>
-                  <dd class="mono">{s.translation_model}</dd>
-                </dl>
-              {/if}
-              {#if asking === 'delete'}
-                {@render confirmRow('delete', '개인키를 지울까요?', '지우기', 'delete-api-key')}
+          <form class="key-form" onsubmit={save} novalidate>
+            <label for="api-key" class="sr-only">Gemini 개인키</label>
+            <input
+              id="api-key"
+              data-feature="set-api-key"
+              class="field-input {keyError ? '!border-accent' : ''}"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="개인키 붙여 넣기"
+              aria-describedby="key-message"
+              aria-invalid={keyError ? 'true' : undefined}
+              disabled={saving || screen === 'loading'}
+              bind:value={key}
+            />
+            <button
+              data-feature="set-api-key"
+              class="vto-btn vto-btn-primary md:min-w-[124px] {saving ? 'cursor-wait' : ''}"
+              disabled={saving || screen === 'loading'}
+            >
+              {#if saving}
+                <span class="size-4 animate-spin rounded-full border-2 border-[var(--primary-ink)] border-t-transparent" aria-hidden="true"></span>확인하는 중
               {:else}
-                <button type="button" data-feature="delete-api-key" class="vto-btn vto-btn-ghost" disabled={!s.key_set || screen !== 'ready'} onclick={() => ask('delete')}>
-                  개인키 지우기
-                </button>
+                저장
               {/if}
-            </div>
-            {#if screen === 'ready' && !s.key_set}
-              <p class="flex items-center gap-2 text-sm text-[var(--ink-2)]">
-                <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7" /><path d="M8 7v4.5M8 4.5v.01" stroke-linecap="round" /></svg>
-                <span>개인키를 넣어야 영상감지 버튼이 작업을 시작합니다</span>
-              </p>
+            </button>
+          </form>
+          {#if keyError || keySaved}
+            <p id="key-message" role={keyError ? 'alert' : 'status'} class="text-sm {keyError ? 'text-accent' : 'text-[var(--primary-text)]'}">
+              {#if keyError}{keyError}{:else if keySaved}Gemini가 확인한 개인키를 저장했습니다.{/if}
+            </p>
+          {:else}
+            <p id="key-message" class="sr-only"></p>
+          {/if}
+
+          <div class="key-details">
+            {#if screen === 'loading'}
+              <dl class="meta-dl">
+                <dt>저장된 개인키</dt>
+                <dd><span class="inline-block h-4 w-32 animate-pulse rounded bg-ink/20"></span></dd>
+                <dt>번역 모듈</dt>
+                <dd><span class="inline-block h-4 w-40 animate-pulse rounded bg-ink/20"></span></dd>
+              </dl>
+            {:else if screen !== 'error'}
+              <dl class="meta-dl">
+                <dt>저장된 개인키</dt>
+                {#if s.key_set}
+                  <dd class="mono break-all">{s.key_masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
+                {:else}
+                  <dd class="text-[var(--ink-3)]">없음</dd>
+                {/if}
+                <dt>번역 모듈</dt>
+                <dd class="mono">{s.translation_model}</dd>
+              </dl>
+            {/if}
+            {#if asking === 'delete'}
+              {@render confirmRow('delete', '개인키를 지울까요?', '지우기', 'delete-api-key')}
+            {:else}
+              <button type="button" data-feature="delete-api-key" class="vto-btn vto-btn-ghost" disabled={!s.key_set || screen !== 'ready'} onclick={() => ask('delete')}>
+                개인키 지우기
+              </button>
             {/if}
           </div>
-        </section>
-
-        <YouTubeKey
-          saved={s.youtube_key_set === true}
-          badge={keyStatus(s.youtube_key_set)}
-          masked={s.youtube_key_masked}
-          ready={screen === 'ready'}
-          onchanged={(saved, masked) => (s = { ...s, youtube_key_set: saved, youtube_key_masked: masked })}
-        />
-      </div>
+          {#if screen === 'ready' && !s.key_set}
+            <p class="flex items-center gap-2 text-sm text-[var(--ink-2)]">
+              <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7" /><path d="M8 7v4.5M8 4.5v.01" stroke-linecap="round" /></svg>
+              <span>개인키를 넣어야 영상감지 버튼이 작업을 시작합니다</span>
+            </p>
+          {/if}
+        </div>
+      </section>
     </div>
 
     <!-- Group 2: Accounts side-by-side -->
@@ -362,14 +351,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-  @media (min-width: 960px) {
-    .key-grid > :global(section) {
-      display: grid;
-      grid-row: span 2;
-      grid-template-rows: subgrid;
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   :global(.settings-section .section-head) {
     display: flex;

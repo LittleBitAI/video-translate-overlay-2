@@ -1,0 +1,72 @@
+warning: unused import: `Value`
+  --> src-tauri\src\explanation_flow_tests.rs:11:24
+   |
+11 | use serde_json::{json, Value};
+   |                        ^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:24:11
+   |
+24 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:13:15
+   |
+13 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 3 warnings (run `cargo fix --lib -p video-translate-overlay --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.65s
+     Running unittests src\lib.rs (target\debug\deps\vto-2c80ba51825d60d0.exe)
+
+running 27 tests
+test summary::flow_tests::a_video_marked_for_deletion_is_never_sent_to_gemini ... ok
+test summary::flow_tests::opening_a_synced_summary_reuses_it_without_calling_gemini ... ok
+test store::library_tests::a_summary_counts_only_for_the_video_row_it_was_made_for ... ok
+test summary::flow_tests::a_read_during_and_after_a_call_tells_what_the_call_did ... ok
+test summary::tests::a_cue_break_reads_as_the_space_it_replaces ... ok
+test summary::tests::a_name_with_signs_counts_said_whole_inside_a_phrase ... ok
+test summary::tests::a_number_never_counts_and_a_short_term_counts_said_whole ... ok
+test summary::tests::a_part_of_a_dotted_name_is_no_word_of_the_talk ... ok
+test summary::tests::a_short_topic_must_be_said_whole ... ok
+test summary::tests::checked_values_drop_blanks_and_repeats ... ok
+test summary::tests::each_field_is_held_to_its_language ... ok
+test summary::tests::no_measurement_runs_from_one_field_into_the_next ... ok
+test summary::tests::only_quotes_and_opening_brackets_open_a_number ... ok
+test summary::tests::only_the_transcript_decides_the_talk_s_scripts ... ok
+test summary::tests::the_same_json_always_renders_the_same_markdown ... ok
+test summary::tests::values_that_break_a_rule_are_refused ... ok
+test summary::flow_tests::a_failed_re_make_lends_its_language_to_no_summary ... ok
+test summary::flow_tests::signing_out_during_the_call_keeps_the_reply_and_its_usage_in_the_account_that_paid ... ok
+test sync::library::tests::opening_a_pre_sync_account_publishes_its_existing_summary_once ... ok
+test summary::flow_tests::a_summary_is_stored_only_into_the_entry_it_was_read_from ... ok
+test summary::flow_tests::a_press_queued_behind_another_call_says_pending ... ok
+test sync::library::tests::upgrading_after_a_rollback_deletion_discards_the_stale_summary_record ... ok
+test sync::library::tests::rollback_reads_later_library_records_and_upgrade_keeps_summary_cost ... ok
+test summary::flow_tests::a_queued_press_spends_only_on_the_entry_it_was_made_on ... ok
+test summary::flow_tests::the_summary_cost_is_reported_once_a_call_was_made ... ok
+test sync::library::tests::a_paid_rollback_summary_is_recovered_once_and_sent_to_a_peer ... ok
+test summary::flow_tests::a_read_overlapping_any_part_of_a_call_says_pending ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 407 filtered out; finished in 8.96s
+
+exit=0
