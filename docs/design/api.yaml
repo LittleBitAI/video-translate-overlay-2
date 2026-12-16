@@ -639,6 +639,19 @@
         }
       }
     },
+    "/subtitles/tokenize": {
+      "post": {
+        "operationId": "tokenize_subtitle",
+        "summary": "Build word buttons for one subtitle locally. Only the main app screen may call it.",
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string","description":"Frozen cue text, up to 65536 UTF-8 bytes"}}}}}},
+        "responses": {
+          "200": {"description": "{tokens: [{text, start_utf16, end_utf16}], account_generation} with half-open ranges in the original cue"},
+          "400": {"description": "bad_subtitle for empty or oversized input"},
+          "409": {"description": "account_changed"},
+          "500": {"description": "tokenization_failed"}
+        }
+      }
+    },
     "/videos/{video_key}/explanations": {
       "parameters": [{"name": "video_key", "in": "path", "required": true, "schema": {"type": "string"}, "description": "The video's key, as P7 returns it"}],
       "get": {
@@ -651,7 +664,7 @@
       },
       "post": {
         "operationId": "P23-post",
-        "summary": "Resolve a UTF-16 range of the saved Korean subtitle against the served subtitle version and ask for the first explanation with gemini-3.8-flash under the supplied explanation prompt. The backend resolves the selected text; the page never sends it. The attempt and conversation are stored before dispatch. A repeated submission_id returns the stored outcome without another provider request. Local app screens only: it spends the key. Contract: docs/design/subtitle-explainer.md.",
+        "summary": "Resolve a UTF-16 range of the saved Korean subtitle against the served subtitle version and ask for the first explanation with gemini-3.8-flash under the supplied explanation prompt. The backend validates the original range and trims its suffix. The original offsets identify retries. The attempt and conversation are stored before dispatch. A repeated submission_id returns the stored outcome without another provider request. Local app screens only: it spends the key. Contract: docs/design/subtitle-explainer.md.",
         "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["subtitle_version_digest", "cue_seq", "start_utf16", "end_utf16", "submission_id"], "properties": {
           "subtitle_version_digest": {"description": "string: the digest P8 returned for the version the selection was made on (64 lowercase hex)"},
           "cue_seq": {"description": "integer: the selected cue's seq"},

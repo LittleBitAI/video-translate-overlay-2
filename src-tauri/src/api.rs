@@ -584,6 +584,7 @@ pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args
         "get_subtitles" => get_subtitles_in(&library, s("video_key")),
         "playlist_recommendation" => crate::recommendations::request(&library, s("playlist_id"), s("recommendation_action"), s("video_id")),
         "video_summary" => crate::summary::summary_in(&library, s("video_key"), s("summary_action")),
+        "tokenize_subtitle" => crate::morphology::tokenize(s("text")),
         "video_explanations" => match s("explanation_action") {
             "get" => crate::explanation::list(&library, s("video_key")),
             "create" => crate::explanation::create(&library, s("video_key"), args),

@@ -11,6 +11,11 @@ import { PROCESS } from './visual-fixtures';
 const FILE = 'https://media.example.org/lectures/attention.mp4';
 const DIGEST = 'a'.repeat(64);
 const CUE = { seq: 0, start_ms: 12_000, end_ms: 16_000, text_ko: '어텐션만 있으면 됩니다.' };
+const TOKENS = [
+  { text: '어텐션', start_utf16: 0, end_utf16: 3 },
+  { text: '있으면', start_utf16: 5, end_utf16: 8 },
+  { text: '됩니다', start_utf16: 9, end_utf16: 12 },
+];
 const NEXT = { seq: 1, start_ms: 18_000, end_ms: 22_000, text_ko: '다음 자막입니다.' };
 // "션만 있" is UTF-16 [2, 6) of the cue.
 const SELECTED = '션만 있';
@@ -39,6 +44,7 @@ async function ready(handle: (c: any) => [number, unknown] | Promise<[number, un
     if (c.path === '/browser') return [200, { url: FILE, job: { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null } }];
     if (c.path === '/jobs') return [200, { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null }];
     if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues }];
+    if (c.path === '/subtitles/tokenize' && c.body.text === CUE.text_ko) return [200, { tokens: TOKENS }];
     return handle(c);
   });
   const root = open('/');
@@ -175,7 +181,7 @@ test('the keyboard action opens the same selection controls without a mouse gest
     return [404, {}];
   });
   button(root, '설명').click();
-  await vi.waitFor(() => expect($(root, '[data-feature="explanation-keyboard-selection"]')).not.toBeNull());
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-keyboard-selection"] button')).not.toBeNull());
   const first = $(root, '#vto-keyboard-cue button')!;
   first.focus();
   first.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight', shiftKey:true, bubbles:true}));
@@ -188,17 +194,47 @@ test('the keyboard action opens the same selection controls without a mouse gest
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
 });
 
-test('a chip updates the preview and submits its exact UTF-16 range', async () => {
+test.each([TOKENS[0], TOKENS[1]])('a chip previews $text and submits its exact UTF-16 range', async token => {
   const { root } = await ready(() => [200, view()]);
   button(root, '설명').click();
   await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')).toBeTruthy());
+  expect(calls.filter(c => c.path === '/subtitles/tokenize')).toMatchObject([{ method: 'POST', body: { text: CUE.text_ko } }]);
+  expect(creates()).toHaveLength(0);
+  const chips = $$(root, '#vto-keyboard-cue button');
+  expect(chips.map(text)).toEqual(['어텐션', '있으면', '됩니다']);
+  expect(chips.every(chip => chip.getBoundingClientRect().height >= 44)).toBe(true);
   expect($(root, 'textarea[readonly]')).toBeNull();
   const preview = () => text($(root, '.vto-selection-preview')!);
-  button(root, '있으면').click();
-  await vi.waitFor(() => expect(preview()).toContain('“있으면”'));
+  button(root, token.text).click();
+  await vi.waitFor(() => expect(preview()).toContain(`“${token.text}”`));
   button(root, '선택한 부분 설명').click();
   await vi.waitFor(() => expect(creates()).toHaveLength(1));
-  expect(creates()[0].body).toMatchObject({ start_utf16: 5, end_utf16: 8 });
+  expect(creates()[0].body).toMatchObject({ start_utf16: token.start_utf16, end_utf16: token.end_utf16 });
+});
+
+test('a late token response cannot replace the reopened picker', async () => {
+  let finish!: () => void;
+  const { root, video } = await ready(c => {
+    if (c.path === '/subtitles/tokenize') return new Promise(resolve => {
+      finish = () => resolve([200, { tokens: [{ text: '다음', start_utf16: 0, end_utf16: 2 }] }]);
+    });
+    return [404, {}];
+  }, 1280, 720, [CUE, NEXT]);
+  video.currentTime = 18.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(NEXT.text_ko));
+  button(root, '설명').click();
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  button(root, '닫기').click();
+  video.currentTime = 12.5;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(CUE.text_ko));
+  button(root, '설명').click();
+  await vi.waitFor(() => expect($(root, '.vto-cue-token')?.textContent).toBe('어텐션'));
+  finish();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect($(root, '.vto-cue-token')?.textContent).toBe('어텐션');
+  expect(creates()).toHaveLength(0);
 });
 
 test('reselecting the explanation tab preserves a pending answer, draft and player session', async () => {
@@ -483,6 +519,7 @@ async function readyEmbed(preview: boolean) {
   });
   onTestFinished(() => attrs.mockRestore());
   api((c) => {
+    if (c.path === '/subtitles/tokenize' && c.body.text === CUE.text_ko) return [200, { tokens: TOKENS }];
     if (c.path === '/browser') return [200, { url: YT, job }];
     if (c.path === '/jobs') return [200, job];
     if (c.path === '/videos/vk/subtitles') return [200, { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues }];
@@ -587,6 +624,7 @@ test.each([
     await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
     typeInto($(root, '#vto-follow-up'), 'More detail');
   } else if (mode === 'selection') {
+    await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')).toBeTruthy());
     button(root, '있으면').click();
   } else {
     await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
@@ -669,7 +707,7 @@ test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and sc
     await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
   } else {
     button($(root, '[role="tablist"]')!, '설명').click();
-    await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
+    await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')).toBeTruthy());
     button(root, '있으면').click();
   }
   if ('report' in fixture) fixture.report(2);

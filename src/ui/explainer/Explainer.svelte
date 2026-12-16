@@ -7,7 +7,7 @@
   import Answer from '../visual/Answer.svelte';
   import { jsonBytes } from '../visual/contract';
   import {
-    VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId, termTokens,
+    VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId, type SubtitleTerm,
     timestamp, won, type ConversationSummary, type ConversationView, type Cue, type CueSelection,
     type ExplainerHost, type PlayerSession, type Reply,
   } from './types';
@@ -62,7 +62,23 @@
   /** Web token chip selection in select mode, synced alongside #vto-keyboard-cue. */
   let pickedTokenIndices = $state<number[]>([]);
 
-  const tokens = $derived.by(() => termTokens(keyboardCue?.text_ko ?? ''));
+  let tokens = $state<SubtitleTerm[]>([]);
+  let tokenNotice = $state('');
+
+  async function loadTokens(cue: Cue) {
+    const mine = generation;
+    tokens = [];
+    tokenNotice = '낱말을 분석하는 중입니다.';
+    const r = await host.request('POST', '/subtitles/tokenize', { text: cue.text_ko });
+    if (mine !== generation || retired || handleReply(r)) return;
+    if (r.status === 200 && Array.isArray(r.body?.tokens)) {
+      tokens = r.body.tokens;
+      tokenNotice = tokens.length ? '' : '선택할 낱말이 없습니다.';
+    } else {
+      tokenNotice = r.body?.message || '낱말을 불러오지 못했습니다. 자막 전체를 설명할 수 있습니다.';
+    }
+  }
+
   const phrase = $derived.by(() => {
     if (!keyboardCue || phraseEnd <= phraseStart) return null;
     return { start: phraseStart, end: phraseEnd, text: keyboardCue.text_ko.slice(phraseStart, phraseEnd) };
@@ -71,8 +87,8 @@
     if (!keyboardCue || !pickedTokenIndices.length) return null;
     const picked = pickedTokenIndices.map((i) => tokens[i]).filter(Boolean);
     if (!picked.length) return null;
-    const start = Math.min(...picked.map((t) => t.start));
-    const end = Math.max(...picked.map((t) => t.end));
+    const start = Math.min(...picked.map((t) => t.start_utf16));
+    const end = Math.max(...picked.map((t) => t.end_utf16));
     return end > start ? { start, end } : null;
   });
   const pickedRange = $derived(chipSelection);
@@ -165,6 +181,7 @@
       selection = null;
     } else if (!press(cue)) return false;
     openReader('select');
+    void loadTokens(cue);
     return true;
   }
 
@@ -223,6 +240,7 @@
     followError = null;
     selection = null;
     keyboardCue = null;
+    tokens = [];
     resetPhrase();
     visualStates = {};
     visualNotice = '';
@@ -454,19 +472,19 @@
     const token = tokens[index];
     if (!cue || !token || busy) return;
     if (!phraseMode) {
-      explain(cue, token.start, token.end);
+      explain(cue, token.start_utf16, token.end_utf16);
       return;
     }
     if (phraseAnchor < 0) {
       phraseAnchor = index;
-      phraseStart = token.start;
-      phraseEnd = token.end;
+      phraseStart = token.start_utf16;
+      phraseEnd = token.end_utf16;
       return;
     }
     const low = Math.min(phraseAnchor, index);
     const high = Math.max(phraseAnchor, index);
-    phraseStart = tokens[low].start;
-    phraseEnd = tokens[high].end;
+    phraseStart = tokens[low].start_utf16;
+    phraseEnd = tokens[high].end_utf16;
   }
 
   function togglePhrase(): void {
@@ -478,7 +496,7 @@
 
   function inPhrase(index: number): boolean {
     const token = tokens[index];
-    return !!token && phraseEnd > phraseStart && token.start >= phraseStart && token.end <= phraseEnd;
+    return !!token && phraseEnd > phraseStart && token.start_utf16 >= phraseStart && token.end_utf16 <= phraseEnd;
   }
 
   function explainPhrase(): void {
@@ -576,6 +594,9 @@
           </ul>
         {/if}
       {:else if mode === 'select' && !selection}
+        {#if tokenNotice}
+          <p role="status" class="vto-muted">{tokenNotice}</p>
+        {/if}
         {#if terms}
           <!-- Touch: the frozen cue enlarged, each term a 44 px target. A tap
                explains that term at once; phrase mode picks a range first. -->
@@ -635,7 +656,7 @@
             {activeSelectPreview ? `선택한 표현: “${activeSelectPreview}”` : '낱말을 선택하거나 자막 전체 설명을 누르세요.'}
           </p>
           <div class="vto-select-actions">
-            <button type="button" class="vto-btn vto-btn-primary" data-feature="explanation-explain-selection" onclick={explainPicked}>선택한 부분 설명</button>
+            <button type="button" class="vto-btn vto-btn-primary" data-feature="explanation-explain-selection" disabled={!pickedRange} onclick={explainPicked}>선택한 부분 설명</button>
             <button type="button" class="vto-btn vto-btn-ghost" onclick={explainWhole}>자막 전체 설명</button>
           </div>
         {/if}

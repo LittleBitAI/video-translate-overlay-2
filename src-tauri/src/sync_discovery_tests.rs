@@ -85,7 +85,7 @@ fn ethernet_and_wifi_addresses_share_policy_without_using_adapter_names() {
     }
     assert_eq!(
         pc.bind_address(49152),
-        "192.168.0.10:49152".parse().unwrap()
+        "192.168.0.10:49152".parse::<SocketAddr>().unwrap()
     );
     let global = Network {
         ip: "203.0.113.2".parse().unwrap(),
@@ -104,7 +104,7 @@ fn ipv6_private_networks_require_the_correct_prefix_and_link_local_interface_sco
     };
     assert_eq!(
         local.bind_address(49152),
-        "[fe80::10%7]:49152".parse().unwrap()
+        "[fe80::10%7]:49152".parse::<SocketAddr>().unwrap()
     );
     assert!(local.allows("[fe80::20%7]:49152".parse().unwrap()));
     assert!(!local.allows("[fe80::20%8]:49152".parse().unwrap()));

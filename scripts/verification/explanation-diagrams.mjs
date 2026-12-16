@@ -29,7 +29,10 @@ function seed(data) {
   db.exec("ALTER TABLE video ADD COLUMN entry TEXT; UPDATE video SET entry='sample'");
   const id = 'a'.repeat(32);
   const now = new Date().toISOString();
-  db.prepare('INSERT INTO explanation_conversation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  db.prepare(`INSERT INTO explanation_conversation
+    (id,video_key,video_entry,subtitle_version_digest,cue_seq,start_utf16,end_utf16,selected_text,
+     title,source_sentence,before_json,after_json,terms_json,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(id, sha('http://127.0.0.1:8137/saved.mp4'), 'sample', '0'.repeat(64), 0, 0, 3, '가중합',
       'Saved attention', 'Attention', '[]', '[]', '[]', now, now);
   for (const [i, block] of [...diagrams, legacy].entries()) {

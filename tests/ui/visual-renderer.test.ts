@@ -99,6 +99,36 @@ test('flow arrows fit between layers and labels keep separate line boxes', async
   }
 });
 
+test('prose loads bundled Korean faces and renders escaped Markdown in reading order', async () => {
+  const start = performance.now();
+  open = mountAnswer([{ kind: 'prose', text: [
+    '## 창발적 속성', '', '첫 **문단**은 `x < y`입니다.', '', '둘째 문단입니다.',
+    '- **블록**을 쌓습니다.', '- <img src=x onerror=alert(1)>', '', '1. `n`번', '2. 출력',
+  ].join('\n') }]);
+  const prose = $(open.target, '.vto-prose')!;
+  const style = getComputedStyle(prose);
+  expect(parseFloat(style.letterSpacing) / parseFloat(style.fontSize)).toBeGreaterThanOrEqual(0.03);
+  expect(parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toBeGreaterThanOrEqual(1.8);
+  expect(style.fontFamily).toMatch(/^["']?Pretendard Prose/);
+  for (const weight of [400, 700]) {
+    const faces = await document.fonts.load(`${weight} 16px "Pretendard Prose"`, '한글');
+    expect(faces.map(face => face.status)).toEqual(['loaded']);
+  }
+  const fonts = performance.getEntriesByType('resource').filter(e => /\.woff2(\?|$)/.test(e.name));
+  expect(fonts.every(e => new URL(e.name).origin === location.origin)).toBe(true);
+  expect(fonts.map(e => e.name).join(' ')).toContain('Pretendard-Regular.subset.woff2');
+  expect(fonts.map(e => e.name).join(' ')).toContain('Pretendard-Bold.subset.woff2');
+  expect(performance.getEntriesByType('resource').filter(e => e.startTime >= start &&
+    /^https?:/.test(e.name) && new URL(e.name).origin !== location.origin)).toEqual([]);
+  expect([...prose.children].map(e => e.tagName)).toEqual(['H4', 'P', 'P', 'UL', 'OL']);
+  expect($$(prose, 'strong').map(textOf)).toEqual(['문단', '블록']);
+  expect($$(prose, 'code').map(textOf)).toEqual(['x < y', 'n']);
+  expect($$(prose, 'ul li').map(textOf)).toEqual(['블록을 쌓습니다.', '<img src=x onerror=alert(1)>']);
+  expect($$(prose, 'ol li').map(textOf)).toEqual(['n번', '출력']);
+  expect($(prose, 'img')).toBeNull();
+  expect(textOf(prose)).not.toMatch(/##|\*\*|`|- |\d\./);
+});
+
 test('a prose-only answer renders trusted text and starts no visual worker', () => {
   const Base = globalThis.Worker;
   let created = 0;

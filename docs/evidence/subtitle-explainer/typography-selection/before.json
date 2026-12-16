@@ -1,0 +1,155 @@
+{
+  "head": "b947843cb36a80f234075e5e2c93791a1a03d4c1",
+  "tree": "5a184f041c2d252b64d49e419189145a139fa55e",
+  "dirty": "",
+  "collector": "d6675b66909b93735f73c13ed21ce0a95d635ba21f9abf85fb1596b56aa5c549",
+  "time": "2026-12-16T10:41:00.817Z",
+  "os": "win32 10.0.26200 x64",
+  "node": "v24.18.0",
+  "distIndex": "dc4e4d95fd6481d0440d8f29390296e360613e0856225efac055b1c8dcef83ec",
+  "cue": "이 블록에서 softmax(x)를 거쳐 얻은 결과는 창발적 속성입니다.",
+  "prose": "## 창발적 속성이란?\n\n작은 요소들이 상호작용할 때 전체에서 새롭게 나타나는 특징을 **창발적 속성**이라고 합니다.\n\n새 한 마리의 움직임만 봐서는 무리 전체가 만드는 모양을 예측하기 어렵습니다.\n\n- 각 새는 가까운 새와 간격을 유지합니다.\n- 무리 전체는 한 방향으로 움직입니다.\n\n강의에서 `softmax(x)`는 입력값을 확률로 바꾸는 함수입니다.",
+  "selected": "softmax(x)를",
+  "browser": {
+    "name": "chromium",
+    "pid": 26596,
+    "exeSha256": "1071445d73f06313c7fe91e10fc1bab3faa323ecca18bc3f13a4ae7bc98f0aaf",
+    "actions": [
+      "open saved lecture, pause at 0.2s, match active cue",
+      "click explanation tab, select term, submit, wait for answer",
+      "open saved structured answer from history, measure and capture"
+    ],
+    "fontRequests": [],
+    "external": [],
+    "screenshots": {
+      "chromium-chips-before.png": {
+        "sha256": "e1a3e5ab6a882776c0228dfb23295f949433a7b1a54ea620fc5c4c2d9edd2a89",
+        "width": 456,
+        "height": 947
+      },
+      "chromium-prose-before.png": {
+        "sha256": "5358d816c799ac9d3a866843b2a904c8323566347a639bc70b00ca288b9fc173",
+        "width": 456,
+        "height": 947
+      }
+    },
+    "server": {
+      "head": "b947843cb36a80f234075e5e2c93791a1a03d4c1",
+      "pid": 26596
+    },
+    "engine": "149.0.7827.55",
+    "meta": "b947843cb36a80f234075e5e2c93791a1a03d4c1",
+    "chips": [
+      "이",
+      "블록에서",
+      "softmax(x)를",
+      "거쳐",
+      "얻은",
+      "결과는",
+      "창발적",
+      "속성입니다."
+    ],
+    "saved": {
+      "start_utf16": 7,
+      "end_utf16": 18,
+      "selected_text": "softmax(x)를"
+    },
+    "typography": {
+      "style": {
+        "size": 16,
+        "tracking": 0.352,
+        "height": 28.48,
+        "family": "\"Pretendard Variable\", Pretendard, \"Noto Sans KR\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif",
+        "structure": []
+      },
+      "fonts": [
+        {
+          "familyName": "Noto Sans KR",
+          "postScriptName": "Noto-Sans-KR",
+          "isCustomFont": false,
+          "glyphCount": 191
+        }
+      ]
+    }
+  },
+  "desktop": {
+    "name": "webview2",
+    "pid": 26632,
+    "exeSha256": "ea3df1583994fea1ea1a7e1f13825c76ebb1996664e638f2e58d42fc62b77f9d",
+    "actions": [
+      "open saved lecture, pause at 0.2s, match active cue",
+      "click explanation tab, select term, submit, wait for answer",
+      "open saved structured answer from history, measure and capture"
+    ],
+    "fontRequests": [],
+    "external": [],
+    "screenshots": {
+      "webview2-chips-before.png": {
+        "sha256": "3dbdd02ef350f6cc2be09395cab8b04f377641b3bbf38b217f4ea0b81b43933f",
+        "width": 610,
+        "height": 964
+      },
+      "webview2-prose-before.png": {
+        "sha256": "a9cf9cd9c9cad57e163ac209ac60a55c051b333218ea01d586ba7565931613b7",
+        "width": 610,
+        "height": 964
+      }
+    },
+    "nativeHead": "b947843cb36a80f234075e5e2c93791a1a03d4c1",
+    "profileDigest": "6c80d7c78639f21588e56051648c9ff33628982ff4c27f199770916bff22a2cb",
+    "engine": "159.0.4402.55",
+    "meta": "b947843cb36a80f234075e5e2c93791a1a03d4c1",
+    "chips": [
+      "이",
+      "블록에서",
+      "softmax(x)를",
+      "거쳐",
+      "얻은",
+      "결과는",
+      "창발적",
+      "속성입니다."
+    ],
+    "saved": {
+      "start_utf16": 7,
+      "end_utf16": 18,
+      "selected_text": "softmax(x)를"
+    },
+    "providerOrders": [
+      {
+        "task": "explain",
+        "selected": "softmax(x)를"
+      }
+    ],
+    "typography": {
+      "style": {
+        "size": 16,
+        "tracking": 0.352,
+        "height": 28.48,
+        "family": "\"Pretendard Variable\", Pretendard, \"Noto Sans KR\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif",
+        "structure": []
+      },
+      "fonts": [
+        {
+          "familyName": "Noto Sans KR",
+          "postScriptName": "Noto-Sans-KR",
+          "isCustomFont": false,
+          "glyphCount": 191
+        }
+      ]
+    }
+  },
+  "media": [
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    },
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    },
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    }
+  ]
+}

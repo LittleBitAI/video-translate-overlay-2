@@ -179,6 +179,7 @@ fn a_range_that_is_not_exact_utf16_or_a_stale_version_never_reaches_the_model() 
     let (start, end) = range(korean, 0, 5);
 
     for (name, body) in [
+        ("negative start", json!({"subtitle_version_digest":digest,"cue_seq":3,"start_utf16":-1,"end_utf16":end,"submission_id":"bad-0"})),
         ("out of bounds", json!({"subtitle_version_digest":digest,"cue_seq":3,"start_utf16":start,"end_utf16":end + 10_000,"submission_id":"bad-1"})),
         ("inverted", json!({"subtitle_version_digest":digest,"cue_seq":3,"start_utf16":end,"end_utf16":start,"submission_id":"bad-2"})),
         ("empty", json!({"subtitle_version_digest":digest,"cue_seq":3,"start_utf16":start,"end_utf16":start,"submission_id":"bad-3"})),
@@ -187,8 +188,12 @@ fn a_range_that_is_not_exact_utf16_or_a_stale_version_never_reaches_the_model() 
         ("stale version", json!({"subtitle_version_digest":"0".repeat(64),"cue_seq":3,"start_utf16":start,"end_utf16":end,"submission_id":"bad-6"})),
     ] {
         let r = app.app_call("POST", &format!("/videos/{key}/explanations"), body);
-        assert!(r.status >= 400, "{name}: {r:?}");
-        assert_ne!(r.status, 500, "{name}: {r:?}");
+        let expected = match name {
+            "malformed digest" => (400, Some("bad_version")),
+            "stale version" => (409, Some("stale_version")),
+            _ => (400, Some("bad_range")),
+        };
+        assert_eq!((r.status, r.body["error"].as_str()), expected, "{name}: {r:?}");
     }
     assert_eq!(explanation_calls(&app).len(), 0, "a refused selection or version was sent to the model");
 
@@ -204,12 +209,79 @@ fn a_range_that_is_not_exact_utf16_or_a_stale_version_never_reaches_the_model() 
     let ekorean = subs.body["cues"][0]["text_ko"].as_str().unwrap();
     let at = ekorean.find('😀').expect("the emoji survives into the saved Korean");
     let split = ekorean[..at].encode_utf16().count() as i64;
-    let bad = create(&mut emoji, &ekey, &edigest, 0, split, split + 1, "split");
-    assert_eq!((bad.status, bad.body["error"].as_str()), (400, Some("bad_range")), "{bad:?}");
+    for (start, end) in [(split, split + 1), (split + 1, split + 2), (split - 1, split)] {
+        let bad = create(&mut emoji, &ekey, &edigest, 0, start, end, "split");
+        assert_eq!((bad.status, bad.body["error"].as_str()), (400, Some("bad_range")), "{bad:?}");
+    }
     let whole = create(&mut emoji, &ekey, &edigest, 0, split, split + 2, "whole");
     assert_eq!(whole.status, 200, "{whole:?}");
     assert_eq!(whole.body["conversation"]["selected_text"], "😀");
     assert_eq!(explanation_calls(&emoji).len(), 1);
+}
+
+#[test]
+fn local_chips_and_saved_explanations_resolve_the_same_utf16_suffix() {
+    let mut lines = LINES.map(String::from);
+    lines[3] = "😀 softmax(x)를 블록을 창발적 속성입니다.".into();
+    let mut app = App::new(Options { lines: lines.to_vec(), ..Default::default() });
+    let (key, subs) = ready(&mut app);
+    let digest = subs["subtitle_version_digest"].as_str().unwrap();
+    let cue = subs["cues"][3]["text_ko"].as_str().unwrap();
+    let path = "/subtitles/tokenize";
+    assert_eq!(app.call(TALK, "POST", path, json!({"text":cue})).status, 403);
+    for text in ["".to_string(), "가".repeat(22_000)] {
+        let bad = app.app_call("POST", path, json!({"text":text}));
+        assert_eq!((bad.status, bad.body["error"].as_str()), (400, Some("bad_subtitle")));
+    }
+    let chips = app.app_call("POST", path, json!({"text":cue}));
+    assert_eq!(chips.status, 200, "{chips:?}");
+    let utf16: Vec<_> = cue.encode_utf16().collect();
+    let tokens = chips.body["tokens"].as_array().unwrap();
+    for chip in tokens {
+        let start = chip["start_utf16"].as_u64().unwrap() as usize;
+        let end = chip["end_utf16"].as_u64().unwrap() as usize;
+        assert_eq!(chip["text"], String::from_utf16(&utf16[start..end]).unwrap());
+    }
+    let tail = &tokens[tokens.len() - 3..];
+    assert_eq!(tail.iter().map(|t| t["text"].as_str().unwrap()).collect::<Vec<_>>(), ["블록", "창발적", "속성"]);
+    assert!(explanation_calls(&app).is_empty());
+
+    let function = &tokens[tokens.len() - 4];
+    assert_eq!(function["text"], "softmax(x)");
+    let left = function["start_utf16"].as_i64().unwrap();
+    let right = function["end_utf16"].as_i64().unwrap();
+    let answer = create(&mut app, &key, digest, 3, left, right + 1, "function");
+    let saved = &answer.body["conversation"];
+    assert_eq!(saved["selected_text"], function["text"]);
+    assert_eq!(saved["end_utf16"], right);
+    assert_eq!(explanation_calls(&app)[0].order.as_ref().unwrap()["passage"]["selected_ko"], function["text"]);
+
+    let start = tail[0]["start_utf16"].as_i64().unwrap();
+    let block = create(&mut app, &key, digest, 3, start, start + 3, "particle");
+    assert_eq!(block.body["conversation"]["selected_text"], "블록");
+    let end = utf16.len() as i64;
+    let resolved = tail[2]["end_utf16"].as_i64().unwrap();
+    let first = create(&mut app, &key, digest, 3, start, end, "trim");
+    assert_eq!(first.status, 200, "{first:?}");
+    let conv = &first.body["conversation"];
+    assert_eq!(conv["selected_text"], "블록을 창발적 속성");
+    assert_eq!(conv["start_utf16"], start);
+    assert_eq!(conv["end_utf16"], resolved);
+    assert!(conv.get("requested_start_utf16").is_none() && conv.get("requested_end_utf16").is_none());
+    assert_eq!(explanation_calls(&app)[2].order.as_ref().unwrap()["passage"]["selected_ko"], conv["selected_text"]);
+
+    app.restart();
+    let retry = create(&mut app, &key, digest, 3, start, end, "trim");
+    assert_eq!((retry.status, &retry.body["reused"], &retry.body["conversation"]), (200, &json!(true), conv));
+    assert_eq!(get(&mut app, conv["id"].as_str().unwrap()).body["conversation"], *conv);
+    let list = app.app_call("GET", &format!("/videos/{key}/explanations"), Value::Null);
+    let saved = list.body["conversations"].as_array().unwrap().iter().find(|c| c["id"] == conv["id"]).unwrap();
+    assert_eq!(saved["end_utf16"], resolved);
+    for other in [resolved, end - 1] {
+        let conflict = create(&mut app, &key, digest, 3, start, other, "trim");
+        assert_eq!((conflict.status, conflict.body["error"].as_str()), (409, Some("submission_conflict")));
+    }
+    assert_eq!(explanation_calls(&app).len(), 3);
 }
 
 #[test]

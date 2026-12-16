@@ -17,6 +17,8 @@ pub(crate) struct Conversation {
     pub cue_seq: i64,
     pub start_utf16: i64,
     pub end_utf16: i64,
+    pub requested_start_utf16: i64,
+    pub requested_end_utf16: i64,
     pub selected_text: String,
     pub title: String,
     pub source_sentence: String,
@@ -89,6 +91,8 @@ pub(crate) struct NewConversation<'a> {
     pub cue_seq: i64,
     pub start_utf16: i64,
     pub end_utf16: i64,
+    pub requested_start_utf16: i64,
+    pub requested_end_utf16: i64,
     pub selected_text: &'a str,
     pub title: &'a str,
     pub source_sentence: &'a str,
@@ -207,11 +211,28 @@ fn conversation(r: &Row) -> R<Conversation> {
         terms: terms?,
         created_at: r[13].text(),
         updated_at: r[14].text(),
+        requested_start_utf16: r[15].int(),
+        requested_end_utf16: r[16].int(),
     })
 }
 
 const CONVERSATION_COLS: &str = "id,video_key,video_entry,subtitle_version_digest,cue_seq,start_utf16,end_utf16,selected_text,title,\
-    source_sentence,before_json,after_json,terms_json,created_at,updated_at";
+    source_sentence,before_json,after_json,terms_json,created_at,updated_at,\
+    COALESCE(requested_start_utf16,start_utf16),COALESCE(requested_end_utf16,end_utf16)";
+
+#[test]
+fn legacy_explanation_ranges_remain_the_requested_identity() {
+    let db = Db::open(Path::new(":memory:")).unwrap();
+    db.exec(SCHEMA).unwrap();
+    db.exec("ALTER TABLE explanation_conversation DROP COLUMN requested_start_utf16;
+             ALTER TABLE explanation_conversation DROP COLUMN requested_end_utf16;
+             INSERT INTO explanation_conversation VALUES ('old','v','entry','digest',1,3,7,'어텐션만','title','source','[]','[]','[]','then','then')").unwrap();
+    add_columns(&db).unwrap();
+    let row = db.query_one(&format!("SELECT {CONVERSATION_COLS} FROM explanation_conversation"), &[]).unwrap().unwrap();
+    let c = conversation(&row).unwrap();
+    assert_eq!((c.requested_start_utf16, c.requested_end_utf16), (3, 7));
+    assert_eq!(c.selected_text, "어텐션만");
+}
 
 fn live_entry(db: &Db, key: &str, entry: &str) -> R<bool> {
     Ok(db
@@ -301,11 +322,11 @@ impl Store {
             db.execute(
                 &format!(
                     "INSERT INTO explanation_conversation (id,video_key,video_entry,subtitle_version_digest,cue_seq,start_utf16,end_utf16,
-                     selected_text,title,source_sentence,before_json,after_json,terms_json,created_at,updated_at)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,{NOW},{NOW})"
+                     selected_text,title,source_sentence,before_json,after_json,terms_json,requested_start_utf16,requested_end_utf16,created_at,updated_at)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,{NOW},{NOW})"
                 ),
                 p![c.id, c.video_key, c.video_entry, c.subtitle_version_digest, c.cue_seq, c.start_utf16, c.end_utf16, c.selected_text,
-                   c.title, c.source_sentence, json!(c.before).to_string(), json!(c.after).to_string(), json!(c.terms).to_string()],
+                   c.title, c.source_sentence, json!(c.before).to_string(), json!(c.after).to_string(), json!(c.terms).to_string(), c.requested_start_utf16, c.requested_end_utf16],
             )?;
             Ok(true)
         })

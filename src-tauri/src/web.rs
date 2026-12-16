@@ -183,7 +183,7 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         "get_job" if !a["playback_action"].is_null() => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         "get_job" => api::get_job(core, &s("page_url")),
         "get_subtitles" => api::get_subtitles(core, &s("video_key")),
-        "video_summary" | "playlist_recommendation" | "video_explanations" | "get_explanation" | "create_explanation_turn"
+        "video_summary" | "playlist_recommendation" | "tokenize_subtitle" | "video_explanations" | "get_explanation" | "create_explanation_turn"
         | "save_explanation_visual_state" => api::library_request(core, a["account_generation"].as_u64(), cmd, a),
         // A browser has no companion over its page; the report only resolves the
         // page's active video and says the page keeps drawing its own subtitle.

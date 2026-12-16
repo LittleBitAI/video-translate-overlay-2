@@ -1,0 +1,295 @@
+{
+  "head": "426f229411453d86fce8823b82ae16247a568862",
+  "tree": "8a6b42486771e3e223bc30d6fa161af76e8eca9e",
+  "dirty": "",
+  "collector": "d6675b66909b93735f73c13ed21ce0a95d635ba21f9abf85fb1596b56aa5c549",
+  "time": "2026-12-16T10:40:34.964Z",
+  "os": "win32 10.0.26200 x64",
+  "node": "v24.18.0",
+  "distIndex": "212e0a77eb1c53b3513f721735f180fcc450c43ef048c3f6eab6cd5e5e830d4a",
+  "cue": "이 블록에서 softmax(x)를 거쳐 얻은 결과는 창발적 속성입니다.",
+  "prose": "## 창발적 속성이란?\n\n작은 요소들이 상호작용할 때 전체에서 새롭게 나타나는 특징을 **창발적 속성**이라고 합니다.\n\n새 한 마리의 움직임만 봐서는 무리 전체가 만드는 모양을 예측하기 어렵습니다.\n\n- 각 새는 가까운 새와 간격을 유지합니다.\n- 무리 전체는 한 방향으로 움직입니다.\n\n강의에서 `softmax(x)`는 입력값을 확률로 바꾸는 함수입니다.",
+  "selected": "softmax(x)",
+  "browser": {
+    "name": "chromium",
+    "pid": 21320,
+    "exeSha256": "2f7421bb2878c94e16863c65bdb24d7d520bb284b26126e0b17f370ebe7d22c3",
+    "actions": [
+      "open saved lecture, pause at 0.2s, match active cue",
+      "click explanation tab, select term, submit, wait for answer",
+      "open saved structured answer from history, measure and capture"
+    ],
+    "fontRequests": [
+      "http://127.0.0.1:18783/assets/Pretendard-Regular.subset-BZqc2FCe.woff2",
+      "http://127.0.0.1:18783/assets/Pretendard-Bold.subset-NvQkMce4.woff2"
+    ],
+    "external": [],
+    "screenshots": {
+      "chromium-chips-after.png": {
+        "sha256": "9ee68347b2adf486e84edf15d60b3f569b73d6516b8db95855f0a4f1d2c15422",
+        "width": 456,
+        "height": 947
+      },
+      "chromium-prose-after.png": {
+        "sha256": "0e3b1ed124ca0d208262d420adc3778b235d98a9df45d760bf7ad6347c8515b6",
+        "width": 456,
+        "height": 947
+      }
+    },
+    "server": {
+      "head": "426f229411453d86fce8823b82ae16247a568862",
+      "pid": 21320
+    },
+    "engine": "149.0.7827.55",
+    "meta": "426f229411453d86fce8823b82ae16247a568862",
+    "http": {
+      "status": 200,
+      "method": "POST",
+      "body": {
+        "account_generation": 0,
+        "tokens": [
+          {
+            "end_utf16": 1,
+            "start_utf16": 0,
+            "text": "이"
+          },
+          {
+            "end_utf16": 4,
+            "start_utf16": 2,
+            "text": "블록"
+          },
+          {
+            "end_utf16": 17,
+            "start_utf16": 7,
+            "text": "softmax(x)"
+          },
+          {
+            "end_utf16": 21,
+            "start_utf16": 19,
+            "text": "거쳐"
+          },
+          {
+            "end_utf16": 24,
+            "start_utf16": 22,
+            "text": "얻은"
+          },
+          {
+            "end_utf16": 27,
+            "start_utf16": 25,
+            "text": "결과"
+          },
+          {
+            "end_utf16": 32,
+            "start_utf16": 29,
+            "text": "창발적"
+          },
+          {
+            "end_utf16": 35,
+            "start_utf16": 33,
+            "text": "속성"
+          }
+        ]
+      }
+    },
+    "chips": [
+      "이",
+      "블록",
+      "softmax(x)",
+      "거쳐",
+      "얻은",
+      "결과",
+      "창발적",
+      "속성"
+    ],
+    "saved": {
+      "start_utf16": 7,
+      "end_utf16": 17,
+      "selected_text": "softmax(x)",
+      "requested_start_utf16": 7,
+      "requested_end_utf16": 17
+    },
+    "typography": {
+      "style": {
+        "size": 16,
+        "tracking": 0.56,
+        "height": 30.4,
+        "family": "\"Pretendard Prose\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif",
+        "structure": [
+          "h4",
+          "p",
+          "p",
+          "ul",
+          "p"
+        ],
+        "bold": "창발적 속성",
+        "code": "softmax(x)"
+      },
+      "fonts": [
+        {
+          "familyName": "Pretendard",
+          "postScriptName": "Pretendard-Regular",
+          "isCustomFont": true,
+          "glyphCount": 41
+        },
+        {
+          "familyName": "Pretendard",
+          "postScriptName": "Pretendard-Bold",
+          "isCustomFont": true,
+          "glyphCount": 6
+        }
+      ]
+    }
+  },
+  "desktop": {
+    "name": "webview2",
+    "pid": 38336,
+    "exeSha256": "aac2e5b8b164f6cc87b76af65a1841bbad1589c3bda2cb70bb80397555fa4e00",
+    "actions": [
+      "open saved lecture, pause at 0.2s, match active cue",
+      "click explanation tab, select term, submit, wait for answer",
+      "open saved structured answer from history, measure and capture"
+    ],
+    "fontRequests": [
+      "http://tauri.localhost/assets/Pretendard-Bold.subset-NvQkMce4.woff2",
+      "http://tauri.localhost/assets/Pretendard-Regular.subset-BZqc2FCe.woff2"
+    ],
+    "external": [],
+    "screenshots": {
+      "webview2-chips-after.png": {
+        "sha256": "40a3b461ecbcee8994004a610efc80fa0574cdfc56864829b82100056f9b3368",
+        "width": 610,
+        "height": 964
+      },
+      "webview2-prose-after.png": {
+        "sha256": "5fc26ed1f3aab71144c88bc91d7f54b78ba4363fd81c6313e8d4ce1efcca1c21",
+        "width": 610,
+        "height": 964
+      }
+    },
+    "nativeHead": "426f229411453d86fce8823b82ae16247a568862",
+    "profileDigest": "ea379bd0f3d0dc151add7b4d8fac3b3c5909b2649bbc08aba997834fb80e6d93",
+    "engine": "159.0.4402.55",
+    "meta": "426f229411453d86fce8823b82ae16247a568862",
+    "ipc": {
+      "generation": 1,
+      "stale": {
+        "error": "account_changed",
+        "message": "계정 상태가 바뀌었습니다. 화면을 다시 불러와 주세요.",
+        "status": 409
+      },
+      "result": {
+        "account_generation": 1,
+        "tokens": [
+          {
+            "end_utf16": 1,
+            "start_utf16": 0,
+            "text": "이"
+          },
+          {
+            "end_utf16": 4,
+            "start_utf16": 2,
+            "text": "블록"
+          },
+          {
+            "end_utf16": 17,
+            "start_utf16": 7,
+            "text": "softmax(x)"
+          },
+          {
+            "end_utf16": 21,
+            "start_utf16": 19,
+            "text": "거쳐"
+          },
+          {
+            "end_utf16": 24,
+            "start_utf16": 22,
+            "text": "얻은"
+          },
+          {
+            "end_utf16": 27,
+            "start_utf16": 25,
+            "text": "결과"
+          },
+          {
+            "end_utf16": 32,
+            "start_utf16": 29,
+            "text": "창발적"
+          },
+          {
+            "end_utf16": 35,
+            "start_utf16": 33,
+            "text": "속성"
+          }
+        ]
+      }
+    },
+    "chips": [
+      "이",
+      "블록",
+      "softmax(x)",
+      "거쳐",
+      "얻은",
+      "결과",
+      "창발적",
+      "속성"
+    ],
+    "saved": {
+      "start_utf16": 7,
+      "end_utf16": 17,
+      "selected_text": "softmax(x)",
+      "requested_start_utf16": 7,
+      "requested_end_utf16": 17
+    },
+    "providerOrders": [
+      {
+        "task": "explain",
+        "selected": "softmax(x)"
+      }
+    ],
+    "typography": {
+      "style": {
+        "size": 16,
+        "tracking": 0.56,
+        "height": 30.4,
+        "family": "\"Pretendard Prose\", \"Pretendard Variable\", Pretendard, \"Noto Sans KR\", \"Apple SD Gothic Neo\", \"Malgun Gothic\", system-ui, sans-serif",
+        "structure": [
+          "h4",
+          "p",
+          "p",
+          "ul",
+          "p"
+        ],
+        "bold": "창발적 속성",
+        "code": "softmax(x)"
+      },
+      "fonts": [
+        {
+          "familyName": "Pretendard",
+          "postScriptName": "Pretendard-Regular",
+          "isCustomFont": true,
+          "glyphCount": 42
+        },
+        {
+          "familyName": "Pretendard",
+          "postScriptName": "Pretendard-Bold",
+          "isCustomFont": true,
+          "glyphCount": 5
+        }
+      ]
+    }
+  },
+  "media": [
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    },
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    },
+    {
+      "method": "GET",
+      "path": "/saved.mp4"
+    }
+  ]
+}

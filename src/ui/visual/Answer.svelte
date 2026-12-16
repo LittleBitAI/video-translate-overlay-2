@@ -42,12 +42,62 @@
     states.set(id, state);
     onvisualstate(id, state);
   }
+
+  function prose(text: string) {
+    const parts: { tag: string; lines: string[] }[] = [];
+    let group: (typeof parts)[number] | undefined;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) {
+        group = undefined;
+        continue;
+      }
+      const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+      if (heading) {
+        parts.push({ tag: 'h' + Math.min(6, heading[1].length + 2), lines: [heading[2]] });
+        group = undefined;
+        continue;
+      }
+      const item = /^(?:[-*+]|(\d+)[.)])\s+(.+)$/.exec(line);
+      const tag = item ? (item[1] ? 'ol' : 'ul') : 'p';
+      if (group?.tag !== tag) {
+        group = { tag, lines: [] };
+        parts.push(group);
+      }
+      group.lines.push(item ? item[2] : line);
+    }
+    return parts;
+  }
 </script>
+
+{#snippet inline(text: string)}
+  {#each text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/) as part, i}
+    {#if i % 2 === 0}
+      {part}
+    {:else if part.startsWith('`')}
+      <code>{part.slice(1, -1)}</code>
+    {:else}
+      <strong>{part.slice(2, -2)}</strong>
+    {/if}
+  {/each}
+{/snippet}
 
 <div class="vto-answer" data-feature="explanation-answer">
   {#each blocks as block, index (block.kind === 'visual' ? `visual:${block.id}` : `block:${index}`)}
     {#if block.kind === 'prose'}
-      <p class="vto-prose">{block.text}</p>
+      <div class="vto-prose">
+        {#each prose(block.text) as part}
+          <svelte:element this={part.tag}>
+            {#if part.tag === 'ul' || part.tag === 'ol'}
+              {#each part.lines as line}
+                <li>{@render inline(line)}</li>
+              {/each}
+            {:else}
+              {@render inline(part.lines.join(' '))}
+            {/if}
+          </svelte:element>
+        {/each}
+      </div>
     {:else if block.kind === 'code'}
       <pre class="vto-code" aria-label={`${block.language} 코드`}><code>{block.text}</code></pre>
     {:else if block.kind === 'equation'}
@@ -73,13 +123,52 @@
     gap: 16px;
     color: var(--ink, #f2f4f7);
   }
+  @font-face {
+    font-family: 'Pretendard Prose';
+    src: url('./fonts/Pretendard-Regular.subset.woff2') format('woff2');
+    font-weight: 400;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Pretendard Prose';
+    src: url('./fonts/Pretendard-Bold.subset.woff2') format('woff2');
+    font-weight: 700;
+    font-display: swap;
+  }
   .vto-prose {
-    margin: 0;
+    display: grid;
+    gap: 16px;
+    font-family: 'Pretendard Prose', var(--font-sans, sans-serif);
     font-size: 16px;
-    line-height: 1.78;
-    letter-spacing: 0.022em;
-    white-space: pre-wrap;
+    line-height: 1.9;
+    letter-spacing: 0.035em;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
     text-wrap: pretty;
+  }
+  .vto-prose > :global(*) {
+    margin: 0;
+  }
+  .vto-prose :global(:is(h3, h4, h5, h6)) {
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  .vto-prose :global(ul), .vto-prose :global(ol) {
+    padding-inline-start: 24px;
+    list-style: revert;
+  }
+  .vto-prose li + li {
+    margin-top: 6px;
+  }
+  .vto-prose strong {
+    font-weight: 700;
+  }
+  .vto-prose code {
+    padding: 2px 4px;
+    background: var(--surface-3, #252e3b);
+    color: var(--primary-text, #9ec0ff);
+    font-size: 15px;
   }
   .vto-code {
     max-width: 100%;
