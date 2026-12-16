@@ -21,15 +21,24 @@ export type DiagramNode = {
   value?: string | number;
 };
 export type DiagramEdge = { from: string; to: string; label?: string };
+export type DiagramStep = { note: string; active: string[]; values?: Record<string, string | number> };
+export type DiagramAttribute = { label: string; values: Record<string, string> };
+export type MatrixColumn = { id: string; label: string };
+export type MatrixCell = { row: string; column: string; value: string | number; tone: 'neutral' | 'primary' | 'accent' };
+export type PlotAxis = { label: string; min?: number; max?: number };
+export type PlotNode = DiagramNode & { x: number; value: number };
 export type DiagramBlock = {
   kind: 'diagram';
   id: string;
   caption: string;
-  steps?: { note: string; active: string[]; values?: Record<string, string | number> }[];
+  steps?: DiagramStep[];
 } & (
   | { layout: 'flow'; nodes: DiagramNode[]; edges: DiagramEdge[] }
   | { layout: 'sequence'; nodes: DiagramNode[] }
   | { layout: 'bars'; nodes: (DiagramNode & { value: number })[] }
+  | { layout: 'compare'; nodes: DiagramNode[]; attributes: DiagramAttribute[] }
+  | { layout: 'matrix'; nodes: DiagramNode[]; columns: MatrixColumn[]; cells: MatrixCell[] }
+  | { layout: 'plot'; nodes: PlotNode[]; axes: { x: PlotAxis; y: PlotAxis } }
 );
 export type AnswerBlock = ProseBlock | CodeBlock | EquationBlock | VisualBlock | DiagramBlock;
 

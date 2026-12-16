@@ -1,0 +1,504 @@
+{
+  "conversation": {
+    "after": [
+      "A shared latent vector is projected into several heads at once.",
+      "The model trades a little extra computation for a much smaller cache."
+    ],
+    "before": [
+      "Each attention head projects the input into a query, a key and a value.",
+      "The KV cache keeps the key and value of every earlier token for decoding."
+    ],
+    "selected_ko": "멀티 헤드 잠재 어텐션",
+    "source_sentence": "Multi-head latent attention compresses the keys and values into a low-rank latent vector, so the KV cache stores far fewer numbers than ordinary multi-head attention.",
+    "terms": [
+      {
+        "source": "Multi-Head Latent Attention",
+        "target": "멀티 헤드 잠재 어텐션"
+      },
+      {
+        "source": "KV cache",
+        "target": "KV 캐시"
+      }
+    ]
+  },
+  "second": {
+    "blocks": {
+      "blocks": [
+        {
+          "kind": "prose",
+          "text": "창발적 속성은 언어 모델의 매개변수 수와 학습 연산량이 일정 기준을 넘어서는 순간 작은 모델에서는 전혀 나타나지 않던 복잡한 과제 해결 능력이 급격히 드러나는 현상입니다. 모델을 특정 과제 전용으로 훈련하지 않아도 규모가 커지는 과정에서 산술 계산이나 다단계 추론 같은 능력이 스스로 발현된다는 점에서 핵심적인 특징으로 다루어집니다."
+        },
+        {
+          "axes": {
+            "x": {
+              "label": "연산량 규모 (로그 스케일 지표)",
+              "max": 6,
+              "min": 1
+            },
+            "y": {
+              "label": "교차 엔트로피 손실 (Loss)",
+              "max": 5,
+              "min": 1
+            }
+          },
+          "caption": "모델 규모에 따른 학습 손실의 완만한 감소",
+          "id": "scale-and-loss",
+          "kind": "diagram",
+          "layout": "plot",
+          "nodes": [
+            {
+              "id": "scale-1",
+              "label": "소형 모델 (10^18 FLOPs)",
+              "tone": "neutral",
+              "value": 4.6,
+              "x": 1
+            },
+            {
+              "id": "scale-2",
+              "label": "중소형 모델 (10^19 FLOPs)",
+              "tone": "neutral",
+              "value": 3.9,
+              "x": 2
+            },
+            {
+              "id": "scale-3",
+              "label": "중형 모델 (10^20 FLOPs)",
+              "tone": "primary",
+              "value": 3.3,
+              "x": 3
+            },
+            {
+              "id": "scale-4",
+              "label": "대형 모델 (10^21 FLOPs)",
+              "tone": "primary",
+              "value": 2.8,
+              "x": 4
+            },
+            {
+              "id": "scale-5",
+              "label": "초대형 모델 (10^22 FLOPs)",
+              "tone": "accent",
+              "value": 2.4,
+              "x": 5
+            },
+            {
+              "id": "scale-6",
+              "label": "극대형 모델 (10^23 FLOPs)",
+              "tone": "accent",
+              "value": 2.1,
+              "x": 6
+            }
+          ],
+          "steps": [
+            {
+              "active": [
+                "scale-1",
+                "scale-2",
+                "scale-3",
+                "scale-4",
+                "scale-5",
+                "scale-6"
+              ],
+              "note": "연산량과 데이터 규모가 커질수록 손실은 비약 없이 매끄러운 곡선을 그리며 지속적으로 감소합니다."
+            }
+          ]
+        },
+        {
+          "kind": "prose",
+          "text": "언어 모델은 문맥을 바탕으로 다음 단어를 맞히도록 가중치를 조정합니다. 매개변수의 수와 학습 데이터양이 늘어날수록 다음 단어를 맞히지 못하는 오차인 크로스 엔트로피 손실은 예측 가능한 곡선을 그리며 완만하게 줄어듭니다."
+        },
+        {
+          "axes": {
+            "x": {
+              "label": "단일 토큰 예측 정확도 (%)",
+              "max": 100,
+              "min": 0
+            },
+            "y": {
+              "label": "10단계 복합 과제 최종 정답률 (%)",
+              "max": 100,
+              "min": 0
+            }
+          },
+          "caption": "토큰 예측 확률과 다단계 과제 정답률의 관계",
+          "id": "task-accuracy-threshold",
+          "kind": "diagram",
+          "layout": "plot",
+          "nodes": [
+            {
+              "id": "p20",
+              "label": "토큰 확률 20%",
+              "tone": "neutral",
+              "value": 0,
+              "x": 20
+            },
+            {
+              "id": "p40",
+              "label": "토큰 확률 40%",
+              "tone": "neutral",
+              "value": 0,
+              "x": 40
+            },
+            {
+              "id": "p60",
+              "label": "토큰 확률 60%",
+              "tone": "neutral",
+              "value": 1,
+              "x": 60
+            },
+            {
+              "id": "p70",
+              "label": "토큰 확률 70%",
+              "tone": "neutral",
+              "value": 3,
+              "x": 70
+            },
+            {
+              "id": "p80",
+              "label": "토큰 확률 80%",
+              "tone": "primary",
+              "value": 11,
+              "x": 80
+            },
+            {
+              "id": "p90",
+              "label": "토큰 확률 90%",
+              "tone": "accent",
+              "value": 35,
+              "x": 90
+            },
+            {
+              "id": "p95",
+              "label": "토큰 확률 95%",
+              "tone": "accent",
+              "value": 60,
+              "x": 95
+            },
+            {
+              "id": "p98",
+              "label": "토큰 확률 98%",
+              "tone": "accent",
+              "value": 82,
+              "x": 98
+            }
+          ],
+          "steps": [
+            {
+              "active": [
+                "p20",
+                "p40",
+                "p60",
+                "p70"
+              ],
+              "note": "개별 토큰 확률이 70% 미만일 때는 모든 단계를 연속으로 맞춰야 하는 복합 과제 성공률이 0%에 머뭅니다."
+            },
+            {
+              "active": [
+                "p80",
+                "p90",
+                "p95",
+                "p98"
+              ],
+              "note": "토큰 예측 정확도가 임계치(80% 이상)를 넘어서는 순간 복합 과제 전체 성공률이 급격하게 치솟습니다."
+            }
+          ]
+        },
+        {
+          "kind": "prose",
+          "text": "손실이 연속적으로 줄어들더라도 실제 과제를 평가하는 기준은 불연속적으로 반응할 수 있습니다. 여러 추론 단계를 모두 맞혀야 정답으로 인정되는 복합 과제에서는 개별 단계의 성공 확률이 충분히 높아지기 전까지 전체 정답률이 바닥에 머무릅니다."
+        },
+        {
+          "axes": {
+            "x": {
+              "label": "학습 연산량 및 규모 (로그 스케일)",
+              "max": 7,
+              "min": 0
+            },
+            "y": {
+              "label": "다단계 추론 과제 정답률 (%)",
+              "max": 100,
+              "min": 0
+            }
+          },
+          "caption": "규모 임계값 전후의 창발적 능력 발현",
+          "id": "emergent-property-jump",
+          "kind": "diagram",
+          "layout": "plot",
+          "nodes": [
+            {
+              "id": "scale-1e20",
+              "label": "소형 모델 (10²⁰ FLOPs)",
+              "tone": "neutral",
+              "value": 2,
+              "x": 1
+            },
+            {
+              "id": "scale-1e21",
+              "label": "중소형 모델 (10²¹ FLOPs)",
+              "tone": "neutral",
+              "value": 3,
+              "x": 2
+            },
+            {
+              "id": "scale-1e22",
+              "label": "중형 모델 (10²² FLOPs)",
+              "tone": "neutral",
+              "value": 5,
+              "x": 3
+            },
+            {
+              "id": "scale-threshold",
+              "label": "임계 규모 (10²³ FLOPs)",
+              "tone": "primary",
+              "value": 12,
+              "x": 4
+            },
+            {
+              "id": "scale-1e24",
+              "label": "대형 모델 (10²⁴ FLOPs)",
+              "tone": "accent",
+              "value": 68,
+              "x": 5
+            },
+            {
+              "id": "scale-1e25",
+              "label": "초대형 모델 (10²⁵ FLOPs)",
+              "tone": "accent",
+              "value": 85,
+              "x": 6
+            }
+          ],
+          "steps": [
+            {
+              "active": [
+                "scale-1e20",
+                "scale-1e21",
+                "scale-1e22"
+              ],
+              "note": "임계값 이전에는 연속적인 손실 감소에도 불구하고 복합 과제 정답률이 0% 근처에 머뭅니다."
+            },
+            {
+              "active": [
+                "scale-threshold",
+                "scale-1e24",
+                "scale-1e25"
+              ],
+              "note": "임계 규모를 통과하면서 개별 추론 단계 성공률의 누적으로 전체 성능이 비선형적으로 급등합니다."
+            }
+          ]
+        },
+        {
+          "kind": "prose",
+          "text": "창발적 속성은 누적된 단어 예측 정밀도가 과제 수행에 필요한 최소 정확도 기준을 넘어서는 순간 관측됩니다. 작은 모델은 중간 추론 과정에서 오차가 누적되어 최종 답을 맞히지 못하지만, 임계 규모를 넘긴 모델은 전체 풀이 과정을 온전히 유지합니다. 그 결과 특정 작업을 겨냥해 학습시키지 않았음에도 거대 모델 내부에서 고차원 과제를 완수하는 능력이 한꺼번에 드러납니다."
+        }
+      ],
+      "version": 1
+    },
+    "passage": {
+      "after": [
+        "Some abilities stay near zero and then rise sharply.",
+        "The threshold differs for each ability and each evaluation."
+      ],
+      "before": [
+        "Model size is usually measured in parameters and training tokens.",
+        "Loss falls smoothly as the model and the data grow."
+      ],
+      "selected_ko": "창발적 속성",
+      "source_sentence": "Emergent properties appear suddenly once a language model passes a certain scale: small models lack them and larger models gain them without being trained for them directly.",
+      "terms": [
+        {
+          "source": "emergent properties",
+          "target": "창발적 속성"
+        },
+        {
+          "source": "scaling law",
+          "target": "확장 법칙"
+        }
+      ]
+    },
+    "title": "Emergent properties"
+  },
+  "title": "Multi-Head Latent Attention",
+  "turns": [
+    {
+      "blocks": {
+        "blocks": [
+          {
+            "kind": "prose",
+            "text": "멀티 헤드 잠재 어텐션은 이전 단어들을 기억하는 데 필요한 메모리 공간을 대폭 줄여 주는 구조입니다. 생성 과정에서 과거 정보를 압축된 형태로만 저장하여 긴 문맥을 처리할 때 메모리가 고갈되는 문제를 해결합니다."
+          },
+          {
+            "axes": {
+              "x": {
+                "label": "토큰 수(길이)",
+                "max": 4096,
+                "min": 0
+              },
+              "y": {
+                "label": "KV 캐시 메모리(MB)",
+                "max": 2048,
+                "min": 0
+              }
+            },
+            "caption": "표준 멀티 헤드 어텐션의 캐시 저장 구조",
+            "id": "d1",
+            "kind": "diagram",
+            "layout": "plot",
+            "nodes": [
+              {
+                "id": "t512",
+                "label": "512 토큰",
+                "tone": "neutral",
+                "value": 256,
+                "x": 512
+              },
+              {
+                "id": "t1024",
+                "label": "1024 토큰",
+                "tone": "neutral",
+                "value": 512,
+                "x": 1024
+              },
+              {
+                "id": "t2048",
+                "label": "2048 토큰",
+                "tone": "primary",
+                "value": 1024,
+                "x": 2048
+              },
+              {
+                "id": "t4096",
+                "label": "4096 토큰",
+                "tone": "accent",
+                "value": 2048,
+                "x": 4096
+              }
+            ]
+          },
+          {
+            "kind": "prose",
+            "text": "어텐션은 문장 안의 단어들이 서로 어떤 관련이 있는지 계산하는 연산입니다. 이전 단어들의 계산 결과를 매번 다시 구하지 않고 보관해 두는 저장소를 KV 캐시라고 부릅니다. 표준 방식에서는 헤드 수만큼 많은 키와 값 벡터를 토큰마다 전부 저장하므로 문맥이 길어질수록 메모리 사용량이 치솟습니다."
+          },
+          {
+            "kind": "prose",
+            "text": "잠재 벡터는 원래의 큰 데이터를 핵심 정보 위주로 간추려 표현한 작은 압축 벡터입니다. 고차원 데이터를 작은 차원으로 줄인 뒤 필요할 때 다시 펼치는 수학적 기법을 저차원 투영이라고 부릅니다. 이 압축 방식을 사용하면 헤드별로 흩어져 있던 방대한 데이터를 작은 크기 하나로 묶어 보관할 수 있습니다."
+          },
+          {
+            "kind": "prose",
+            "text": "멀티 헤드 잠재 어텐션은 개별 헤드의 키와 값을 저장하는 대신 공유 잠재 벡터 하나만 KV 캐시에 기록합니다. 토큰을 생성할 때 저장해 둔 잠재 벡터를 읽어 들여 연산 직전에 각 헤드의 키와 값으로 투영해 복원합니다. 복원 과정에서 약간의 연산이 추가되지만 캐시 용량을 획기적으로 줄여 훨씬 긴 문맥을 안정적으로 처리할 수 있습니다."
+          }
+        ],
+        "version": 1
+      },
+      "question": null,
+      "seq": 0
+    },
+    {
+      "blocks": {
+        "blocks": [
+          {
+            "kind": "prose",
+            "text": "멀티 헤드 잠재 어텐션은 방대한 과거 정보를 작게 압축해 저장한 뒤, 필요한 순간에만 원래 여러 헤드의 형태로 복원하여 연산하는 기법입니다. 이를 통해 생성 과정에서 병목이 되는 캐시 메모리 사용량을 크게 줄이면서도 여러 관점을 반영하는 풍부한 표현력을 유지합니다."
+          },
+          {
+            "kind": "prose",
+            "text": "표준 멀티 헤드 어텐션은 문맥을 다양한 관점에서 이해하기 위해 입력을 수십 개의 헤드로 쪼개어 연산합니다. 이때 각 헤드가 생성한 고유한 키와 값 벡터를 전부 보관해야 하므로 문장이 길어질수록 캐시 저장량이 정비례하여 늘어납니다."
+          },
+          {
+            "kind": "prose",
+            "text": "저차원 투영은 큰 벡터에 가중치 행렬을 곱해 훨씬 작은 크기의 벡터로 변환하는 수학적 압축 기법입니다. 이렇게 압축된 결과물을 잠재 벡터라고 부르며, 여러 헤드가 공유할 수 있는 핵심 정보만을 알짜배기로 담고 있습니다."
+          },
+          {
+            "caption": "멀티 헤드 잠재 어텐션의 압축 저장과 복원 구조",
+            "edges": [
+              {
+                "from": "input-token",
+                "label": "핵심 정보 추출",
+                "to": "latent-proj"
+              },
+              {
+                "from": "latent-proj",
+                "label": "작은 크기로 저장",
+                "to": "latent-cache"
+              },
+              {
+                "from": "latent-cache",
+                "label": "디코딩 시 로드",
+                "to": "up-proj"
+              },
+              {
+                "from": "up-proj",
+                "label": "각 헤드별 투영",
+                "to": "multi-head-kv"
+              },
+              {
+                "from": "multi-head-kv",
+                "label": "어텐션 수행",
+                "to": "attn-calc"
+              }
+            ],
+            "id": "slot-mla-pipeline",
+            "kind": "diagram",
+            "layout": "flow",
+            "nodes": [
+              {
+                "id": "input-token",
+                "label": "입력 토큰 벡터",
+                "tone": "neutral"
+              },
+              {
+                "id": "latent-proj",
+                "label": "저차원 다운-프로젝션",
+                "tone": "accent"
+              },
+              {
+                "id": "latent-cache",
+                "label": "공유 잠재 벡터 (KV 캐시)",
+                "tone": "primary"
+              },
+              {
+                "id": "up-proj",
+                "label": "업-프로젝션 복원",
+                "tone": "accent"
+              },
+              {
+                "id": "multi-head-kv",
+                "label": "멀티 헤드 K·V 벡터",
+                "tone": "neutral"
+              },
+              {
+                "id": "attn-calc",
+                "label": "멀티 헤드 어텐션 연산",
+                "tone": "primary"
+              }
+            ],
+            "steps": [
+              {
+                "active": [
+                  "latent-proj",
+                  "latent-cache"
+                ],
+                "note": "입력 토큰의 KV 정보를 저차원 잠재 벡터로 압축하여 캐시 메모리 사용량을 대폭 절감합니다."
+              },
+              {
+                "active": [
+                  "latent-cache",
+                  "up-proj",
+                  "multi-head-kv"
+                ],
+                "note": "토큰 생성 시 캐시된 공유 잠재 벡터를 한 번에 업-프로젝션하여 여러 헤드의 K·V로 복원합니다."
+              }
+            ]
+          },
+          {
+            "kind": "prose",
+            "text": "멀티 헤드 잠재 어텐션은 헤드별 키와 값을 따로 저장하지 않고 공유 잠재 벡터 하나만 캐시에 남깁니다. 다음 단어를 예측할 때 저장된 잠재 벡터를 꺼내 행렬 곱으로 모든 헤드의 키와 값을 즉시 복원해 연산합니다. 결과적으로 약간의 복원 계산을 거치는 대신 캐시 메모리 사용량을 획기적으로 줄여 훨씬 긴 문맥을 다룰 수 있습니다."
+          }
+        ],
+        "version": 1
+      },
+      "question": "같은 개념을 다른 종류의 그림으로 다시 설명해 주세요.",
+      "seq": 1
+    }
+  ]
+}

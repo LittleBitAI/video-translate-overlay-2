@@ -99,6 +99,139 @@ test('flow arrows fit between layers and labels keep separate line boxes', async
   }
 });
 
+test('flow keeps five layers in one row instead of collapsing into one vertical stack', async () => {
+  const nodes = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const }));
+  const edges = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id, ...(i === 1 ? { label: '전달' } : {}) }));
+  open = mountAnswer([{ kind: 'diagram', id: 'flow', caption: '여러 단계', layout: 'flow', nodes, edges }]);
+  const root = open.target;
+  root.style.width = '360px';
+  await wait(() => expect($$(root, 'g')).toHaveLength(5));
+  const boxes = $$(root, 'g').map((group) => group.querySelector('rect')!.getBoundingClientRect());
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].right - 1);
+  }
+  expect(Math.max(...boxes.map((b) => b.top)) - Math.min(...boxes.map((b) => b.top))).toBeLessThan(4);
+  expect($$(root, 'path')).toHaveLength(8);
+});
+
+test('compare, matrix and plot layouts render their labels, cells and axes', async () => {
+  const blocks: DiagramBlock[] = [
+    { kind: 'diagram', id: 'cmp', caption: '두 방식 비교', layout: 'compare',
+      nodes: [{ id: 'a', label: '방식 A', tone: 'neutral' }, { id: 'b', label: '방식 B', tone: 'accent' }],
+      attributes: [{ label: '속도', values: { a: '빠름', b: '느림' } }, { label: '메모리', values: { a: '많음', b: '적음' } }],
+      steps: [{ note: 'A 를 봅니다', active: ['a'] }, { note: 'B 를 봅니다', active: ['b'] }] },
+    { kind: 'diagram', id: 'mat', caption: '질의와 키', layout: 'matrix',
+      nodes: [{ id: 'r1', label: '질의 1', tone: 'neutral' }, { id: 'r2', label: '질의 2', tone: 'neutral' }],
+      columns: [{ id: 'c1', label: '키 1' }, { id: 'c2', label: '키 2' }],
+      cells: [
+        { row: 'r1', column: 'c1', value: 0.8, tone: 'accent' }, { row: 'r1', column: 'c2', value: 0.2, tone: 'neutral' },
+        { row: 'r2', column: 'c1', value: 0.1, tone: 'neutral' }, { row: 'r2', column: 'c2', value: '낮음', tone: 'neutral' },
+      ],
+      steps: [{ note: '첫 행을 봅니다', active: ['r1'], values: { 'r1:c2': 0.5 } }, { note: '둘째 행', active: ['r2'] }] },
+    { kind: 'diagram', id: 'plt', caption: '크기에 따른 정확도', layout: 'plot',
+      axes: { x: { label: '모델 크기', min: 0, max: 8 }, y: { label: '정확도', min: 0, max: 1 } },
+      nodes: [
+        { id: 'p1', label: '1B', tone: 'neutral', x: 1, value: 0.2 },
+        { id: 'p2', label: '4B', tone: 'primary', x: 4, value: 0.55 },
+        { id: 'p3', label: '8B', tone: 'accent', x: 8, value: 0.8 },
+      ],
+      steps: [{ note: '1B', active: ['p1'] }, { note: '8B', active: ['p3'], values: { p3: 0.95 } }] },
+    { kind: 'diagram', id: 'bar', caption: '블록별 매개변수', layout: 'bars',
+      nodes: [
+        { id: 'a', label: '임베딩', tone: 'neutral', value: 10 },
+        { id: 'b', label: '어텐션', tone: 'primary', value: 40 },
+      ],
+      steps: [{ note: '임베딩', active: ['a'] }, { note: '어텐션', active: ['b'], values: { b: 80 } }] },
+  ];
+  open = mountAnswer(blocks);
+  const root = open.target;
+  root.style.width = '520px';
+  await wait(() => expect($$(root, '.visual-card')).toHaveLength(4));
+  const [compare, matrix, plot, bars] = $$(root, '.visual-card');
+  expect(textOf(bars)).toContain('임베딩');
+  expect(textOf(bars)).toContain('40');
+  expect(textOf(bars.querySelector('g.active')!)).toContain('임베딩');
+  expect(textOf(compare)).toContain('속도');
+  expect(textOf(compare)).toContain('빠름');
+  expect(textOf(compare)).toContain('느림');
+  expect(textOf(compare.querySelector('g.active')!)).toContain('방식 A');
+  compare.querySelector<HTMLButtonElement>('[aria-label="다음 단계"]')!.click();
+  await wait(() => expect(textOf(compare.querySelector('g.active')!)).toContain('방식 B'));
+  expect(textOf(matrix)).toContain('질의 1');
+  expect(textOf(matrix)).toContain('낮음');
+  expect(textOf(matrix)).toContain('0.5');
+  matrix.querySelector<HTMLButtonElement>('[aria-label="다음 단계"]')!.click();
+  await wait(() => expect(textOf(matrix)).toContain('0.2'));
+  expect(textOf(plot)).toContain('모델 크기');
+  expect(textOf(plot)).toContain('정확도');
+  // Three point markers and their three legend swatches.
+  expect(plot.querySelectorAll('circle')).toHaveLength(6);
+  const activePlotText = () => [...plot.querySelectorAll('g.active')].map((group) => textOf(group)).join(' ');
+  expect(activePlotText()).toContain('1B');
+  plot.querySelector<HTMLButtonElement>('[aria-label="다음 단계"]')!.click();
+  await wait(() => expect(activePlotText()).toContain('8B'));
+  for (const card of [compare, matrix, plot, bars]) {
+    const bounds = card.querySelector('svg')!.getBoundingClientRect();
+    for (const text of [...card.querySelectorAll('text')].map((t) => t.getBoundingClientRect())) {
+      expect(text.left).toBeGreaterThanOrEqual(bounds.left - 1);
+      expect(text.right).toBeLessThanOrEqual(bounds.right + 1);
+      expect(text.top).toBeGreaterThanOrEqual(bounds.top - 1);
+      expect(text.bottom).toBeLessThanOrEqual(bounds.bottom + 1);
+    }
+  }
+});
+
+test('initialized visuals keep sanitized static snapshots while one worker holds the slot', async () => {
+  const Base = globalThis.Worker;
+  let created = 0;
+  let terminated = 0;
+  class SpyWorker extends Base {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      created++;
+    }
+    terminate() {
+      terminated++;
+      super.terminate();
+    }
+  }
+  vi.stubGlobal('Worker', SpyWorker);
+  const states: Record<string, any> = {};
+  open = mountAnswer(
+    [visual('process', PROCESS, null, { caption: '요청 처리' }), visual('softmax', SOFTMAX, { temperature: 1 }, { caption: '온도' })],
+    { onvisualstate: (id, state) => (states[id] = state) },
+  );
+  const root = open.target;
+  await wait(() => expect(states.process).toEqual({ step: 0 }));
+  expect($(root, '[data-visual-id="process"] .vto-visual-snapshot')!.hasAttribute('hidden')).toBe(true);
+  await userEvent.click($(root, '[data-visual-id="softmax"] button.vto-visual-activate')!);
+  await wait(() => expect(states.softmax).toEqual({ temperature: 1 }));
+  const snapshot = $(root, '[data-visual-id="process"] .vto-visual-snapshot')!;
+  expect(snapshot.hasAttribute('hidden')).toBe(false);
+  expect(textOf(snapshot)).toContain('현재 단계: 1');
+  expect(snapshot.querySelector('button')).toBeNull();
+  expect(snapshot.querySelector('input')).toBeNull();
+  expect($(root, '[data-visual-id="process"] button[aria-label="다음 단계"]')).toBeNull();
+  expect($(root, '[data-visual-id="softmax"] input[type="range"]')).not.toBeNull();
+  expect(created).toBe(2);
+  expect(terminated).toBe(1);
+  await userEvent.click($(root, '[data-visual-id="process"] button.vto-visual-activate')!);
+  await wait(() => expect(textOf($(root, '[data-visual-id="process"]'))).toContain('현재 단계: 1'));
+  await wait(() => expect(textOf($(root, '[data-visual-id="softmax"] .vto-visual-snapshot'))).toContain('온도'));
+  expect($(root, '[data-visual-id="softmax"] .vto-visual-snapshot')!.hasAttribute('hidden')).toBe(false);
+  expect($(root, '[data-visual-id="softmax"] input[type="range"]')).toBeNull();
+  expect(created).toBe(3);
+  expect(terminated).toBe(2);
+  // A saved P26 state restores the view in a fresh mount.
+  await wait(() => expect($(root, '[data-visual-id="process"] button[aria-label="다음 단계"]')).not.toBeNull());
+  await userEvent.click($(root, '[data-visual-id="process"] button[aria-label="다음 단계"]')!);
+  await wait(() => expect(states.process.step).toBe(1));
+  open.close();
+  open = null;
+  open = mountAnswer([visual('process', PROCESS, null, { caption: '요청 처리' })], { visualStates: { process: { step: 1 } } });
+  await wait(() => expect(textOf(open!.target)).toContain('현재 단계: 2'));
+});
+
 test('prose loads bundled Korean faces and renders escaped Markdown in reading order', async () => {
   const start = performance.now();
   open = mountAnswer([{ kind: 'prose', text: [

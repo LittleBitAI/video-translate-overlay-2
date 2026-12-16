@@ -82,6 +82,92 @@ fn start_with_account(name: &str, account: bool) -> (u16, Arc<Core>) {
     (port, core)
 }
 
+/// A server whose Gemini stand-in answers the explanation stream endpoints.
+fn start_streaming(name: &str, endpoint: &str) -> (u16, Arc<Core>) {
+    let dir = std::env::temp_dir().join(format!("vto-web-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dist = dir.join("dist");
+    std::fs::create_dir_all(dist.join("assets")).unwrap();
+    std::fs::write(dist.join("index.html"), "<!doctype html><title>screens</title>").unwrap();
+    let svc = Services {
+        keystore: Box::new(Mem(Mutex::new(Some("AIza".to_string() + &"v".repeat(35))))),
+        browser: Box::new(Nothing),
+        notifier: Box::new(Nothing),
+        transcriber: Box::new(Nothing),
+        extractor: Box::new(Nothing),
+    };
+    let core = Core::open(Config { data_dir: dir.join("data"), gemini_base_url: endpoint.into(), allow_loopback_media: false }, svc).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let served = core.clone();
+    std::thread::spawn(move || serve(listener, served, dist));
+    (port, core)
+}
+
+fn sse_events(body: &str) -> Vec<Value> {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter_map(|data| serde_json::from_str::<Value>(data).ok())
+        .collect()
+}
+
+/// A ready one-sentence video in the unsupported-account library web tests use.
+fn ready_video(core: &Core) -> (String, String) {
+    let page = "https://lectures.example.org/streaming-sse";
+    let key = crate::api::video_key(&url::Url::parse(page).unwrap());
+    core.store.create_job_with_consent("sse-job", &key, page, "other", "Streaming lecture", 60_000, None, "m", None).unwrap();
+    core.store.save_region("sse-job", &key, 0, &[(0, 900, "Attention is a weighted sum.".into())], None).unwrap();
+    core.store.set_language(&key, "en").unwrap();
+    core.store.set_terms(&key, "[]").unwrap();
+    core.store.set_translations("sse-job", &[(0, "어텐션은 가중합입니다.".into())]).unwrap();
+    core.store.finish("sse-job").unwrap();
+    let digest = crate::explanation::subtitle_version_digest(&core.store.cues(&key).unwrap());
+    (key, digest)
+}
+
+#[test]
+fn vto_web_streams_explanations_as_sse_and_keeps_the_json_result() {
+    let endpoint = crate::explanation::stream_tests::local_provider(|call| crate::explanation::stream_tests::standard_reply(&call));
+    let (port, core) = start_streaming("explain-sse", &endpoint);
+    let (key, digest) = ready_video(&core);
+    let (status, ctype, body) = ask(port, "POST", &format!("/videos/{key}/explanations?stream=1"), Some(json!({
+        "subtitle_version_digest": digest, "cue_seq": 0, "start_utf16": 0, "end_utf16": 3, "submission_id": "sse-initial",
+    })), "");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(ctype, "text/event-stream; charset=utf-8");
+    let events = sse_events(&body);
+    let position = |predicate: &dyn Fn(&Value) -> bool| events.iter().position(predicate).expect("a missing SSE event");
+    let first = position(&|e| e["type"] == "prose_delta" && e["block"] == 0);
+    let end = position(&|e| e["type"] == "prose_end" && e["block"] == 0);
+    let loading = position(&|e| e["type"] == "diagram_loading" && e["slot"] == 0);
+    let ready_at = position(&|e| e["type"] == "block_ready" && e["slot"] == 0);
+    let after = position(&|e| e["type"] == "prose_delta" && e["block"] == 1);
+    assert!(first < end && end < loading && loading < ready_at && ready_at < after, "{events:?}");
+    assert_eq!(events.last().unwrap()["type"], "result");
+    let result = &events.last().unwrap()["body"];
+    assert_eq!(events.last().unwrap()["status"], 200);
+    let conversation = result["conversation"]["id"].as_str().expect("conversation id").to_string();
+    let blocks = result["turns"][0]["blocks"]["blocks"].as_array().unwrap();
+    assert_eq!(blocks.iter().map(|b| b["kind"].as_str().unwrap()).collect::<Vec<_>>(), vec!["prose", "diagram", "prose"]);
+    assert_eq!(blocks[1]["layout"], "flow");
+
+    let (follow_status, follow_type, follow_body) = ask(port, "POST", &format!("/explanations/{conversation}/turns?stream=1"), Some(json!({
+        "message": "다른 그림으로 비교해 주세요.", "submission_id": "sse-follow",
+    })), "");
+    assert_eq!(follow_status, 200, "{follow_body}");
+    assert_eq!(follow_type, "text/event-stream; charset=utf-8");
+    let follow = sse_events(&follow_body);
+    assert!(follow.iter().any(|e| e["type"] == "block_ready" && e["block"]["layout"] == "compare"), "{follow:?}");
+    let result = &follow.last().unwrap()["body"];
+    assert_eq!(follow.last().unwrap()["type"], "result");
+    assert_eq!(follow.last().unwrap()["status"], 200);
+    assert_eq!(result["turns"].as_array().unwrap().len(), 2);
+    assert_eq!(result["turns"][1]["blocks"]["blocks"][1]["layout"], "compare");
+    let stored = json(port, "GET", &format!("/explanations/{conversation}"), None);
+    assert_eq!(stored.0, 200);
+    assert_eq!(stored.1["turns"].as_array().unwrap().len(), 2);
+}
+
 #[test]
 fn browser_http_cannot_start_or_end_a_native_google_session() {
     let port = start("google-account");

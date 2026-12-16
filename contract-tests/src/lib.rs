@@ -575,32 +575,142 @@ fn replace_ci(hay: &str, needle: &str, with: &str) -> String {
 const VISUAL_PROGRAM: &str = "function init(input) { return {state: {step: input.step || 0}, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + (input.step || 0)}}; }\
  function update(state, event) { const next = {step: state.step + (event === 'next' ? 1 : 0)}; return {state: next, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + next.step, on: {click: 'next'}}}; }";
 
-/// The fake explanation answer. It quotes the selected wording on the first
-/// answer and the question on a follow-up, so tests can read the request's
-/// effect from the stored turn; a visual carries its program and initial state.
-fn explanation_reply(o: &Value, opts: GeminiOptions) -> String {
+fn class_for_concept(concept: &str) -> &'static str {
+    if concept.contains("정의") || concept.contains("없음") {
+        "none"
+    } else if concept.contains("비교") {
+        "compare"
+    } else if concept.contains("행렬") {
+        "matrix"
+    } else if concept.contains("곡선") || concept.contains("확장") {
+        "plot"
+    } else if concept.contains("막대") || concept.contains("크기") {
+        "bars"
+    } else if concept.contains("조작") || concept.contains("시각") {
+        "visual"
+    } else {
+        "flow"
+    }
+}
+
+fn criterion_key(criteria: &serde_json::Map<String, Value>, class: &str) -> String {
+    criteria
+        .iter()
+        .find(|(_, value)| {
+            let text = value.as_str().unwrap_or("");
+            match class {
+                "none" => text.starts_with("No diagram"),
+                "flow" => text.contains("fixed order"),
+                "compare" => text.contains("alternatives"),
+                "matrix" => text.contains("grid of values"),
+                "plot" => text.contains("numeric quantity"),
+                "bars" => text.contains("separate amounts"),
+                _ => text.contains("reader changes"),
+            }
+        })
+        .map(|(key, _)| key.clone())
+        .unwrap_or_else(|| "opt_a".to_string())
+}
+
+/// What the fake router answers for a slot, with its fixed usage.
+fn decision_reply(body: &Value) -> Value {
+    let input = body["input"].as_str().and_then(|t| serde_json::from_str::<Value>(t).ok()).unwrap_or(Value::Null);
+    let class = class_for_concept(input["concept"].as_str().unwrap_or(""));
+    let criteria = body["questions"]["diagram"]["criteria"].as_object().cloned().unwrap_or_default();
+    let key = criterion_key(&criteria, class);
+    let mut probabilities = serde_json::Map::new();
+    for option in ["opt_a", "opt_b", "opt_c", "opt_d", "opt_e", "opt_f", "opt_g"] {
+        probabilities.insert(option.to_string(), json!(if option == key { 0.9 } else { 0.01 }));
+    }
+    json!({
+        "answers": {"diagram": {"type": "choice", "choice": key, "probabilities": probabilities, "confidence": 0.9}},
+        "usage": {"total_input_tokens": 320, "input_tokens_by_modality": [{"modality": "text", "tokens": 320}],
+                  "total_output_tokens": 0, "total_tokens": 320}
+    })
+}
+
+/// The streamed answer: prose with diagram slots the app routes and fills.
+fn explanation_stream_reply(o: &Value, opts: GeminiOptions) -> String {
     let selected = o["passage"]["selected_ko"].as_str().unwrap_or("");
     let question = o["question"].as_str();
-    let prose = match question {
-        Some(question) => format!("이어지는 질문에 답합니다: {question}"),
-        None => format!("선택한 표현은 {selected}이며, 강의의 문장 안에서 그 원인과 결과를 설명합니다."),
-    };
-    let visual = json!({
-        "kind": "visual", "id": "diagram", "caption": "단계 그림", "fallback": "단계를 글로 설명합니다.",
-        "program": VISUAL_PROGRAM, "initial_state": {"step": 0},
-    });
-    let diagram = json!({"kind":"diagram","id":"stages","layout":"sequence","caption":"단계",
-        "nodes":[{"id":"a","label":"입력"},{"id":"b","label":"출력"}],
-        "steps":[{"note":"입력","active":["a"]},{"note":"출력","active":["b"]}]});
-    let blocks = vec![json!({"kind": "prose", "text": prose}), visual, diagram];
-    match opts.explanation_fault {
-        // The first answer passes; a follow-up breaks the envelope, so the
-        // earlier answer must stay and the billed follow-up is still metered.
-        Some("followup_bad_envelope") if question.is_some() => json!({"version": 3, "blocks": []}).to_string(),
-        Some("followup_bad_envelope") => json!({"version": 1, "blocks": blocks}).to_string(),
-        Some(other) => panic!("unknown explanation fault {other}"),
-        None => json!({"version": 1, "blocks": blocks}).to_string(),
+    if let Some(question) = question {
+        if opts.explanation_fault == Some("followup_bad_envelope") {
+            return json!({"version": 3, "blocks": []}).to_string();
+        }
+        return json!({"version": 1, "blocks": [
+            {"kind": "prose", "text": format!("이어지는 질문에 답합니다: {question}")}
+        ]}).to_string();
     }
+    json!({"version": 1, "blocks": [
+        {"kind": "prose", "text": format!("선택한 표현은 {selected}이며, 강의의 문장 안에서 그 원인과 결과를 설명합니다.")},
+        {"kind": "diagram_slot", "id": "diagram", "caption": "단계 그림", "concept": "조작 시각", "sentence": "슬라이더로 값을 바꿉니다."},
+        {"kind": "diagram_slot", "id": "stages", "caption": "단계", "concept": "단계 흐름", "sentence": "입력이 단계를 지나 출력이 됩니다."}
+    ]}).to_string()
+}
+
+/// The block a targeted diagram or visual sub-call answers.
+fn made_block(o: &Value, visual: bool) -> Value {
+    let id = o["slot"]["id"].as_str().unwrap_or("d1");
+    let caption = o["slot"]["caption"].as_str().unwrap_or("그림");
+    if visual {
+        return json!({"kind": "visual", "id": id, "caption": caption,
+            "fallback": "그림을 표시하지 못했습니다.", "program": VISUAL_PROGRAM, "initial_state": {"step": 0}});
+    }
+    match o["layout"].as_str().unwrap_or("flow") {
+        "sequence" => json!({"kind":"diagram","id":id,"caption":caption,"layout":"sequence",
+            "nodes":[{"id":"a","label":"입력"},{"id":"b","label":"출력"}]}),
+        "bars" => json!({"kind":"diagram","id":id,"caption":caption,"layout":"bars",
+            "nodes":[{"id":"a","label":"첫째","value":10},{"id":"b","label":"둘째","value":40}]}),
+        "compare" => json!({"kind":"diagram","id":id,"caption":caption,"layout":"compare",
+            "nodes":[{"id":"a","label":"방식 A"},{"id":"b","label":"방식 B"}],
+            "attributes":[{"label":"속도","values":{"a":"빠름","b":"느림"}}]}),
+        "matrix" => json!({"kind":"diagram","id":id,"caption":caption,"layout":"matrix",
+            "nodes":[{"id":"r1","label":"행 1"},{"id":"r2","label":"행 2"}],
+            "columns":[{"id":"c1","label":"열 1"},{"id":"c2","label":"열 2"}],
+            "cells":[{"row":"r1","column":"c1","value":1},{"row":"r1","column":"c2","value":2},
+                     {"row":"r2","column":"c1","value":3},{"row":"r2","column":"c2","value":4}]}),
+        "plot" => json!({"kind":"diagram","id":id,"caption":caption,"layout":"plot",
+            "axes":{"x":{"label":"크기","min":0,"max":10},"y":{"label":"값","min":0,"max":1}},
+            "nodes":[{"id":"p1","label":"1","x":1,"value":0.2},{"id":"p2","label":"10","x":10,"value":0.8}]}),
+        _ => json!({"kind":"diagram","id":id,"caption":caption,"layout":"flow",
+            "nodes":[{"id":"a","label":"입력"},{"id":"b","label":"처리","tone":"accent"}],
+            "edges":[{"from":"a","to":"b"}],
+            "steps":[{"note":"입력","active":["a"]},{"note":"처리","active":["b"],"values":{"b":0.9}}]}),
+    }
+}
+
+fn explanation_usage_event(prompt: u64, candidates: u64, thoughts: u64, mode: Option<&str>) -> Option<Value> {
+    match mode {
+        Some("missing") => None,
+        Some("partial") => Some(json!({"promptTokenCount": prompt})),
+        _ => Some(json!({
+            "promptTokenCount": prompt,
+            "candidatesTokenCount": candidates,
+            "thoughtsTokenCount": thoughts,
+            "totalTokenCount": prompt + candidates + thoughts
+        })),
+    }
+}
+
+fn sse_reply(text: &str, prompt: u64, candidates: u64, thoughts: u64, mode: Option<&str>) -> HttpResponse {
+    let chars: Vec<char> = text.chars().collect();
+    let pieces = 4usize;
+    let size = chars.len().div_ceil(pieces).max(1);
+    let chunks: Vec<String> = chars.chunks(size).map(|c| c.iter().collect()).collect();
+    let mut out = String::new();
+    for (index, piece) in chunks.iter().enumerate() {
+        let last = index + 1 == chunks.len();
+        let mut event = json!({"candidates": [{"content": {"role": "model", "parts": [{"text": piece}]}}]});
+        if last {
+            if let Some(usage) = explanation_usage_event(prompt, candidates, thoughts, mode) {
+                event["usageMetadata"] = usage;
+            }
+        }
+        out.push_str("data: ");
+        out.push_str(&event.to_string());
+        out.push_str("\n\n");
+    }
+    HttpResponse::new(200, "text/event-stream", out.into_bytes())
 }
 
 fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCall>>) -> HttpResponse {
@@ -626,12 +736,23 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
         prompt_tokens: 0,
         output_tokens: 0,
     };
-    if req.method != "POST" || !path.contains(":generateContent") {
+    let streaming = path.contains(":streamGenerateContent");
+    let decisions = path.contains("/v1beta/decisions");
+    if req.method != "POST" || !(path.contains(":generateContent") || streaming || decisions) {
         log.lock().unwrap().push(call);
         let name = format!("models/{}", model.unwrap_or_else(|| MODEL.into()));
         return HttpResponse::json(200, &json!({"name": name, "models": [{"name": format!("models/{MODEL}")}]}));
     }
     let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+    if decisions {
+        let input = body["input"].as_str().and_then(|t| serde_json::from_str::<Value>(t).ok()).unwrap_or(Value::Null);
+        let reply = decision_reply(&body);
+        call.model = Some("gemini-decision-2".into());
+        call.order = Some(input);
+        call.prompt_tokens = 320;
+        log.lock().unwrap().push(call);
+        return HttpResponse::json(200, &reply);
+    }
     let texts = |v: &Value| -> Vec<String> {
         let mut out = Vec::new();
         let contents = v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
@@ -706,7 +827,9 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
             };
             json!({ "segments": segs }).to_string()
         }
-        (Some("explain" | "explain_followup"), Some(o)) => explanation_reply(o, opts),
+        (Some("make_diagram"), Some(o)) => made_block(o, false).to_string(),
+        (Some("make_visual"), Some(o)) => made_block(o, true).to_string(),
+        (Some("explain" | "explain_followup"), Some(o)) => explanation_stream_reply(o, opts),
         (Some("summary"), Some(o)) => {
             let all = o["transcript"].to_string();
             let topics: Vec<&str> = TERMS.iter().filter(|(src, _, _)| find_ci(&all, src).is_some()).map(|(src, _, _)| *src).collect();
@@ -736,7 +859,7 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
         let c = reply_text.chars().count().div_ceil(3) as u64;
         (p, c, c.div_ceil(10))
     };
-    call.task = task;
+    call.task = task.clone();
     call.order = order;
     call.generation_config = body["generationConfig"].clone();
     call.system = system.join("\n");
@@ -745,6 +868,9 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
     let explanation = call.task.as_deref().is_some_and(|t| t == "explain" || t == "explain_followup");
     guard.push(call);
     drop(guard);
+    if streaming && explanation {
+        return sse_reply(&reply_text, prompt, candidates, thoughts, opts.explanation_usage);
+    }
     let mut reply = json!({
         "candidates": [{"content": {"role": "model", "parts": [{"text": reply_text}]}, "finishReason": "STOP", "index": 0}],
         "modelVersion": model.unwrap_or_default()

@@ -117,7 +117,7 @@ test('Softmax supports 0.1 to 5 and matches an independent stable softmax within
     return exponentials.map((value) => value / sum);
   };
   const shown = () =>
-    $$(root, '[data-visual-id="softmax"] svg text')
+    $$(root, '[data-visual-id="softmax"] .vto-visual-stage svg text')
       .map((el) => textOf(el))
       .filter((value) => /^\d/.test(value))
       .map(Number);

@@ -1,0 +1,214 @@
+{
+  "combined_cap_usd": 1.0,
+  "combined_settled_usd": 0.10434690000000002,
+  "model": "gemini-3.8-flash",
+  "router": "gemini-decision-2",
+  "turns": [
+    {
+      "blocks": [
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": "d1",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        }
+      ],
+      "concept": "멀티 헤드 잠재 어텐션",
+      "cost_krw": 16.5747325,
+      "elapsed_ms": 17220,
+      "first_prose_ms": 13824,
+      "id": "stream-mla-initial",
+      "input_tokens": 5516,
+      "last_prose_ms": 17220,
+      "output_tokens": 2252,
+      "pauses": [
+        {
+          "id": "d1",
+          "pause_ms": 2783,
+          "slot": 0
+        },
+        {
+          "id": "d2",
+          "pause_ms": 313,
+          "slot": 1
+        },
+        {
+          "id": "d3",
+          "pause_ms": 295,
+          "slot": 2
+        }
+      ],
+      "prose_deltas": 16,
+      "routed": [
+        {
+          "id": "d1",
+          "kind": "diagram",
+          "layout": "plot"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": "scale-and-loss",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": "task-accuracy-threshold",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": "emergent-property-jump",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        }
+      ],
+      "concept": "창발적 속성",
+      "cost_krw": 23.67212,
+      "elapsed_ms": 28693,
+      "first_prose_ms": 14987,
+      "id": "stream-emergent-initial",
+      "input_tokens": 7396,
+      "last_prose_ms": 28693,
+      "output_tokens": 3183,
+      "pauses": [
+        {
+          "id": "scale-and-loss",
+          "pause_ms": 4016,
+          "slot": 0
+        },
+        {
+          "id": "task-accuracy-threshold",
+          "pause_ms": 5287,
+          "slot": 1
+        },
+        {
+          "id": "emergent-property-jump",
+          "pause_ms": 4402,
+          "slot": 2
+        }
+      ],
+      "prose_deltas": 17,
+      "routed": [
+        {
+          "id": "scale-and-loss",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": "task-accuracy-threshold",
+          "kind": "diagram",
+          "layout": "plot"
+        },
+        {
+          "id": "emergent-property-jump",
+          "kind": "diagram",
+          "layout": "plot"
+        }
+      ]
+    },
+    {
+      "blocks": [
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        },
+        {
+          "id": "slot-mla-pipeline",
+          "kind": "diagram",
+          "layout": "flow"
+        },
+        {
+          "id": null,
+          "kind": "prose",
+          "layout": null
+        }
+      ],
+      "concept": "멀티 헤드 잠재 어텐션 다시 그리기",
+      "cost_krw": 21.8978275,
+      "elapsed_ms": 23625,
+      "first_prose_ms": 18742,
+      "id": "stream-mla-followup",
+      "input_tokens": 6275,
+      "last_prose_ms": 23624,
+      "output_tokens": 3075,
+      "pauses": [
+        {
+          "id": "slot-mha-cache",
+          "pause_ms": 290,
+          "slot": 0
+        },
+        {
+          "id": "slot-latent-compression",
+          "pause_ms": 278,
+          "slot": 1
+        },
+        {
+          "id": "slot-mla-pipeline",
+          "pause_ms": 3920,
+          "slot": 2
+        }
+      ],
+      "prose_deltas": 16,
+      "routed": [
+        {
+          "id": "slot-mla-pipeline",
+          "kind": "diagram",
+          "layout": "flow"
+        }
+      ]
+    }
+  ]
+}

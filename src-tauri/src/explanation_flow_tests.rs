@@ -2,22 +2,19 @@
 //! paid explanation call is out: the fake Gemini holds its reply until the
 //! test has signed out, and the reply must land in the account that paid.
 
+use super::stream_tests::{local_provider, standard_reply};
 use crate::account::tests::signed_in_manager;
 use crate::api::{library_request, video_key};
-use crate::pipeline::worker_tests::{idle_core, local_gemini};
+use crate::pipeline::worker_tests::idle_core;
 use crate::store::Store;
 use crate::Core;
 use serde_json::{json, Value};
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex};
 
 const PAGE: &str = "https://lectures.example.org/explanation-flow";
 
 fn key() -> String {
     video_key(&url::Url::parse(PAGE).unwrap())
-}
-
-fn reply() -> Value {
-    json!({"version": 1, "blocks": [{"kind": "prose", "text": "선택한 표현의 원인과 결과를 설명합니다."}]})
 }
 
 fn temp() -> std::path::PathBuf {
@@ -34,10 +31,13 @@ fn temp() -> std::path::PathBuf {
 fn core(dir: &std::path::Path) -> (Core, mpsc::Receiver<()>, mpsc::Sender<()>) {
     let (arrived, called) = mpsc::channel();
     let (go, wait) = mpsc::channel::<()>();
-    let gemini = local_gemini(move |_| {
-        arrived.send(()).unwrap();
-        wait.recv().unwrap();
-        (200, reply(), 1000)
+    let wait = Mutex::new(wait);
+    let gemini = local_provider(move |call| {
+        if call.path.contains(":streamGenerateContent") {
+            arrived.send(()).unwrap();
+            let _ = wait.lock().unwrap().recv();
+        }
+        standard_reply(&call)
     });
     let mut core = idle_core(dir, &gemini);
     core.account = signed_in_manager(dir, "explanation-one");
@@ -102,9 +102,12 @@ fn signing_out_during_the_call_keeps_the_answer_in_the_account_that_paid() {
     let id = conversations[0]["id"].as_str().unwrap();
     let view = library_request(&core, Some(back), "get_explanation", &json!({"conversation_id":id})).unwrap();
     assert_eq!(view["turns"].as_array().unwrap().len(), 1, "{view}");
-    assert_eq!(view["turns"][0]["blocks"]["blocks"][0]["text"], "선택한 표현의 원인과 결과를 설명합니다.");
+    assert_eq!(view["turns"][0]["blocks"]["blocks"][0]["kind"], "prose");
+    assert_eq!(view["turns"][0]["blocks"]["blocks"][1]["kind"], "diagram");
     let attempt = &view["attempts"][0];
-    assert_eq!((attempt["state"].as_str(), attempt["input_amount"].as_i64()), (Some("succeeded"), Some(1000)), "{attempt}");
+    // Main 1200/220, decision 500/0, diagram 800/150.
+    assert_eq!((attempt["state"].as_str(), attempt["input_amount"].as_i64()), (Some("succeeded"), Some(2500)), "{attempt}");
+    assert_eq!(attempt["output_amount"].as_i64(), Some(370), "{attempt}");
     assert!(attempt["cost_krw"].as_f64().unwrap() > 0.0, "{attempt}");
     let job = library_request(&core, Some(back), "get_job", &json!({"page_url":PAGE})).unwrap();
     assert_eq!(job["explanation_cost_krw"], attempt["cost_krw"], "{job}");

@@ -71,7 +71,7 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { cueIndexAtOrBefore, findCue, type Cue } from '../overlay/index';
   import { videoArea, SUBTITLE_SIZE, SUBTITLE_TEXT } from '../overlay/geometry';
-  import { request, won } from './api';
+  import { request, streamRequest, won } from './api';
   import Link from './Link.svelte';
   import { go } from './router.svelte';
   import Explainer from './explainer/Explainer.svelte';
@@ -400,6 +400,7 @@
 
   const host: ExplainerHost = {
     request,
+    stream: streamRequest,
     videoKey: () => videoKey ?? null,
     digest: () => handoff?.subtitle_version_digest ?? digest,
     currentCue: () => (cue ?? null),

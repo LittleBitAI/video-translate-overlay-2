@@ -417,6 +417,7 @@
   "docs/evidence/subtitle-clipping/README.md",
   "docs/evidence/subtitle-explainer-reader/README.md",
   "docs/evidence/subtitle-explainer/diagrams/README.md",
+  "docs/evidence/subtitle-explainer/streaming-diagrams/README.md",
   "docs/evidence/subtitle-explainer/typography-selection/README.md",
   "docs/evidence/visual-runtime/README.md",
   "docs/evidence/watch-stage/README.md",
@@ -433,10 +434,10 @@
   "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 65,
+  "docs": 66,
   "linked": 36,
   "read": 3,
-  "orphans": 26,
+  "orphans": 27,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6

@@ -562,6 +562,18 @@ pub fn require_ticket(core: &Core, generation: Option<u64>) -> Result<(), ApiErr
 
 /// Native screen and overlay requests bind to the generation displayed when the action began.
 pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args: &Value) -> ApiResult {
+    library_request_stream(core, generation, command, args, None)
+}
+
+/// As [`library_request`], with an explanation's streamed events delivered to
+/// `stream` while its answer is generated.
+pub fn library_request_stream(
+    core: &Core,
+    generation: Option<u64>,
+    command: &str,
+    args: &Value,
+    stream: Option<&(dyn Fn(Value) + Send + Sync)>,
+) -> ApiResult {
     require_ticket(core, generation)?;
     let library = core.library(generation)?;
     let s = |key: &str| args[key].as_str().unwrap_or_default();
@@ -587,11 +599,11 @@ pub fn library_request(core: &Core, generation: Option<u64>, command: &str, args
         "tokenize_subtitle" => crate::morphology::tokenize(s("text")),
         "video_explanations" => match s("explanation_action") {
             "get" => crate::explanation::list(&library, s("video_key")),
-            "create" => crate::explanation::create(&library, s("video_key"), args),
+            "create" => crate::explanation::create(&library, s("video_key"), args, stream),
             _ => Err(err(400, "bad_explanation", "지원하지 않는 설명 요청입니다.")),
         },
         "get_explanation" => crate::explanation::get(&library, s("conversation_id")),
-        "create_explanation_turn" => crate::explanation::turn(&library, s("conversation_id"), args),
+        "create_explanation_turn" => crate::explanation::turn(&library, s("conversation_id"), args, stream),
         "save_explanation_visual_state" => crate::explanation::visual_state(&library, s("conversation_id"), args),
         _ => Err(err(404, "no_route", "지원하지 않는 보관함 요청입니다.")),
     }?;

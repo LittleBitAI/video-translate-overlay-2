@@ -317,15 +317,17 @@ pub async fn tokenize_subtitle(core: Shared<'_>, text: String, account_generatio
 /// P23: a video's explanation conversations (`get`), or a new explanation of a
 /// selected Korean range (`create`). Local screens only: it spends the key on create.
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn video_explanations(
-    core: Shared<'_>, video_key: String, explanation_action: String, account_generation: Option<u64>,
+pub async fn video_explanations<R: Runtime>(
+    core: Shared<'_>, webview: tauri::Webview<R>, video_key: String, explanation_action: String, account_generation: Option<u64>,
     subtitle_version_digest: Option<String>, cue_seq: Option<i64>, start_utf16: Option<i64>, end_utf16: Option<i64>, submission_id: Option<String>,
+    stream_channel: Option<String>,
 ) -> ApiResult {
     let core = core.inner().clone();
-    blocking(move || api::library_request(&core, account_generation, "video_explanations", &json!({
+    let sink = stream_sink(&webview, stream_channel.as_deref());
+    blocking(move || api::library_request_stream(&core, account_generation, "video_explanations", &json!({
         "video_key": video_key, "explanation_action": explanation_action, "subtitle_version_digest": subtitle_version_digest,
         "cue_seq": cue_seq, "start_utf16": start_utf16, "end_utf16": end_utf16, "submission_id": submission_id,
-    }))).await
+    }), sink.as_deref())).await
 }
 
 /// P24: a stored explanation conversation, with no model call. Local screens only.
@@ -337,11 +339,39 @@ pub async fn get_explanation(core: Shared<'_>, conversation_id: String, account_
 
 /// P25: one contextual follow-up (`message`, `submission_id`). Local screens only: it spends the key.
 #[tauri::command(async, rename_all = "snake_case")]
-pub async fn create_explanation_turn(core: Shared<'_>, conversation_id: String, message: String, submission_id: String, account_generation: Option<u64>) -> ApiResult {
+pub async fn create_explanation_turn<R: Runtime>(
+    core: Shared<'_>, webview: tauri::Webview<R>, conversation_id: String, message: String, submission_id: String,
+    account_generation: Option<u64>, stream_channel: Option<String>,
+) -> ApiResult {
     let core = core.inner().clone();
-    blocking(move || api::library_request(&core, account_generation, "create_explanation_turn", &json!({
+    let sink = stream_sink(&webview, stream_channel.as_deref());
+    blocking(move || api::library_request_stream(&core, account_generation, "create_explanation_turn", &json!({
         "conversation_id": conversation_id, "message": message, "submission_id": submission_id,
-    }))).await
+    }), sink.as_deref())).await
+}
+
+/// A reader's stream channel on the invoking webview. Messages are JSON event
+/// objects; a large payload is split into small chunks so the channel stays on
+/// its direct delivery path and the reader reassembles the original event.
+fn stream_sink<R: Runtime>(webview: &tauri::Webview<R>, raw: Option<&str>) -> Option<Box<dyn Fn(Value) + Send + Sync>> {
+    use std::str::FromStr;
+    let id = tauri::ipc::JavaScriptChannelId::from_str(raw?).ok()?;
+    let channel: tauri::ipc::Channel<Value> = id.channel_on(webview.clone());
+    Some(Box::new(move |event: Value| {
+        let text = event.to_string();
+        if text.len() < 6_000 {
+            if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                let _ = channel.send(value);
+            }
+            return;
+        }
+        let chars: Vec<char> = text.chars().collect();
+        let total = chars.len().div_ceil(2_000);
+        for (i, part) in chars.chunks(2_000).enumerate() {
+            let data: String = part.iter().collect();
+            let _ = channel.send(json!({"$chunk": true, "i": i, "of": total, "data": data}));
+        }
+    }))
 }
 
 /// P26: the reader's bounded interaction state for a conversation. Local screens only; no model call.

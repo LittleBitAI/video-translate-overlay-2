@@ -432,6 +432,23 @@ impl Cost {
         }
         Some(total)
     }
+
+    /// The summed input and output tokens of the dispatched calls when every
+    /// one reported its usage; `None` when any of them omitted it.
+    pub fn usage(&self) -> Option<Usage> {
+        let mut total = Usage { input: 0, output: 0 };
+        if self.decision_called {
+            let usage = self.decision?;
+            total.input = total.input.checked_add(usage.input)?;
+            total.output = total.output.checked_add(usage.output)?;
+        }
+        if self.translation_called {
+            let usage = self.translation?;
+            total.input = total.input.checked_add(usage.input)?;
+            total.output = total.output.checked_add(usage.output)?;
+        }
+        Some(total)
+    }
 }
 
 /// A routed answer: the chosen class, the reported confidence, the English
@@ -667,6 +684,16 @@ pub fn route(base_url: &str, api_key: &str, slice: &ConceptSlice, language: Rout
             Err(RouteError::Invalid { detail: why, cost })
         }
     }
+}
+
+/// Routes one explanation diagram slot with the recorded default language
+/// policy and the canonical option order. The concept and sentence are filtered
+/// to the slice limits; an empty concept is refused before any call.
+pub fn route_diagram(base_url: &str, api_key: &str, title: &str, concept: &str, sentence: &str) -> Result<Routed, RouteError> {
+    let Some(slice) = concept_slice(title, concept, sentence) else {
+        return Err(RouteError::Invalid { detail: "the concept wording is empty".into(), cost: Cost::default() });
+    };
+    route(base_url, api_key, &slice, DEFAULT_LANGUAGE_MODE, &OptionOrder::canonical())
 }
 
 #[cfg(test)]
