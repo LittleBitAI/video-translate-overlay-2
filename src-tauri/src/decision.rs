@@ -483,15 +483,40 @@ enum CallError {
     Unavailable { detail: String, usage: Option<Usage> },
 }
 
+/// Whether a key can travel in the `x-goog-api-key` header: non-blank and free
+/// of control characters (a CR or LF in the value would add header lines to
+/// the request). Anything else is refused before a request is sent.
+fn usable_key(key: &str) -> bool {
+    !key.trim().is_empty() && !key.chars().any(char::is_control)
+}
+
+/// A request refused before dispatch: no provider call was made, so its charge
+/// is a known zero, not unknown.
+fn refused_key() -> RouteError {
+    RouteError::Key { detail: "the API key is empty or holds control characters".into(), cost: Cost::default() }
+}
+
+/// Redacts the key from a detail that may echo it. An empty key is not
+/// replaced (replacing an empty pattern would insert `[redacted]` at every
+/// character boundary); `crate::redact` still scrubs the `AIza…` shape and
+/// `x-goog-api-key` lines.
+fn redacted(detail: String, key: &str) -> String {
+    if key.is_empty() {
+        crate::redact(&detail)
+    } else {
+        crate::redact(&detail.replace(key, "[redacted]"))
+    }
+}
+
 fn provider_detail(status: u16, bytes: &[u8], key: &str) -> String {
     let v: Value = serde_json::from_slice(bytes).unwrap_or_default();
     let e = &v["error"];
     let detail = format!("HTTP {status} status={} message={}", e["status"].as_str().unwrap_or("unknown"), e["message"].as_str().unwrap_or("unreadable error body"));
-    crate::redact(&detail.replace(key, "[redacted]"))
+    redacted(detail, key)
 }
 
 fn transport_detail(error: http::HttpError, key: &str) -> String {
-    crate::redact(&error.0.replace(key, "[redacted]"))
+    redacted(error.0, key)
 }
 
 fn failure(status: u16, bytes: &[u8], key: &str, usage: Option<Usage>) -> CallError {
@@ -582,8 +607,12 @@ fn wrapped(mut cost: Cost, error: CallError) -> RouteError {
 }
 
 /// The KO->EN bridge alone: one `gemini-3.1-flash-lite` call turns the Korean
-/// slice into the English slice, with what it billed.
+/// slice into the English slice, with what it billed. A blank key or one with
+/// control characters is refused before any request is sent.
 pub fn translate_slice(base_url: &str, api_key: &str, slice: &ConceptSlice) -> Result<(ConceptSlice, Cost), RouteError> {
+    if !usable_key(api_key) {
+        return Err(refused_key());
+    }
     let mut cost = Cost::default();
     match call_translation(base_url, api_key, &translation_order(slice)) {
         Ok(called) => {
@@ -608,8 +637,12 @@ pub fn translate_slice(base_url: &str, api_key: &str, slice: &ConceptSlice) -> R
 }
 
 /// Routes a concept slice: optionally through the KO->EN bridge, then one
-/// `gemini-decision-2` choice question in the given option order.
+/// `gemini-decision-2` choice question in the given option order. A blank key
+/// or one with control characters is refused before any request is sent.
 pub fn route(base_url: &str, api_key: &str, slice: &ConceptSlice, language: RoutingLanguage, order: &OptionOrder) -> Result<Routed, RouteError> {
+    if !usable_key(api_key) {
+        return Err(refused_key());
+    }
     let (routed_slice, translated, mut cost) = match language {
         RoutingLanguage::DirectKorean => (slice.clone(), None, Cost::default()),
         RoutingLanguage::TranslateToEnglish => match translate_slice(base_url, api_key, slice) {

@@ -460,6 +460,17 @@ fn save_ledger(path: &Path, value: &Value) {
     fs::rename(&tmp, path).expect("replace the ledger");
 }
 
+/// The shared ledger lock: `explanation_live_tests.rs` takes the same file, so
+/// two ignored live checks never read or write the ledger at once.
+const LEDGER_LOCK: &str = "../target/explanation-budget.lock";
+
+/// Takes the exclusive lock on the shared budget ledger, or names its holder.
+fn ledger_lock(path: &str) -> Result<fs::File, String> {
+    let file = fs::File::create(path).map_err(|e| format!("the budget lock {path}: {e}"))?;
+    file.try_lock().map_err(|e| format!("the shared budget lock {path} is held by another live check: {e}"))?;
+    Ok(file)
+}
+
 /// The shared ledger plus this task's caps: every paid call reserves its worst
 /// case before dispatch and settles from the reported usage after it.
 struct Budget {
@@ -469,10 +480,14 @@ struct Budget {
     settled: f64,
     /// `remaining_usd` before the reservation now held, if any.
     remaining_before: Option<f64>,
+    /// Held for the whole run so a concurrent live check cannot write the
+    /// ledger; dropped last.
+    _lock: fs::File,
 }
 
 impl Budget {
-    fn load(path: &str) -> Budget {
+    fn load(path: &str, lock_path: &str) -> Budget {
+        let lock = ledger_lock(lock_path).unwrap_or_else(|why| panic!("{why}"));
         let path = PathBuf::from(path);
         let mut value: Value = serde_json::from_slice(&fs::read(&path).expect("the shared ledger")).expect("ledger JSON");
         assert_eq!(value["authorization_usd"], 5, "the shared authorization");
@@ -493,41 +508,72 @@ impl Budget {
         assert_eq!(task["benchmark_cap_usd"], BENCHMARK_CAP_USD);
         assert_eq!(task["attempts"], 0, "the decision-routing benchmark already ran against this ledger; its recorded evidence is final and a second run would spend the cap again");
         let settled = task["settled_usd"].as_f64().expect("task settled_usd");
-        Budget { path, value, settled, remaining_before: None }
+        Budget { path, value, settled, remaining_before: None, _lock: lock }
     }
 
     fn save(&self) {
         save_ledger(&self.path, &self.value);
     }
 
-    /// Holds the worst case of one request in the ledger before dispatch.
-    fn reserve(&mut self, id: &str, max_usd: f64) {
-        let remaining = self.value["remaining_usd"].as_f64().expect("remaining_usd");
-        assert!(self.remaining_before.is_none(), "a reservation is still held");
-        assert!(remaining >= max_usd, "the ledger cannot hold the reservation {id} ({max_usd} USD of {remaining} remaining)");
+    /// Holds the worst case of one request in the ledger before dispatch. A
+    /// request whose worst case would pass the benchmark's cap, the user's
+    /// combined cap, or the authorization left in the ledger is refused with
+    /// nothing reserved and nothing sent.
+    fn reserve(&mut self, id: &str, max_usd: f64) -> Result<(), String> {
+        if self.remaining_before.is_some() {
+            return Err(format!("{id}: a reservation is still held"));
+        }
+        let Some(remaining) = self.value["remaining_usd"].as_f64() else {
+            return Err(format!("{id}: the ledger has no remaining_usd"));
+        };
+        if self.settled + max_usd > BENCHMARK_CAP_USD + 1e-12 {
+            return Err(format!(
+                "{id}: a {max_usd} USD reservation after {} USD settled passes the benchmark's {BENCHMARK_CAP_USD} USD cap",
+                self.settled
+            ));
+        }
+        if self.settled + max_usd > COMBINED_CAP_USD + 1e-12 {
+            return Err(format!(
+                "{id}: a {max_usd} USD reservation after {} USD settled passes the user's {COMBINED_CAP_USD} USD combined cap",
+                self.settled
+            ));
+        }
+        if remaining < max_usd {
+            return Err(format!("{id}: the shared ledger cannot hold a {max_usd} USD reservation ({remaining} USD remaining)"));
+        }
         self.value["reservations"] = json!([{"id": id, "task": "decision_routing", "max_usd": max_usd}]);
         self.value["remaining_usd"] = json!(remaining - max_usd);
         self.remaining_before = Some(remaining);
         self.save();
+        Ok(())
     }
 
-    /// Records one settled call. `charge` is the reported usage's charge, or
-    /// the reservation's maximum when the provider reported no usage at all
-    /// (unknown is never free).
-    fn settle(&mut self, mut attempt: Value, charge: f64) {
-        let remaining = self.remaining_before.take().expect("a reservation precedes a settlement");
-        self.settled += charge;
-        assert!(self.settled <= BENCHMARK_CAP_USD + 1e-12, "the benchmark passed its {BENCHMARK_CAP_USD} USD cap: {}", self.settled);
-        assert!(self.settled <= COMBINED_CAP_USD + 1e-12, "the benchmark passed the user's {COMBINED_CAP_USD} USD combined cap: {}", self.settled);
+    /// Records one settled call and writes the ledger, and only then checks
+    /// the caps: a settlement that passes a cap fails the run with its charge
+    /// already recorded and the reservation cleared. `charge` is the reported
+    /// usage's charge, or the reservation's maximum when the provider reported
+    /// no usage at all (unknown is never free).
+    fn settle(&mut self, mut attempt: Value, charge: f64) -> Result<(), String> {
+        let Some(remaining) = self.remaining_before.take() else {
+            return Err("a reservation precedes a settlement".into());
+        };
         attempt["charged_usd"] = json!(charge);
         self.value["attempts"].as_array_mut().expect("attempts").push(attempt);
         self.value["reservations"] = json!([]);
         self.value["remaining_usd"] = json!(remaining - charge);
         self.value["settled_usd"] = json!(self.value["settled_usd"].as_f64().unwrap_or(0.0) + charge);
+        self.settled += charge;
         let task = &mut self.value["task_budgets"]["decision_routing"];
         task["settled_usd"] = json!(self.settled);
         task["attempts"] = json!(task["attempts"].as_u64().unwrap_or(0) + 1);
         self.save();
+        if self.settled > BENCHMARK_CAP_USD + 1e-12 {
+            return Err(format!("the benchmark passed its {BENCHMARK_CAP_USD} USD cap: {} USD settled", self.settled));
+        }
+        if self.settled > COMBINED_CAP_USD + 1e-12 {
+            return Err(format!("the benchmark passed the user's {COMBINED_CAP_USD} USD combined cap: {} USD settled", self.settled));
+        }
+        Ok(())
     }
 }
 
@@ -567,7 +613,7 @@ fn live_decision_routing_benchmark() {
     let date = time::OffsetDateTime::now_utc().date().to_string();
     assert_eq!(CONCEPTS.len(), 28);
 
-    let mut budget = Budget::load(LEDGER);
+    let mut budget = Budget::load(LEDGER, LEDGER_LOCK);
     let mut rows: Vec<Value> = Vec::new();
     let mut bridges: Vec<Value> = Vec::new();
     let mut unknown_usage = 0u32;
@@ -583,7 +629,7 @@ fn live_decision_routing_benchmark() {
         // English text it returns.
         let id = format!("dr-{}-bridge", concept.id);
         let max = bridge_reserve_max();
-        budget.reserve(&id, max);
+        budget.reserve(&id, max).unwrap_or_else(|why| panic!("the bridge is not dispatched: {why}"));
         let started = Instant::now();
         let result = translate_slice(base, &key, &korean);
         let latency = started.elapsed().as_millis() as u64;
@@ -615,7 +661,9 @@ fn live_decision_routing_benchmark() {
             record["translated"] = json!({"title": &text.title, "concept": &text.concept, "sentence": &text.sentence});
         }
         bridges.push(record.clone());
-        budget.settle(record, charge);
+        if let Err(why) = budget.settle(record, charge) {
+            panic!("{why}");
+        }
 
         let routes: [(&str, Option<&ConceptSlice>); 3] = [("ko", Some(&korean)), ("en", Some(&english)), ("ko_en", translated.as_ref())];
         for (condition, slice) in routes {
@@ -632,7 +680,7 @@ fn live_decision_routing_benchmark() {
                     continue;
                 };
                 let max = decision_reserve_max();
-                budget.reserve(&id, max);
+                budget.reserve(&id, max).unwrap_or_else(|why| panic!("the route is not dispatched: {why}"));
                 let started = Instant::now();
                 let result = route(base, &key, slice, RoutingLanguage::DirectKorean, &order);
                 let latency = started.elapsed().as_millis() as u64;
@@ -665,7 +713,9 @@ fn live_decision_routing_benchmark() {
                     "input_tokens": cost.decision_usage().map(|usage| usage.input),
                     "cost_usd": usd, "cost_krw": krw, "state": state,
                 });
-                budget.settle(attempt, charge);
+                if let Err(why) = budget.settle(attempt, charge) {
+                    panic!("{why}");
+                }
                 if result.is_ok() {
                     routed_ok += 1;
                 }
@@ -798,4 +848,78 @@ fn live_decision_routing_benchmark() {
 
     assert_eq!(failed, 0, "the benchmark recorded failed calls; read {EVIDENCE_DIR}/results.json");
     assert_eq!(unknown_usage, 0, "a dispatched call reported no usage; read {EVIDENCE_DIR}/results.json");
+}
+
+/// A throwaway ledger with the shared ledger's shape, for the budget's own
+/// checks: each test names its own file and lock so they never meet.
+fn scratch_ledger(name: &str, task_settled: f64) -> (PathBuf, PathBuf) {
+    let base = std::env::temp_dir().join(format!("vto-decision-budget-{}-{name}", std::process::id()));
+    let path = base.with_extension("json");
+    let ledger = json!({
+        "authorization_usd": 5,
+        "settled_usd": 0.02803275 + task_settled,
+        "remaining_usd": 5.0 - 0.02803275 - task_settled,
+        "reservations": [],
+        "attempts": [],
+        "task_budgets": {"decision_routing": {
+            "benchmark_cap_usd": BENCHMARK_CAP_USD,
+            "combined_cap_usd": COMBINED_CAP_USD,
+            "settled_usd": task_settled,
+            "attempts": 0,
+        }},
+    });
+    fs::write(&path, ledger.to_string()).unwrap();
+    (path, base.with_extension("lock"))
+}
+
+fn drop_scratch(path: &Path, lock: &Path) {
+    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(lock);
+}
+
+#[test]
+fn a_reservation_that_would_pass_a_cap_is_refused_before_anything_is_reserved() {
+    // 0.30 USD already settled: the bridge's 0.26368 USD worst case passes the
+    // benchmark's 0.50 USD cap.
+    let (path, lock) = scratch_ledger("caps", 0.30);
+    let mut budget = Budget::load(path.to_str().unwrap(), lock.to_str().unwrap());
+    let before = fs::read(&path).unwrap();
+    let refused = budget.reserve("dr-bridge", bridge_reserve_max()).unwrap_err();
+    assert!(refused.contains("0.5 USD cap"), "{refused}");
+    assert_eq!(budget.value["reservations"], json!([]), "a refused request holds no reservation");
+    assert_eq!(fs::read(&path).unwrap(), before, "a refused request writes nothing to the ledger");
+    // A decision call's 0.0262144 USD worst case still fits the 0.50 cap.
+    budget.reserve("dr-route", decision_reserve_max()).unwrap();
+    let reserved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(reserved["reservations"].as_array().unwrap().len(), 1);
+    drop_scratch(&path, &lock);
+}
+
+#[test]
+fn a_settlement_that_passes_a_cap_is_recorded_before_the_run_fails() {
+    // 0.47 USD settled: the 0.0262144 USD decision reservation fits the 0.50
+    // cap, and a reported charge larger than that reservation passes the cap.
+    let (path, lock) = scratch_ledger("settle", 0.47);
+    let mut budget = Budget::load(path.to_str().unwrap(), lock.to_str().unwrap());
+    budget.reserve("dr-route", decision_reserve_max()).unwrap();
+    let why = budget.settle(json!({"id": "dr-route", "task": "decision_routing"}), 0.04).unwrap_err();
+    assert!(why.contains("0.5 USD cap"), "{why}");
+    // The charge was written before the cap failed the run: the reservation is
+    // settled and cleared and the attempt is recorded.
+    let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["reservations"], json!([]), "the reservation is cleared");
+    assert_eq!(saved["attempts"].as_array().unwrap().len(), 1, "the incurred charge is recorded");
+    assert_eq!(saved["attempts"][0]["charged_usd"], 0.04);
+    assert!((saved["task_budgets"]["decision_routing"]["settled_usd"].as_f64().unwrap() - (0.47 + 0.04)).abs() < 1e-12);
+    drop_scratch(&path, &lock);
+}
+
+#[test]
+fn the_ledger_lock_excludes_a_second_live_check() {
+    let (path, lock) = scratch_ledger("lock", 0.0);
+    let held = ledger_lock(lock.to_str().unwrap()).expect("the first live check takes the lock");
+    assert!(ledger_lock(lock.to_str().unwrap()).is_err(), "a second live check cannot take the ledger while it is held");
+    drop(held);
+    assert!(ledger_lock(lock.to_str().unwrap()).is_ok(), "the lock is free again after its holder lets go");
+    drop_scratch(&path, &lock);
 }

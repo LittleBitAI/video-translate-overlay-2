@@ -506,6 +506,36 @@ fn a_failure_after_the_bridge_keeps_both_charges() {
 }
 
 #[test]
+fn a_blank_or_control_character_key_is_refused_before_any_request() {
+    let (base, seen) = stand_in(|_, _| (200, "{}".into()));
+    for key in ["", "   ", "AIzaSyD-test\r\nx-extra: injected", "AIza\u{7f}key", "\tAIzaSyD-test"] {
+        for language in [RoutingLanguage::DirectKorean, RoutingLanguage::TranslateToEnglish] {
+            let error = route(&base, key, &slice(), language, &OptionOrder::canonical()).unwrap_err();
+            assert!(matches!(error, RouteError::Key { .. }), "{key:?}: {error:?}");
+            assert!(!error.cost().decision_called() && !error.cost().translation_called(), "{key:?}: no call was made");
+            assert_eq!(error.cost().krw(), Some(0.0), "{key:?}: a refusal before dispatch costs a known zero");
+        }
+        let error = translate_slice(&base, key, &slice()).unwrap_err();
+        assert!(matches!(error, RouteError::Key { .. }), "{key:?}: {error:?}");
+        assert_eq!(error.cost().krw(), Some(0.0));
+        assert_eq!(error.detail(), "the API key is empty or holds control characters");
+    }
+    assert!(seen.lock().unwrap().is_empty(), "no request left the process");
+}
+
+#[test]
+fn an_empty_key_never_mangles_a_provider_or_transport_detail() {
+    let body = br#"{"error":{"status":"UNAUTHENTICATED","message":"no key echoed"}}"#;
+    assert_eq!(provider_detail(401, body, ""), "HTTP 401 status=UNAUTHENTICATED message=no key echoed");
+    assert_eq!(transport_detail(crate::http::HttpError("connection reset".into()), ""), "connection reset");
+    // The shape-based redaction still runs when no key string is given.
+    let echoed = br#"{"error":{"status":"UNAUTHENTICATED","message":"AIzaSyD-echoed-key-0123 was refused"}}"#;
+    let detail = provider_detail(401, echoed, "");
+    assert!(!detail.contains("AIzaSyD-echoed-key-0123"), "{detail}");
+    assert!(detail.contains("[redacted]"), "{detail}");
+}
+
+#[test]
 fn five_percentage_points_of_either_measure_switch_the_language_policy() {
     let scores = |accuracy, consistency| RoutingScores { accuracy, consistency };
     // Korean equal or ahead: stay direct.

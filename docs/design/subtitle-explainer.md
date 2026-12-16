@@ -456,7 +456,9 @@ count is unknown usage, never zero. The API sorts option keys alphabetically
 before evaluating, so a request's key order changes nothing; 401, 403 and a 400
 that names the key (`API_KEY_*`) are a refused key, and a timeout, transport
 failure, 5xx or 429 is unavailable. Error details are redacted of the key
-before they reach a log or a reply.
+before they reach a log or a reply. A blank key or one holding control
+characters is refused before any request is sent: no provider call is made and
+the cost is a known zero, not unknown.
 
 ### Prices
 
@@ -683,7 +685,12 @@ own caps — US$0.50 for the benchmark, inside the user's US$1.00 combined cap
 for `gemini-decision-2` and the `gemini-3.1-flash-lite` bridge — and records
 sanitized accuracy, option-order consistency, latency and cost per condition
 with the selected default mode under
-`docs/evidence/subtitle-explainer/decision-routing/`.
+`docs/evidence/subtitle-explainer/decision-routing/`. Before dispatch it
+refuses a reservation whose worst case would pass either cap or the
+authorization left in the ledger; a settlement is written before its cap is
+checked; and the benchmark holds the shared ledger lock
+(`target/explanation-budget.lock`, the same file the explanation live check
+takes) for its whole run.
 
 ## Integration notes for parts 2–4
 
