@@ -19,6 +19,7 @@ const data = join(dir, 'data');
 const web = resolve('target/debug/vto-web.exe');
 const origin = 'http://127.0.0.1:18635';
 const media = 'http://127.0.0.1:8137/saved.mp4';
+const email = 'lecture.notes.and.recommendations.for.study.groups@university.example.org';
 const receipt = {
   head, environment, profile: sha(data), kind, web: binary(web),
   inputs: git(['ls-tree', 'HEAD', 'src', 'src-tauri', 'tests', 'scripts', 'Cargo.lock', 'package-lock.json']),
@@ -66,7 +67,7 @@ async function setup(child) {
   const made = await api(summary, 'POST', {});
   const saved = await api(summary);
   check('saved summary read back without regeneration', true, saved.reused && saved.markdown === made.markdown && saved.markdown.length > 0);
-  for (const [name, count] of [['Systems', 2], ['Lectures', 12]]) {
+  for (const [name, count] of [['Systems', 2], ['Lectures on ' + 'distributed systems and networks '.repeat(4).trim(), 12]]) {
     await api('/library/data', 'POST', { action: 'create_playlist', name });
     const playlist_id = (await library()).playlists.find(p => p.name === name).id;
     for (let i = 0; i < count; i++) {
@@ -116,6 +117,7 @@ async function exercise(page, label, geometry) {
         .filter(el => el.offsetWidth && (!el.closest('[aria-hidden=true]') || el.hasAttribute('title')));
       return {
         viewport: [innerWidth, innerHeight], boxes,
+        scrollHeight: document.documentElement.scrollHeight,
         overflow: Math.max(0, ...[document.documentElement, document.body, document.querySelector('main')]
           .map(el => el.scrollWidth - el.clientWidth)),
         shortestControl: Math.min(...controls.map(el => Math.min(box(el).width, box(el).height))),
@@ -125,6 +127,13 @@ async function exercise(page, label, geometry) {
     const file = label + '-' + mode + '.png';
     check(file + ' horizontal overflow', 0, result.overflow);
     check(file + ' touch targets', true, result.shortestControl >= 44);
+    if (result.boxes['.library-rail']) {
+      const boxes = result.boxes;
+      const edge = Math.min(boxes['.lib-toolbar'].x, boxes['.lib-content'].x);
+      for (const selector of ['.library-rail', '.rail-brand', '.playlist-rail']) {
+        check(file + ' contained ' + selector, true, boxes[selector].x + boxes[selector].width <= edge);
+      }
+    }
     const bytes = await page.screenshot({ path: join(dir, file) });
     session.captures.push({ file, sha256: sha(bytes), ...result });
     return result;
@@ -150,14 +159,16 @@ async function exercise(page, label, geometry) {
   if (phone) await button('전체 영상 영상 14개').click();
   const card = 'li[data-video-key]';
   await page.locator(card).first().waitFor();
-  const rail = phone ? [] : ['[data-app-header]', '.rail-brand', '.lib-toolbar', '.playlist-rail'];
-  const grid = (await capture('library', ['ol', card, '.lib-content', ...rail])).boxes;
+  const rail = phone ? ['.lib-content'] : ['[data-app-header]', '.library-rail', '.rail-brand', '.lib-toolbar', '.lib-content', '.playlist-rail'];
+  if (!native) check(label + ' account fixture', email, await page.locator('.rail-brand bdi').textContent());
+  const grid = (await capture('library', ['ol', card, ...rail])).boxes;
   if (phone) await bottom('library');
   else {
     check(label + ' rail width', 272, grid['.playlist-rail'].width);
     check(label + ' header divider', grid['.lib-toolbar'].height, grid['.rail-brand'].height);
     check(label + ' rail aligned', grid['.lib-content'].y, grid['.playlist-rail'].y);
-    check(label + ' multiple columns', true, grid[card].width < grid.ol.width / 2);
+    if (viewport[0] === 768 && grid.ol.width < 2 * 207 + 16) check(label + ' single column', grid.ol.width, grid[card].width);
+    else check(label + ' multiple columns', true, grid[card].width < grid.ol.width / 2);
     check(label + ' grid gap', '16px', grid.ol.gap);
     check(label + ' right inset', 28, grid.main.width - grid.ol.x - grid.ol.width);
   }
@@ -172,7 +183,7 @@ async function exercise(page, label, geometry) {
   await rec.waitFor();
   check(label + ' result count', 10, await page.locator('.rec-card').count());
   await top();
-  await capture('recommendations', ['.section-tabs', '.rec-section', '.rec-grid', '.rec-card', '.rec-actions']);
+  await capture('recommendations', ['.section-tabs', '.rec-section', '.rec-grid', '.rec-card', '.rec-actions', ...rail]);
   await page.locator('[href="#rec-block"]').click();
   await rec.scrollIntoViewIfNeeded();
   if (!phone) await page.locator('.rec-card').last().scrollIntoViewIfNeeded();
@@ -188,34 +199,56 @@ async function exercise(page, label, geometry) {
   await top();
   await button('편집').click();
   await page.locator('.video-actions').first().waitFor();
-  await capture('edit', ['.video-meta', '.video-actions', '.inspector-card']);
+  await capture('edit', ['.video-meta', '.video-actions', '.inspector-card', ...rail]);
   await button('완료').click();
   await button('추가').click();
   await page.locator('input[type=url]').waitFor();
-  const add = await capture('add', ['.studio-head', 'input[type=url]']);
+  const add = await capture('add', ['.studio-head', 'input[type=url]', ...rail]);
   check(label + ' cost note size', '12px',
     await page.locator('.studio-card form p').evaluate(node => getComputedStyle(node).fontSize));
   check(label + ' add header below menu', true, add.boxes['.studio-head'].y >= (phone ? 0 : add.boxes.nav.height));
   await button('닫기').click();
   await nav('설정');
-  await page.locator('#youtube-key').waitFor();
-  await top();
-  const settings = (await capture('settings', ['h1', '.index-rail', '#sec-gemini', '#sec-yt-key', '#api-key', '#youtube-key', 'section[aria-label="Google 앱 계정"]',
-    '[data-feature=delete-api-key]', '[data-feature=youtube-logout]', 'main footer'])).boxes;
-  check(label + ' settings inset', phone ? 16 : 26, settings.h1.x);
-  if (!phone) check(label + ' index width', 260, settings['.index-rail'].width);
-  const gemini = settings['#sec-gemini'], youtube = settings['#sec-yt-key'];
-  if (viewport[0] >= 1180) {
-    check(label + ' paired key cards', [gemini.y, gemini.height], [youtube.y, youtube.height]);
-  } else {
-    check(label + ' stacked key cards', true, youtube.y >= gemini.y + gemini.height);
+  async function settings(mode) {
+    await page.locator('#api-key:enabled').waitFor();
+    await top();
+    const { boxes, scrollHeight } = await capture(mode, ['h1', '#sec-gemini', '#sec-yt-key', '#api-key', '#youtube-key',
+      '#sec-yt-login', '#sec-google', '#sec-updates', '[data-feature=delete-api-key]', '[data-feature=youtube-logout]', 'main footer .privacy-link']);
+    check(label + ' settings inset', 16, boxes.h1.x);
+    check(label + ' no index or cards', 0, await page.locator('aside[aria-label="설정 항목"], .index-rail, .settings-card').count());
+    check(label + ' flat sections and metadata', true, await page.locator('main section, .meta-dl, .status-box').evaluateAll(nodes =>
+      nodes.every(node => {
+        const css = getComputedStyle(node);
+        return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.borderRadius === '0px'
+          && css.borderBottomWidth === '0px' && css.borderRightWidth === '0px';
+      })));
+    for (const [left, right] of [['#sec-gemini', '#sec-yt-key'], ['#sec-yt-login', '#sec-google']]) {
+      const a = boxes[left], b = boxes[right];
+      if (viewport[0] >= 960) check(label + ' paired ' + left, [a.y, a.height, a.x + a.width], [b.y, b.height, b.x]);
+      else check(label + ' stacked ' + left, true, b.y >= a.y + a.height);
+    }
+    if (viewport[0] >= 1280 && viewport[1] >= 720) {
+      check(label + ' ' + mode + ' fits', true, scrollHeight <= viewport[1]);
+    }
   }
+  await settings('settings');
   if (phone) await bottom('settings');
   await button('유튜브 로그아웃').click();
   await button('그만두기').click();
   await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+  if (!native) {
+    for (const state of ['empty', 'saved']) {
+      await page.goto(origin + '/preferences?layout=' + state);
+      await button(state === 'saved' ? 'Google 계정 로그아웃' : 'Google 계정으로 로그인').waitFor();
+      await settings('settings-' + state);
+      check(label + ' both key states', Array(2).fill(state === 'saved' ? '저장됨' : '미설정'),
+        await page.locator('#sec-gemini .state-chip, #sec-yt-key .state-chip').allTextContents());
+      if (phone) await bottom('settings-' + state);
+    }
+    await page.goto(origin + '/preferences');
+  }
   // The native child player follows the real window, not an emulated CSS viewport.
-  if (geometry.emulated || viewport[0] === 800) return;
+  if (geometry.emulated || viewport[0] === 800 || viewport[0] === 768) return;
   await nav('보관함');
   if (phone) await button('전체 영상 영상 14개').click();
   await button('Saved attention 영상 열기').click();
@@ -269,9 +302,9 @@ async function exercise(page, label, geometry) {
     check(label + ' tabs', 3, await page.locator('.rail-tab').count());
     await page.getByRole('tab', {name: '설명', exact: true}).click();
     await page.locator('.rail-tab[aria-selected=true]').filter({hasText:'설명'}).waitFor();
-    await page.getByRole('tab', {name: '강의 요약', exact: true}).click();
+    await page.getByRole('tab', {name: '요약', exact: true}).click();
     await page.locator(summary).waitFor();
-    check(label + ' returned to summary', '강의 요약', await page.locator('.rail-tab[aria-selected=true]').innerText());
+    check(label + ' returned to summary', '요약', await page.locator('.rail-tab[aria-selected=true]').innerText());
   }
   await nav('설정');
   console.log(label, viewport, session.captures.length, 'screens checked');
@@ -319,6 +352,25 @@ try {
   } else {
     browser = await chromium.launch();
     page = await browser.newPage();
+    // Keep the seeded catalog and recommendations. Supply a long account label for the browser rail.
+    await page.route(origin + '/library/data', async route => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), account_email: email } });
+    });
+    // HTTP has no native Google identity. Only the two layout fixtures use simulated IPC reads.
+    await page.addInitScript(email => {
+      const state = new URLSearchParams(location.search).get('layout');
+      if (location.pathname !== '/preferences' || !state) return;
+      const saved = state === 'saved';
+      window.__TAURI_INTERNALS__ = { invoke: async command => {
+        if (command === 'get_settings') return { key_set: saved, key_masked: saved ? '••••WXYZ' : null,
+          youtube_key_set: saved, youtube_key_masked: saved ? '••••1234' : null, translation_model: 'gemini-3.1-flash-lite' };
+        if (command === 'get_google_account') return { generation: 1, error: null, sync_ready: false,
+          state: saved ? 'signed_in' : 'signed_out', email: saved ? email : null, connection: saved ? { state: 'listening' } : undefined };
+        return {};
+      }};
+    }, email);
     await page.goto(origin);
   }
   await page.route('https://i.ytimg.com/**', route => route.abort());
@@ -345,7 +397,7 @@ try {
       await exercise(page, 'emulated-' + width + 'x' + height, { client: [width, height], emulated: true });
     }
   } else {
-    for (const [width, height] of [[800, 760], [1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
+    for (const [width, height] of [[768, 760], [800, 760], [1024, 760], [1280, 720], [1920, 1080], [384, 854]]) {
       await page.setViewportSize({ width, height });
       await exercise(page, width + 'x' + height, { client: [width, height] });
     }

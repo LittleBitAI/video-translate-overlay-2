@@ -506,14 +506,14 @@
     <div class="lib-shell" class:is-editing={editing} class:is-adding={adding}>
       <div class="library-rail" style:--toolbar-height={toolbarHeight + 'px'}>
         <div class="rail-brand">
-          <div class="min-w-0">
-            <h1 class="rail-title">보관함</h1>
-            {#if accountEmail}<p class="mt-0.5 truncate text-xs text-[var(--ink-3)]">Google 계정: <bdi>{accountEmail}</bdi></p>{/if}
-          </div>
+          <h1 class="rail-title">보관함</h1>
           {#if editing}
             <span class="edit-pill">편집 중</span>
           {:else}
             <span class="rail-badge">{playlists.length + 1}개 목록</span>
+          {/if}
+          {#if accountEmail}
+            <p class="col-span-full truncate text-xs text-[var(--ink-3)]" title={accountEmail}>Google 계정: <bdi>{accountEmail}</bdi></p>
           {/if}
         </div>
 
@@ -633,6 +633,8 @@
       top: var(--menu-height);
       height: calc(100dvh - var(--menu-height));
       display: grid;
+      min-width: 0;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(var(--toolbar-height), auto) minmax(0, 1fr);
     }
     .playlist-rail {
@@ -645,10 +647,12 @@
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
     padding: 8px 20px;
-    display: flex;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    gap: 2px 10px;
   }
   .rail-title {
     margin: 0;
@@ -703,11 +707,13 @@
     gap: 8px;
   }
   .pl-row {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
   .pl-main {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -799,7 +805,7 @@
   }
   .stat-rows {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
   .stat-cell {

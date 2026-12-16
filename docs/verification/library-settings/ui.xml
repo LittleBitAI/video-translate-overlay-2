@@ -1,0 +1,343 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="163" failures="0" errors="0" time="32.2001">
+    <testsuite name="tests/ui/account-library.test.ts" timestamp="2026-12-16T03:30:12.763Z" tests="6" failures="0" errors="0" skipped="0" time="1.1546">
+        <testcase classname="tests/ui/account-library.test.ts" name="retained subtitle versions at 384 px can be selected without starting translation" time="0.1653">
+        </testcase>
+        <testcase classname="tests/ui/account-library.test.ts" name="retained subtitle versions at 1280 px can be selected without starting translation" time="0.1816">
+        </testcase>
+        <testcase classname="tests/ui/account-library.test.ts" name="legacy import at 384 px names the account copy and sends consent only after confirmation" time="0.3182">
+        </testcase>
+        <testcase classname="tests/ui/account-library.test.ts" name="legacy import at 1280 px names the account copy and sends consent only after confirmation" time="0.3063">
+        </testcase>
+        <testcase classname="tests/ui/account-library.test.ts" name="account changes discard a deletion confirmation and late library rows before showing the new account" time="0.1217">
+        </testcase>
+        <testcase classname="tests/ui/account-library.test.ts" name="native library transport captures its generation and rejects a reply completed after account retirement" time="0.0613">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/google-account.test.ts" timestamp="2026-12-16T03:30:12.767Z" tests="14" failures="0" errors="0" skipped="0" time="4.5746">
+        <testcase classname="tests/ui/google-account.test.ts" name="privacy access at 384 px uses a fixed native opener and keeps failed attempts retryable without signing in" time="0.1148">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="privacy access at 1280 px uses a fixed native opener and keeps failed attempts retryable without signing in" time="0.1297">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="a new-peer authentication request offers native sign-in renewal without discarding the displayed account" time="0.1197">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="connection recovery updates automatically and an unrelated account event retires the displayed identity" time="0.5708">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="native sign-in uses its captured account generation and observes immediate completion" time="0.5129">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="Google sign-out requires confirmation and preserves Gemini and YouTube controls" time="0.3022">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="cancel and a newer sign-in retire an older pending status response without blocking polling" time="1.084">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="an unsolicited account generation requires explicit reload before adopting the other account" time="0.5703">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="expired authentication and failed re-queries show recovery without claiming success" time="0.5849">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="an initial account response cannot publish into a replacement settings screen" time="0.1536">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="publisher registration failure names the app configuration and keeps account credentials private" time="0.0622">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="Google account controls and long addresses fit a 384 pixel screen" time="0.1221">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="Google account controls and long addresses fit a 400 pixel screen" time="0.1232">
+        </testcase>
+        <testcase classname="tests/ui/google-account.test.ts" name="Google account controls and long addresses fit a 1280 pixel screen" time="0.1238">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/library-layout.test.ts" timestamp="2026-12-16T03:30:12.770Z" tests="64" failures="0" errors="0" skipped="0" time="8.8102">
+        <testcase classname="tests/ui/library-layout.test.ts" name="desktop rail stays docked at 768 px" time="0.1615">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="desktop rail stays docked at 900 px" time="0.1091">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="desktop rail stays docked at 1280 px" time="0.1075">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="desktop rail stays docked at 1920 px" time="0.1153">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="account and cost metadata fit at 12 px at width 384" time="0.115">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="account and cost metadata fit at 12 px at width 768" time="0.1178">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="account and cost metadata fit at 12 px at width 1280" time="0.116">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1024 px the rail lists every playlist and a click shows its grid inside the viewport" time="0.2339">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px the rail lists every playlist and a click shows its grid inside the viewport" time="0.217">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1009 px the rail lists every playlist and a click shows its grid inside the viewport" time="0.2178">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px the rail lists every playlist and a click shows its grid inside the viewport" time="0.2305">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px the rail lists every playlist and a click shows its grid inside the viewport" time="0.2327">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px activating a list after scrolling the previous one shows its first card" time="0.1244">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px activating a list after scrolling the previous one shows its first card" time="0.1216">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px horizontal playlist pills switch the active catalog without overflow" time="0.2463">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="cards show a YouTube thumbnail or a host placeholder, duration, clamped title, site and status, and open like 영상 열기" time="0.2921">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag" time="0.4642">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 375 px the Add header keeps Close reachable with a 48-character name" time="0.1924">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 375 px the Add header keeps Close reachable with a 200-character name" time="0.1439">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px the Add header keeps Close reachable with a 200-character name" time="0.1672">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 768 px the Add header keeps Close reachable with a 200-character name" time="0.183">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px the Add header keeps Close reachable with a 200-character name" time="0.167">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록" time="0.4166">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="phone /library leaves one 16 px gap above the tabs" time="0.0665">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="phone /preferences leaves one 16 px gap above the tabs" time="0.0595">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1024 px the shared menu sits in the same place on every screen and marks the current one" time="0.2462">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 959 px the shared menu sits in the same place on every screen and marks the current one" time="0.2337">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 960 px the shared menu sits in the same place on every screen and marks the current one" time="0.2479">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px the shared menu sits in the same place on every screen and marks the current one" time="0.259">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px the shared menu sits in the same place on every screen and marks the current one" time="0.2457">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px the shared menu sits in the same place on every screen and marks the current one" time="0.2296">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 768 px the shared menu sits in the same place on every screen and marks the current one" time="0.2453">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px the shared menu sits in the same place on every screen and marks the current one" time="0.2003">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px and 720 px high the loading state keeps a visible 16:9 frame" time="0.007">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px and 720 px high the empty state keeps a visible 16:9 frame" time="0.055">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px and 720 px high the media state keeps a visible 16:9 frame" time="0.0638">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px and 720 px high the youtube state keeps a visible 16:9 frame" time="0.0554">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px and 720 px high the page state keeps a visible 16:9 frame" time="0.0634">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px and 1080 px high the loading state keeps a visible 16:9 frame" time="0.0074">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px and 1080 px high the empty state keeps a visible 16:9 frame" time="0.0531">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px and 1080 px high the media state keeps a visible 16:9 frame" time="0.0602">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px and 1080 px high the youtube state keeps a visible 16:9 frame" time="0.064">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px and 1080 px high the page state keeps a visible 16:9 frame" time="0.0626">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px and 1440 px high the loading state keeps a visible 16:9 frame" time="0.004">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px and 1440 px high the empty state keeps a visible 16:9 frame" time="0.057">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px and 1440 px high the media state keeps a visible 16:9 frame" time="0.0624">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px and 1440 px high the youtube state keeps a visible 16:9 frame" time="0.0616">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 2560 px and 1440 px high the page state keeps a visible 16:9 frame" time="0.0605">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px and 854 px high the loading state keeps a visible 16:9 frame" time="0.0046">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px and 854 px high the empty state keeps a visible 16:9 frame" time="0.0557">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px and 854 px high the media state keeps a visible 16:9 frame" time="0.0612">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px and 854 px high the youtube state keeps a visible 16:9 frame" time="0.0557">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 384 px and 854 px high the page state keeps a visible 16:9 frame" time="0.0536">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="phone edit mode puts metadata beside the thumbnail and keeps both sets of reorder buttons visible" time="0.1138">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 768 px browse controls never cover the heading or count" time="0.1167">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 800 px browse controls never cover the heading or count" time="0.116">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 900 px browse controls never cover the heading or count" time="0.1314">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1009 px browse controls never cover the heading or count" time="0.1202">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px browse controls never cover the heading or count" time="0.1158">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 768 px playlist edit actions leave room for the video metadata" time="0.1311">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1221 px playlist edit actions leave room for the video metadata" time="0.1183">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1280 px playlist edit actions leave room for the video metadata" time="0.1163">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1440 px playlist edit actions leave room for the video metadata" time="0.1164">
+        </testcase>
+        <testcase classname="tests/ui/library-layout.test.ts" name="at 1920 px playlist edit actions leave room for the video metadata" time="0.1175">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/library.test.ts" timestamp="2026-12-16T03:30:12.785Z" tests="15" failures="0" errors="0" skipped="0" time="4.7546">
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 200 through native" time="0.343">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 400 through native" time="0.3555">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 0 through native" time="0.342">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after open returns 503 through native" time="0.2929">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 200 through broadcast" time="0.418">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 400 through broadcast" time="0.414">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after rename returns 0 through broadcast" time="0.4156">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="busy library applies deletion after open returns 503 through broadcast" time="0.3553">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="library loading, failure, retry, and empty guidance" time="0.1211">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="saved search, confirmed deletion, cancellation and retry use the named video" time="0.4337">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="playlist controls wire link addition, removal and order without creating jobs" time="0.4176">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="retired library responses do not replace the next screen" time="0.1225">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="processing videos show their site, their address in edit mode, and disable deletion" time="0.1232">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="editing suspends the browse filter match and moves adjacent entries in full order" time="0.3082">
+        </testcase>
+        <testcase classname="tests/ui/library.test.ts" name="editing suspends the browse filter absent and moves adjacent entries in full order" time="0.2914">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/preferences.test.ts" timestamp="2026-12-16T03:30:12.788Z" tests="24" failures="0" errors="0" skipped="0" time="3.1141">
+        <testcase classname="tests/ui/preferences.test.ts" name="save preserves the key and displays its cause: 400 bad_key" time="0.1195">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="save preserves the key and displays its cause: 403 key_restricted" time="0.1165">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="save preserves the key and displays its cause: 403 model_unavailable" time="0.1165">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="save preserves the key and displays its cause: 429 rate_limited" time="0.1146">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="save preserves the key and displays its cause: 0 unreachable" time="0.1027">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="YouTube sign-in from settings reveals the native stage once the page opens" time="0.1772">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="a failed YouTube connection can be retried" time="0.1228">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="a retired settings screen ignores a late connection result (success true)" time="0.3081">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="a retired settings screen ignores a late connection result (success false)" time="0.311">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="empty: no key, why it is needed, and delete is off" time="0.0626">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 384 × 854 with saved keys and account false" time="0.0621">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 384 × 854 with saved keys and account true" time="0.0631">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 768 × 760 with saved keys and account false" time="0.0594">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 768 × 760 with saved keys and account true" time="0.0625">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1024 × 760 with saved keys and account false" time="0.0754">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1024 × 760 with saved keys and account true" time="0.0611">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1280 × 720 with saved keys and account false" time="0.0605">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1280 × 720 with saved keys and account true" time="0.0622">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1920 × 1080 with saved keys and account false" time="0.0621">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="flat Settings at 1920 × 1080 with saved keys and account true" time="0.0605">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="loading shows both pending keys and blocks saving until P3 answers" time="0.0033">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="a failed load says so and loads again" time="0.1185">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="saving: &quot;확인하는 중&quot; while Gemini checks; a refused or unchecked key keeps the value; a good one is masked" time="0.3991">
+        </testcase>
+        <testcase classname="tests/ui/preferences.test.ts" name="deleting the key and signing out are each asked once more" time="0.4121">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/recommendations.test.ts" timestamp="2026-12-16T03:30:12.792Z" tests="31" failures="0" errors="0" skipped="0" time="7.4257">
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 375 px recommendation text and actions fit the available column" time="0.1458">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 767 px recommendation text and actions fit the available column" time="0.1089">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 768 px recommendation text and actions fit the available column" time="0.1082">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 800 px recommendation text and actions fit the available column" time="0.1069">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 900 px recommendation text and actions fit the available column" time="0.1064">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 960 px recommendation text and actions fit the available column" time="0.1098">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 961 px recommendation text and actions fit the available column" time="0.1229">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 1280 px recommendation text and actions fit the available column" time="0.1069">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 1440 px recommendation text and actions fit the available column" time="0.1218">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 1441 px recommendation text and actions fit the available column" time="0.1055">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="at 1920 px recommendation text and actions fit the available column" time="0.1081">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendations show 설정에서 YouTube Data API 키를 저장하면 추천을 받을 수 있습니다. and stay disabled" time="0.109">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendations show 재생목록의 영상에 강의 요약을 하나 이상 만든 뒤 추천을 받을 수 있습니다. and stay disabled" time="0.1164">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="a running recommendation reopens, reports a failure, and can be retried and added as a link" time="1.4655">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="settings checks and removes only the YouTube Data API key" time="0.2957">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across add panel (success=true)" time="0.3067">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across add panel (success=false)" time="0.2441">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across edit (success=true)" time="0.3059">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across edit (success=false)" time="0.2472">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across reopen (success=true)" time="0.2932">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across reopen (success=false)" time="0.2927">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across account (success=true)" time="0.2491">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation add belongs to its playlist across account (success=false)" time="0.2322">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across add panel (success=true)" time="0.2342">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across add panel (success=false)" time="0.233">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across edit (success=true)" time="0.2501">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across edit (success=false)" time="0.2334">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across reopen (success=true)" time="0.2912">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across reopen (success=false)" time="0.2902">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across account (success=true)" time="0.2339">
+        </testcase>
+        <testcase classname="tests/ui/recommendations.test.ts" name="recommendation dismiss belongs to its playlist across account (success=false)" time="0.2494">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/ui/updates.test.ts" timestamp="2026-12-16T03:30:12.796Z" tests="9" failures="0" errors="0" skipped="0" time="2.3663">
+        <testcase classname="tests/ui/updates.test.ts" name="launch notice displays text safely and invokes the android-arm64 download action" time="0.1865">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="launch notice displays text safely and invokes the windows-x64 download action" time="0.1833">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="manual checks reveal dismissed releases and distinguish failure from no update" time="0.1846">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="repeated foreground events share a pending request and a queued manual check reveals the release" time="0.121">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="automatic failure and unsafe destination never become a usable notice" time="0.0926">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="a later dismissal wins over a pending automatic check" time="0.3981">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="a later dismissal wins over a pending manual check" time="0.3984">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="a later dismissal wins over a pending queued manual check" time="0.4008">
+        </testcase>
+        <testcase classname="tests/ui/updates.test.ts" name="a later dismissal wins over a pending manual failure check" time="0.4009">
+        </testcase>
+    </testsuite>
+</testsuites>

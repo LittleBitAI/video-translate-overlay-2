@@ -1,0 +1,55 @@
+> video-translate-overlay-2@0.1.11 test:ui
+> vitest run -c vitest.ui.config.ts tests/ui/library-layout.test.ts tests/ui/preferences.test.ts tests/ui/google-account.test.ts tests/ui/recommendations.test.ts tests/ui/updates.test.ts tests/ui/library.test.ts tests/ui/account-library.test.ts --maxWorkers=2 --reporter=default --reporter=junit --outputFile.junit=artifacts/layout/offline-a0885ebed6/ui.xml
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오후 12:29:53 [vite-plugin-svelte] no Svelte config found at <repo> - using default configuration.
+
+ RUN  v5.1.0 <repo>
+
+ ✓ |chromium| tests/ui/recommendations.test.ts (31 tests) 7426ms
+   ✓ a running recommendation reopens, reports a failure, and can be retried and added as a link 1466ms
+   ✓ recommendation add belongs to its playlist across add panel (success=true) 307ms
+   ✓ recommendation add belongs to its playlist across edit (success=true) 306ms
+ ✓ |chromium| tests/ui/library-layout.test.ts (64 tests) 8810ms
+   ✓ the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag 464ms
+   ✓ 추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록 417ms
+ ✓ |chromium| tests/ui/google-account.test.ts (14 tests) 4575ms
+   ✓ connection recovery updates automatically and an unrelated account event retires the displayed identity 571ms
+   ✓ native sign-in uses its captured account generation and observes immediate completion 513ms
+   ✓ Google sign-out requires confirmation and preserves Gemini and YouTube controls 302ms
+   ✓ cancel and a newer sign-in retire an older pending status response without blocking polling 1084ms
+   ✓ an unsolicited account generation requires explicit reload before adopting the other account 570ms
+   ✓ expired authentication and failed re-queries show recovery without claiming success 585ms
+ ✓ |chromium| tests/ui/library.test.ts (15 tests) 4755ms
+   ✓ busy library applies deletion after rename returns 200 through native 343ms
+   ✓ busy library applies deletion after rename returns 400 through native 356ms
+   ✓ busy library applies deletion after rename returns 0 through native 342ms
+   ✓ busy library applies deletion after rename returns 200 through broadcast 418ms
+   ✓ busy library applies deletion after rename returns 400 through broadcast 414ms
+   ✓ busy library applies deletion after rename returns 0 through broadcast 416ms
+   ✓ busy library applies deletion after open returns 503 through broadcast 355ms
+   ✓ saved search, confirmed deletion, cancellation and retry use the named video 434ms
+   ✓ playlist controls wire link addition, removal and order without creating jobs 418ms
+   ✓ editing suspends the browse filter match and moves adjacent entries in full order 308ms
+ ✓ |chromium| tests/ui/preferences.test.ts (24 tests) 3114ms
+   ✓ a retired settings screen ignores a late connection result (success true) 308ms
+   ✓ a retired settings screen ignores a late connection result (success false) 311ms
+   ✓ saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked 399ms
+   ✓ deleting the key and signing out are each asked once more 412ms
+ ✓ |chromium| tests/ui/updates.test.ts (9 tests) 2366ms
+   ✓ a later dismissal wins over a pending automatic check 398ms
+   ✓ a later dismissal wins over a pending manual check 398ms
+   ✓ a later dismissal wins over a pending queued manual check 401ms
+   ✓ a later dismissal wins over a pending manual failure check 401ms
+ ✓ |chromium| tests/ui/account-library.test.ts (6 tests) 1155ms
+   ✓ legacy import at 384 px names the account copy and sends consent only after confirmation 318ms
+   ✓ legacy import at 1280 px names the account copy and sends consent only after confirmation 306ms
+
+ Test Files  7 passed (7)
+      Tests  163 passed (163)
+   Start at  12:29:54
+   Duration  18.35s (tests 92%, worker 6%, import 3%)
+
+JUNIT report written to <repo>/artifacts/layout/offline-a0885ebed6/ui.xml

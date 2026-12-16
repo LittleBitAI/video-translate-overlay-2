@@ -120,24 +120,24 @@
   onDestroy(() => generation++);
 </script>
 
-<section id="sec-google" class="settings-card settings-section" aria-label="Google 앱 계정" aria-busy={loading || sending}>
-  <div class="card-head">
-    <div class="card-title-row">
-      <h2 class="card-title">Google 앱 계정</h2>
+<section id="sec-google" class="settings-section" aria-label="Google 앱 계정" aria-busy={loading || sending}>
+  <div class="section-head">
+    <div class="title-row">
+      <h2 class="section-title">Google 앱 계정</h2>
       <span class="state-chip" class:state-chip-neutral={account?.state !== 'signed_in'}>{account?.state === 'signed_in' ? '로그인됨' : '기기 동기화'}</span>
     </div>
-    <p class="card-desc">기기간 연결에 사용할 계정입니다. 유튜브 로그인과는 별개이며, Gemini 개인키와 쿠키를 동기화하지 않습니다.</p>
+    <p class="section-desc">기기간 연결에 사용할 계정입니다. 유튜브 로그인과는 별개이며, Gemini 개인키와 쿠키를 동기화하지 않습니다.</p>
   </div>
 
-  <div class="mt-auto flex flex-col gap-3">
+  <div class="flex flex-col gap-2">
     {#if !native || account?.state === 'unsupported'}
       <div class="status-box">Windows 또는 Android 앱에서 Google 계정을 연결해 주세요.</div>
     {:else if loading}
       <p class="status-box" role="status">Google 계정 확인 중</p>
     {:else}
-      <div class="status-box flex flex-col gap-2">
+      <div class="status-box flex flex-col gap-1">
         {#if account?.state === 'signed_in'}
-          <p class="min-w-0 break-words [overflow-wrap:anywhere] text-base text-ink" role="status">연결한 Google 계정: <bdi>{account.email}</bdi></p>
+          <p class="min-w-0 [overflow-wrap:anywhere] text-sm text-ink" role="status">연결한 Google 계정: <bdi>{account.email}</bdi></p>
           {#if account.connection && connectionText[account.connection.state]}
             <p class="text-sm text-[var(--ink-2)]" role="status">{connectionText[account.connection.state]}</p>
             {#if account.connection.state === 'authentication_required'}
