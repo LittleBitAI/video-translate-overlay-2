@@ -32,7 +32,6 @@
   let privacyOpening = $state(false);
   let privacyError = $state('');
   let privacyGeneration = 0;
-  let activeSection = $state('sec-gemini');
   const youtubeSignIn = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
 
   async function connectYoutube() {
@@ -141,113 +140,102 @@
 <Nav />
 
 <main class="settings-shell">
-  <aside class="index-rail" aria-label="설정 항목">
-    <div class="rail-top">
-      <h1 class="page-title">설정</h1>
-      <p class="page-sub">API 키, 계정 연결 및 앱 업데이트</p>
-    </div>
-    <ul class="index-list">
-      <li><a class="index-link" class:active={activeSection === 'sec-gemini'} href="#sec-gemini" onclick={() => (activeSection = 'sec-gemini')}><span>Gemini 개인키</span><span class="idx-pill" class:idx-pill-muted={!s.key_set}>{keyStatus(s.key_set)}</span></a></li>
-      <li><a class="index-link" class:active={activeSection === 'sec-yt-key'} href="#sec-yt-key" onclick={() => (activeSection = 'sec-yt-key')}><span>YouTube Data API 키</span><span class="idx-pill" class:idx-pill-muted={!s.youtube_key_set}>{keyStatus(s.youtube_key_set)}</span></a></li>
-      <li><a class="index-link" class:active={activeSection === 'sec-yt-login'} href="#sec-yt-login" onclick={() => (activeSection = 'sec-yt-login')}><span>유튜브 로그인</span><span class="idx-pill idx-pill-muted">세션</span></a></li>
-      <li><a class="index-link" class:active={activeSection === 'sec-google'} href="#sec-google" onclick={() => (activeSection = 'sec-google')}><span>Google 앱 계정</span><span class="idx-pill idx-pill-muted">동기화</span></a></li>
-      <li><a class="index-link" class:active={activeSection === 'sec-updates'} href="#sec-updates" onclick={() => (activeSection = 'sec-updates')}><span>앱 업데이트</span><span class="idx-pill idx-pill-muted">확인</span></a></li>
-    </ul>
-    <div class="rail-foot">
-      <span>개인키는 이 기기에만 보관됩니다.</span>
-    </div>
-  </aside>
+  <header class="settings-header">
+    <h1 class="page-title">설정</h1>
+    <p>개인키는 이 기기에만 보관됩니다.</p>
+  </header>
 
   <div class="settings-main">
     <!-- Group 1: API Keys side-by-side -->
     <div class="group-block">
       <p class="group-label">API 키 관리</p>
-      <div class="card-grid">
-        <section id="sec-gemini" class="settings-card settings-section" aria-busy={screen === 'loading'}>
-          <div class="card-head">
-            <div class="card-title-row">
-              <h2 class="card-title">Gemini 개인키</h2>
+      <div class="section-grid key-grid">
+        <section id="sec-gemini" class="settings-section" aria-busy={screen === 'loading'}>
+          <div class="section-head">
+            <div class="title-row">
+              <h2 class="section-title">Gemini 개인키</h2>
               <span class="state-chip" class:state-chip-neutral={!s.key_set}>{keyStatus(s.key_set)}</span>
             </div>
-            <p class="card-desc">개인키는 이 기기에만 저장됩니다. 번역 비용은 개인키 주인에게 청구됩니다.</p>
+            <p class="section-desc">개인키는 이 기기에만 저장됩니다. 번역 비용은 개인키 주인에게 청구됩니다.</p>
           </div>
 
-          {#if screen === 'error'}
-            <!-- The saved settings did not load: its own box, apart from the field, whose place is for a key's own errors. -->
-            <div role="alert" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
-              <p class="min-w-0 flex-1 text-sm text-accent">설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요.</p>
-              <button type="button" class="vto-btn vto-btn-ghost text-accent" onclick={load}>다시 불러오기</button>
-            </div>
-          {/if}
+          <div class="key-body">
+            {#if screen === 'error'}
+              <!-- The saved settings did not load: its own box, apart from the field, whose place is for a key's own errors. -->
+              <div role="alert" class="flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3">
+                <p class="min-w-0 flex-1 text-sm text-accent">설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요.</p>
+                <button type="button" class="vto-btn vto-btn-ghost text-accent" onclick={load}>다시 불러오기</button>
+              </div>
+            {/if}
 
-          <form class="key-form" onsubmit={save} novalidate>
-            <label for="api-key" class="sr-only">Gemini 개인키</label>
-            <input
-              id="api-key"
-              data-feature="set-api-key"
-              class="field-input {keyError ? '!border-accent' : ''}"
-              type="password"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="개인키 붙여 넣기"
-              aria-describedby="key-message"
-              aria-invalid={keyError ? 'true' : undefined}
-              disabled={saving || screen === 'loading'}
-              bind:value={key}
-            />
-            <button
-              data-feature="set-api-key"
-              class="vto-btn vto-btn-primary md:min-w-[124px] {saving ? 'cursor-wait' : ''}"
-              disabled={saving || screen === 'loading'}
-            >
-              {#if saving}
-                <span class="size-4 animate-spin rounded-full border-2 border-[var(--primary-ink)] border-t-transparent" aria-hidden="true"></span>확인하는 중
-              {:else}
-                저장
+            <form class="key-form" onsubmit={save} novalidate>
+              <label for="api-key" class="sr-only">Gemini 개인키</label>
+              <input
+                id="api-key"
+                data-feature="set-api-key"
+                class="field-input {keyError ? '!border-accent' : ''}"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="개인키 붙여 넣기"
+                aria-describedby="key-message"
+                aria-invalid={keyError ? 'true' : undefined}
+                disabled={saving || screen === 'loading'}
+                bind:value={key}
+              />
+              <button
+                data-feature="set-api-key"
+                class="vto-btn vto-btn-primary md:min-w-[124px] {saving ? 'cursor-wait' : ''}"
+                disabled={saving || screen === 'loading'}
+              >
+                {#if saving}
+                  <span class="size-4 animate-spin rounded-full border-2 border-[var(--primary-ink)] border-t-transparent" aria-hidden="true"></span>확인하는 중
+                {:else}
+                  저장
+                {/if}
+              </button>
+            </form>
+            {#if keyError || keySaved}
+              <p id="key-message" role={keyError ? 'alert' : 'status'} class="text-sm {keyError ? 'text-accent' : 'text-[var(--primary-text)]'}">
+                {#if keyError}{keyError}{:else if keySaved}Gemini가 확인한 개인키를 저장했습니다.{/if}
+              </p>
+            {:else}
+              <p id="key-message" class="sr-only"></p>
+            {/if}
+
+            <div class="key-details">
+              {#if screen === 'loading'}
+                <dl class="meta-dl">
+                  <dt>저장된 개인키</dt>
+                  <dd><span class="inline-block h-4 w-32 animate-pulse rounded bg-ink/20"></span></dd>
+                  <dt>번역 모듈</dt>
+                  <dd><span class="inline-block h-4 w-40 animate-pulse rounded bg-ink/20"></span></dd>
+                </dl>
+              {:else if screen !== 'error'}
+                <dl class="meta-dl">
+                  <dt>저장된 개인키</dt>
+                  {#if s.key_set}
+                    <dd class="mono break-all">{s.key_masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
+                  {:else}
+                    <dd class="text-[var(--ink-3)]">없음</dd>
+                  {/if}
+                  <dt>번역 모듈</dt>
+                  <dd class="mono">{s.translation_model}</dd>
+                </dl>
               {/if}
-            </button>
-          </form>
-          {#if keyError || keySaved}
-            <p id="key-message" role={keyError ? 'alert' : 'status'} class="text-sm {keyError ? 'text-accent' : 'text-[var(--primary-text)]'}">
-              {#if keyError}{keyError}{:else if keySaved}Gemini가 확인한 개인키를 저장했습니다.{/if}
-            </p>
-          {:else}
-            <p id="key-message" class="sr-only"></p>
-          {/if}
-
-          {#if screen === 'loading'}
-            <dl class="meta-dl">
-              <dt>저장된 개인키</dt>
-              <dd><span class="inline-block h-4 w-32 animate-pulse rounded bg-ink/20"></span></dd>
-              <dt>번역 모듈</dt>
-              <dd><span class="inline-block h-4 w-40 animate-pulse rounded bg-ink/20"></span></dd>
-            </dl>
-          {:else if screen !== 'error'}
-            {#if !s.key_set}
+              {#if asking === 'delete'}
+                {@render confirmRow('delete', '개인키를 지울까요?', '지우기', 'delete-api-key')}
+              {:else}
+                <button type="button" data-feature="delete-api-key" class="vto-btn vto-btn-ghost" disabled={!s.key_set || screen !== 'ready'} onclick={() => ask('delete')}>
+                  개인키 지우기
+                </button>
+              {/if}
+            </div>
+            {#if screen === 'ready' && !s.key_set}
               <p class="flex items-center gap-2 text-sm text-[var(--ink-2)]">
                 <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7" /><path d="M8 7v4.5M8 4.5v.01" stroke-linecap="round" /></svg>
                 <span>개인키를 넣어야 영상감지 버튼이 작업을 시작합니다</span>
               </p>
-            {/if}
-            <dl class="meta-dl">
-              <dt>저장된 개인키</dt>
-              {#if s.key_set}
-                <dd class="mono break-all">{s.key_masked} <span class="muted-note">끝 네 글자만 보입니다</span></dd>
-              {:else}
-                <dd class="text-[var(--ink-3)]">없음</dd>
-              {/if}
-              <dt>번역 모듈</dt>
-              <dd class="mono">{s.translation_model}</dd>
-            </dl>
-          {/if}
-
-          <div class="card-foot" style="justify-content:flex-end;">
-            {#if asking === 'delete'}
-              {@render confirmRow('delete', '개인키를 지울까요?', '지우기', 'delete-api-key')}
-            {:else}
-              <button type="button" data-feature="delete-api-key" class="vto-btn vto-btn-ghost" disabled={!s.key_set || screen !== 'ready'} onclick={() => ask('delete')}>
-                개인키 지우기
-              </button>
             {/if}
           </div>
         </section>
@@ -265,11 +253,11 @@
     <!-- Group 2: Accounts side-by-side -->
     <div class="group-block">
       <p class="group-label">계정 및 동기화</p>
-      <div class="card-grid">
-        <section id="sec-yt-login" class="settings-card settings-section">
-          <div class="card-head">
-            <div class="card-title-row">
-              <h2 class="card-title">유튜브 로그인</h2>
+      <div class="section-grid">
+        <section id="sec-yt-login" class="settings-section">
+          <div class="section-head">
+            <div class="title-row">
+              <h2 class="section-title">유튜브 로그인</h2>
               <span class="state-chip state-chip-neutral">웹 세션</span>
             </div>
           </div>
@@ -296,29 +284,27 @@
     </div>
 
     {#if done || failed}
-      <p role="status" class="rounded-[10px] border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3 text-sm {failed ? 'text-accent border-[var(--accent-border)]' : 'text-[var(--ink-2)]'}">{failed || done}</p>
+      <p role="status" class="text-sm {failed ? 'text-accent' : 'text-[var(--ink-2)]'}">{failed || done}</p>
     {/if}
 
     <!-- Group 3: Updates & Privacy full width -->
     <div class="group-block">
       <p class="group-label">앱 정보</p>
-      <section id="sec-updates" class="settings-card settings-section" aria-label="앱 업데이트">
+      <section id="sec-updates" class="settings-section updates" aria-label="앱 업데이트">
         <div class="update-row">
-          <div class="card-head">
-            <h2 class="card-title">앱 업데이트</h2>
+          <div class="section-head">
+            <h2 class="section-title">앱 업데이트</h2>
+            <p class="section-desc">최신 승인 버전 확인 준비됨</p>
           </div>
           <button type="button" class="vto-btn vto-btn-tinted min-h-11" onclick={() => window.dispatchEvent(new Event('vto-check-updates'))}>업데이트 확인</button>
         </div>
-        <footer class="card-foot">
-          <span class="foot-copy">최신 승인 버전 확인 준비됨</span>
-          <div>
-            {#if inApp()}
-              <button type="button" class="privacy-link" disabled={privacyOpening} onclick={openPrivacy}>개인정보처리방침</button>
-            {:else}
-              <a class="privacy-link" href="https://littlebitai.github.io/video-translate-overlay-2/privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>
-            {/if}
-            {#if privacyError}<p class="mt-2 text-sm text-accent" role="alert">{privacyError}</p>{/if}
-          </div>
+        <footer>
+          {#if inApp()}
+            <button type="button" class="privacy-link" disabled={privacyOpening} onclick={openPrivacy}>개인정보처리방침</button>
+          {:else}
+            <a class="privacy-link" href="https://littlebitai.github.io/video-translate-overlay-2/privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a>
+          {/if}
+          {#if privacyError}<p class="mt-2 text-sm text-accent" role="alert">{privacyError}</p>{/if}
         </footer>
       </section>
     </div>
@@ -327,151 +313,83 @@
 
 <style>
   .settings-shell {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    min-height: calc(100dvh - 53px);
+    padding: 0 16px 16px;
   }
-  .index-rail {
-    background: var(--surface-1);
-    border-right: 1px solid var(--border);
-    padding: 22px 18px 28px;
+  .settings-header {
     display: flex;
-    flex-direction: column;
-    gap: 20px;
-    position: sticky;
-    top: 53px;
-    height: calc(100dvh - 53px);
-    overflow-y: auto;
-  }
-  .rail-top {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 0 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding-block: 14px;
+    font-size: 14px;
+    color: var(--ink-3);
   }
   .page-title {
-    margin: 0;
     font-size: 24px;
     font-weight: 700;
     line-height: 1.3;
-    letter-spacing: 0.01em;
-  }
-  .page-sub {
-    font-size: 13px;
-    color: var(--ink-3);
-    line-height: 1.55;
-  }
-  .index-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .index-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: var(--r-md);
-    border: 1px solid transparent;
-    text-decoration: none;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--ink-2);
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
-  }
-  .index-link:hover {
-    background: var(--surface-2);
     color: var(--ink);
-  }
-  .index-link.active {
-    background: var(--primary-soft);
-    border-color: var(--primary-border);
-    color: var(--ink);
-    font-weight: 700;
-  }
-  .idx-pill {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--primary-text);
-    flex-shrink: 0;
-  }
-  .idx-pill-muted {
-    color: var(--ink-3);
-  }
-  .rail-foot {
-    margin-top: auto;
-    padding: 14px 12px 0;
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 13px;
-    color: var(--ink-3);
-  }
-
-  .settings-main {
-    padding: 24px 32px 48px;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
   }
   .group-block {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+    border-top: 1px solid var(--border);
+    padding-block: 12px;
+  }
+  .group-block:last-child {
+    padding-bottom: 0;
   }
   .group-label {
-    margin: 0;
+    margin-bottom: 8px;
     font-size: 13px;
     font-weight: 700;
-    color: var(--ink-3);
+    line-height: 1.4;
+    color: var(--primary-text);
     letter-spacing: 0.04em;
-    padding-left: 2px;
   }
-  .card-grid {
+  .section-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-    align-items: stretch;
   }
-
-  :global(.settings-card) {
-    background: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    padding: 24px 26px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    scroll-margin-top: 76px;
+  .section-grid > :global(section:first-child) {
+    padding-inline-end: 24px;
+  }
+  .section-grid > :global(section + section) {
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: 24px;
+  }
+  :global(.settings-section),
+  :global(.settings-section .key-body) {
     min-width: 0;
-  }
-  :global(.settings-card .card-head) {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  :global(.settings-card .card-title-row) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+  @media (min-width: 960px) {
+    .key-grid > :global(section) {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
-  :global(.settings-card .card-title) {
+  :global(.settings-section .section-head) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  :global(.settings-section .title-row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  :global(.settings-section .section-title) {
     margin: 0;
     font-size: 19px;
     font-weight: 700;
     line-height: 1.35;
     letter-spacing: 0.01em;
   }
-  :global(.settings-card .state-chip) {
+  :global(.settings-section .state-chip) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -484,23 +402,24 @@
     font-weight: 700;
     white-space: nowrap;
   }
-  :global(.settings-card .state-chip-neutral) {
+  :global(.settings-section .state-chip-neutral) {
     background: var(--surface-2);
     border-color: var(--border-strong);
     color: var(--ink-2);
   }
-  :global(.settings-card .card-desc) {
-    font-size: 15px;
-    line-height: 1.7;
+  :global(.settings-section .section-desc),
+  :global(.settings-section .status-box) {
+    font-size: 14px;
+    line-height: 1.5;
+    text-wrap: pretty;
     color: var(--ink-2);
-    max-width: 68ch;
   }
-  :global(.settings-card .key-form) {
+  :global(.settings-section .key-form) {
     display: flex;
     align-items: center;
     gap: 12px;
   }
-  :global(.settings-card .field-input) {
+  :global(.settings-section .field-input) {
     flex: 1;
     min-width: 0;
     min-height: 44px;
@@ -511,77 +430,58 @@
     color: var(--ink);
     font-size: 15px;
   }
-  :global(.settings-card .field-input::placeholder) {
+  :global(.settings-section .field-input::placeholder) {
     color: var(--ink-3);
   }
-  :global(.settings-card .meta-dl) {
-    margin: 0;
-    display: grid;
-    grid-template-columns: 120px minmax(0, 1fr);
-    gap: 10px 18px;
-    padding: 16px 18px;
-    border-radius: var(--r-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    font-size: 14px;
-    line-height: 1.6;
+  :global(.settings-section .key-details) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 12px;
   }
-  :global(.settings-card .meta-dl dt) {
+  :global(.settings-section .meta-dl) {
+    flex: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  :global(.settings-section .meta-dl dt) {
     color: var(--ink-3);
     font-weight: 500;
   }
-  :global(.settings-card .meta-dl dd) {
+  :global(.settings-section .meta-dl dd) {
     margin: 0;
     color: var(--ink);
   }
-  :global(.settings-card .mono) {
+  :global(.settings-section .mono) {
     font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
     letter-spacing: 0.03em;
   }
-  :global(.settings-card .muted-note) {
+  :global(.settings-section .muted-note) {
     color: var(--ink-3);
-    margin-left: 10px;
+    display: inline-block;
+    word-break: keep-all;
+    margin-inline-start: 10px;
     font-family: var(--font-sans);
     letter-spacing: 0.02em;
   }
-  :global(.settings-card .card-foot) {
-    margin-top: auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-  }
-  :global(.settings-card .action-row) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin-top: auto;
-  }
-  :global(.settings-card .status-box) {
-    padding: 16px 18px;
-    border-radius: var(--r-md);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    font-size: 15px;
-    line-height: 1.65;
-    color: var(--ink-2);
-    margin-top: auto;
-  }
-
-  .foot-copy {
-    font-size: 14px;
-    color: var(--ink-2);
-    line-height: 1.65;
-  }
+  :global(.settings-section .action-row),
+  .settings-section.updates,
   .update-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-flow: row wrap;
     align-items: center;
+    gap: 12px;
+  }
+  .settings-section.updates {
     justify-content: space-between;
-    gap: 18px;
+  }
+  .update-row {
+    gap: 20px;
   }
   .privacy-link {
     display: inline-flex;
@@ -600,98 +500,59 @@
     color: var(--ink);
   }
 
-  @media (max-width: 1179px) {
-    .card-grid {
-      grid-template-columns: 1fr;
+  @media (min-height: 900px) and (min-width: 960px) {
+    .settings-header {
+      padding-block: 24px;
     }
-  }
-
-  @media (max-width: 767px) {
-    .settings-shell {
-      display: flex;
-      flex-direction: column;
-      min-height: auto;
+    .group-block {
+      padding-block: 28px;
     }
-    .index-rail {
-      position: static;
-      height: auto;
-      background: transparent;
-      border-right: 0;
-      padding: 20px 16px 6px;
-      gap: 12px;
+    .group-label {
+      margin-bottom: 16px;
     }
-    .rail-top {
-      padding: 0;
-    }
-    .page-sub,
-    .rail-foot,
-    .idx-pill {
-      display: none;
-    }
-    .index-list {
-      flex-direction: row;
-      flex-wrap: wrap;
-      overflow-x: visible;
-      gap: 8px;
-      padding-bottom: 0;
-    }
-    .index-link {
-      min-height: 44px;
-      padding: 0 12px;
-      font-size: 13px;
-      white-space: nowrap;
-      background: var(--surface-1);
-      border-color: var(--border);
-    }
-    .settings-main {
-      padding: 12px 16px 0;
-      gap: 18px;
-    }
-    :global(.settings-card) {
-      padding: 18px 16px;
+    :global(.settings-section),
+    :global(.settings-section .key-body) {
       gap: 16px;
     }
-    :global(.settings-card .key-form) {
-      flex-direction: column;
-      align-items: stretch;
+  }
+  @media (max-width: 959px) {
+    .section-grid {
+      grid-template-columns: minmax(0, 1fr);
     }
-    :global(.settings-card .field-input) {
-      width: 100%;
-      font-size: 16px;
+    .section-grid > :global(section:first-child) {
+      padding-inline-end: 0;
+      padding-bottom: 16px;
     }
-    :global(.settings-card .key-form .vto-btn),
-    :global(.settings-card .card-foot .vto-btn),
-    :global(.settings-card .action-row .vto-btn),
-    .update-row :global(.vto-btn) {
-      width: 100%;
+    .section-grid > :global(section + section) {
+      padding-inline-start: 0;
+      padding-top: 16px;
+      border-inline-start: 0;
+      border-top: 1px solid var(--border);
     }
-    :global(.settings-card .meta-dl) {
-      grid-template-columns: 1fr;
-      gap: 4px;
+  }
+  @media (max-width: 767px) {
+    .settings-shell {
+      padding-bottom: 0;
     }
-    :global(.settings-card .meta-dl dt) {
-      margin-top: 8px;
-    }
-    :global(.settings-card .meta-dl dt:first-child) {
-      margin-top: 0;
-    }
-    :global(.settings-card .muted-note) {
-      display: block;
-      margin-left: 0;
-      margin-top: 4px;
-    }
-    :global(.settings-card .card-foot) {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 12px;
-    }
-    :global(.settings-card .action-row) {
-      flex-direction: column;
-      align-items: stretch;
-    }
+    :global(.settings-section .key-form),
+    :global(.settings-section .key-details),
+    :global(.settings-section .action-row),
+    .settings-section.updates,
     .update-row {
       flex-direction: column;
       align-items: stretch;
+      gap: 10px;
+    }
+    :global(.settings-section .field-input) {
+      width: 100%;
+      font-size: 16px;
+    }
+    :global(.settings-section .vto-btn) {
+      width: 100%;
+    }
+    :global(.settings-section .muted-note) {
+      display: block;
+      margin-inline-start: 0;
     }
   }
 </style>

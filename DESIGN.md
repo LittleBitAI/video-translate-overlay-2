@@ -15,16 +15,16 @@ typography:
   sizes: [12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 28]
 spacing: [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 26, 28, 32]
 rounded: [8, 10, 14, 16]
-components: [shared-menu, address-bar, playlist-rail, video-card, section-tabs, edit-mode, add-panel, settings-index, settings-card, confirmation]
+components: [shared-menu, address-bar, playlist-rail, video-card, section-tabs, edit-mode, add-panel, settings-section, confirmation]
 ---
 
 # Study workbench
 
 People return to Library to reopen a lecture with saved subtitles or choose a
 topic playlist. They visit Settings to manage keys, accounts and updates.
-The adopted run `161291a6-da97-45eb-8e77-1590a9b6f47b` defines both screens.
-Use `2-preferences.html` and Library mockups 7–10 with their 1920 and 375 px
-captures. These replace the November 17 flat sections and phone accordion.
+Use Library mockups 7–10 from run `161291a6-da97-45eb-8e77-1590a9b6f47b`
+with their 1920 and 375 px captures. The Settings layout below supersedes
+`2-preferences.html`.
 Keep 44 px targets and use wide screens for more than one video per row.
 
 ## Shared language
@@ -50,6 +50,9 @@ within the width and height available below the menu.
 ## Library
 
 At 768 px and up, dock a 272 px playlist rail beside the full-width pane.
+Keep the rail and its contents inside that track even when the toolbar wraps.
+The count or edit badge shares the title row. The optional Google email
+truncates on a separate line across the rail, with the full address on hover.
 Show a list count beside the title, covers and counts for each list, a blue
 inset bar on the current list and video and subtitle totals at the bottom.
 Below 768 px use horizontal playlist buttons above the selected catalog.
@@ -72,12 +75,17 @@ Stack the inspector and add forms below their companion content at narrow widths
 
 ## Settings
 
-A sticky 260 px index links to five cards. Key status follows the current read
-and mutations in both the index and card chips. Pair Gemini and YouTube Data API
-key forms, then YouTube session and Google account controls. Keep updates and
-privacy together across the full width. Below 1180 px use one card per row.
-Below 768 px replace the rail with wrapping links and stack form controls.
-Confirm removal and sign-out inline.
+Put 설정 and the device-only key note above three full-width bands on the
+canvas. Separate them with 1 px `--border` hairlines. Omit the index rail,
+card frames and inset boxes around metadata and account status.
+At 960 px and up, divide equal columns with a vertical hairline. Pair Gemini
+and YouTube Data API forms first, then the YouTube session and Google app
+account. Keep a live status chip beside each key heading. Finish with update
+status, a prominent 업데이트 확인 button and the privacy footer in one band.
+Below 960 px stack sections with horizontal hairlines. Below 768 px stack
+fields and actions too. At 1280×720 and larger all five resting sections fit
+without scrolling, with or without saved keys and a signed-in account.
+Allow inline errors and confirmations to expand the page naturally.
 
 ## Ownership and recovery
 
@@ -105,7 +113,7 @@ position changes never move a player already controlled here.
 
 People use the Google account section in `/preferences` to choose the identity
 for the local-network connection, separately from YouTube and Gemini.
-It uses the same approved palette, card spacing, type hierarchy and 44 px
+It uses the same approved palette, section spacing, type hierarchy and 44 px
 controls. Show the verified email, progress, cancellation and recovery inline;
 confirm sign-out and preserve existing saved data. A signed-in identity alone
 must not appear as an established sync connection. Account responses must match

@@ -23,9 +23,8 @@ library no longer has its own 영상 열기 link and settings no longer has
 
 ### Desktop and phone workbench
 
-Follow [DESIGN.md](../../DESIGN.md) and the adopted Settings and Library
-mockups 2 and 7–10. These supersede the November 17 flat layout and accordion.
-Use C1, `--surface-1` cards and rails, rounded outlined controls, shared
+Follow [DESIGN.md](../../DESIGN.md) for Settings and Library mockups 7–10
+for the catalog. Use C1, `--surface-1` Library cards and rails, rounded controls, shared
 `.vto-btn` variants and 44 px targets. Keep the menu at its shared inset.
 The video stage retains its 16:9 ratio and fits the height below its actual
 position, including errors and notices. Desktop fitting rechecks after resizes.
@@ -61,7 +60,8 @@ related playlist video, evidence quote, and a linked credential note or
 when the pane has room. 재생목록에 추가 saves the link for later
 translation and 숨기기 dismisses it on this device.
 
-Settings has a YouTube Data API key card beside Gemini on wide screens. It shows a password field with 확인하고 저장, a masked saved
+Settings pairs the YouTube Data API key with Gemini on wide screens.
+The YouTube section shows a password field with 확인하고 저장, a masked saved
 value, and an inline confirmation for removal. The Gemini key stays in its
 own Settings section. Search discovery and judging use Gemini. Verification
 uses the YouTube Data API key. The cost display uses the $14 per 1,000
@@ -171,12 +171,18 @@ reopens the video to use that response. It does not start a paid translation.
 
 ### S2 `/preferences` — 개인키를 넣거나 지우고 유튜브 로그아웃을 하는 설정 화면
 
-Keep a sticky 260 px index of five links. Mirror both live key states in
-the index and card chips. Pair Gemini with YouTube Data API and the YouTube
-session with the Google app account. Use 20 px gaps between cards. Below
-1180 px stack cards. Below 768 px wrap the index links above the cards and
-stack the password fields and actions. Confirm key removal and logout inline.
-Update checking and privacy share the full-width app information card.
+Place 설정 and 개인키는 이 기기에만 보관됩니다. above a flat page without
+an index rail or card frames. Use 1 px `--border` hairlines between API 키 관리,
+계정 및 동기화 and 앱 정보. At 960 px and wider a vertical hairline divides
+the paired key forms and the paired account sections into equal columns.
+Keep live key chips beside their headings. Show metadata and status as plain
+text. Below 960 px use a single stack with horizontal dividers. Below 768 px
+stack fields and actions. Confirm key removal and logout inline.
+
+Keep update status, the prominent 업데이트 확인 action and the privacy footer
+in the final full-width band. At 1280×720 and larger, all five resting
+sections fit without scrolling in both empty and signed-in states with
+saved keys. Keep 44 px targets and allow errors and confirmations to expand.
 
 The development build's Google app account section is separate from Gemini
 credentials and YouTube sign-in. It shows account identity and native connection

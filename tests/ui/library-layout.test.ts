@@ -24,13 +24,20 @@ test.each([[768, 'Topic'], [900, 'Lecture '.repeat(24)], [1280, 'Topic'], [1920,
   'desktop rail stays docked at %i px', async (width, name) => {
     await page.viewport(width, 720);
     const videos = Array.from({length: 50}, (_, i) => yt('item' + i, 'Lecture ' + i));
-    const data = {videos, playlists: [{id: 'p', name, entries: videos.map(v => v.video_key)}]};
+    const data = {videos, account_email: 'student'.repeat(9) + '@example.org',
+      playlists: [{id: 'p', name, entries: videos.map(v => v.video_key)}]};
     api(c => c.path === '/library/data' ? [200, data] : [404, {}]);
     const root = open('/library');
     await vi.waitFor(() => expect(rows(root)).toHaveLength(2));
     rows(root)[1].click();
     const rect = (selector: string) => $(root, selector)!.getBoundingClientRect();
     const docked = () => {
+      const edge = Math.min(rect('.lib-toolbar').left, rect('.lib-content').left);
+      expect(rect('.library-rail').width).toBe(272);
+      for (const el of $$(root, '.library-rail, .rail-brand, .playlist-rail, .pl-row, .stat-rows')) {
+        expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
+        expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
+      }
       expect(rect('.rail-brand').top).toBe(rect('[data-app-header]').bottom);
       expect(rect('.rail-brand').bottom).toBe(rect('.playlist-rail').top);
       expect(rect('.playlist-rail').bottom).toBe(innerHeight);
@@ -41,6 +48,12 @@ test.each([[768, 'Topic'], [900, 'Lecture '.repeat(24)], [1280, 'Topic'], [1920,
       docked();
     });
     if (width <= 900) expect(rect('.toolbar-controls').top).toBeGreaterThan(rect('.toolbar-heading').bottom);
+    const account = $(root, '.rail-brand p')!;
+    expect(account.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.max(rect('.rail-title').bottom, rect('.rail-badge').bottom));
+    expect(account.getBoundingClientRect().left).toBe(rect('.rail-title').left);
+    expect(account.getBoundingClientRect().right).toBe(rect('.rail-badge').right);
+    expect(account.scrollWidth).toBeGreaterThan(account.clientWidth);
+    expect(getComputedStyle(account).textOverflow).toBe('ellipsis');
     scrollTo(0, 400);
     await vi.waitFor(() => expect(scrollY).toBe(400));
     docked();
@@ -345,7 +358,7 @@ test.each(['/library', '/preferences'] as const)('phone %s leaves one 16 px gap 
   expect(Math.abs(gap - 16)).toBeLessThan(1);
 });
 
-test.each([[1024, 760], [1179, 760], [1180, 760], [1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at %i px the shared menu sits in the same place on every screen and marks the current one', async (width, height) => {
+test.each([[1024, 760], [959, 760], [960, 760], [1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at %i px the shared menu sits in the same place on every screen and marks the current one', async (width, height) => {
   await page.viewport(width, height);
   everyScreen();
   const root = open('/');
@@ -388,34 +401,38 @@ test.each([[1024, 760], [1179, 760], [1180, 760], [1280, 720], [1920, 1080], [25
       if (path === '/preferences') {
         const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
         const key = $(root, '#api-key')!.closest('section')!.getBoundingClientRect();
-        const rail = $(root, '.index-rail')!;
-        expect(rail.getBoundingClientRect().width).toBe(260);
-        expect(getComputedStyle(rail).position).toBe('sticky');
-        expect(key.left).toBe(292);
+        expect(key.left).toBe(nav.getBoundingClientRect().left);
         const youtube = $(root, '#sec-yt-key')!.getBoundingClientRect();
         const session = $(root, '#sec-yt-login')!.getBoundingClientRect();
-        if (width >= 1180) {
+        if (width >= 960) {
           expect(youtube.top).toBe(key.top);
           expect(youtube.bottom).toBe(key.bottom);
-          expect(youtube.left - key.right).toBe(20);
+          expect(youtube.left).toBe(key.right);
+          expect(youtube.width).toBeCloseTo(key.width, 1);
+          expect($(root, '#youtube-key')!.getBoundingClientRect().top).toBe($(root, '#api-key')!.getBoundingClientRect().top);
           expect(account.top).toBe(session.top);
-          expect(account.right).toBe(main.getBoundingClientRect().right - 32);
+          expect(account.right).toBe(main.getBoundingClientRect().right - 16);
         } else {
-          expect(youtube.top).toBeGreaterThan(key.bottom);
-          expect(account.top).toBeGreaterThan(session.bottom);
+          expect(youtube.top).toBeGreaterThanOrEqual(key.bottom);
+          expect(account.top).toBeGreaterThanOrEqual(session.bottom);
         }
         expect(session.top).toBeGreaterThan(youtube.bottom);
       }
     }
     if (path === '/preferences') {
       expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', 'YouTube Data API 키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
-      expect($$(root, '.index-link')).toHaveLength(5);
-      for (const section of $$(root, '.settings-card')) {
-        expect(getComputedStyle(section).backgroundColor).toBe('rgb(22, 27, 34)');
-        expect(getComputedStyle(section).borderRadius).toBe('14px');
+      expect($(root, 'aside[aria-label="설정 항목"], .index-rail, .settings-card')).toBeNull();
+      expect(text($(root, 'main header')!)).toContain('개인키는 이 기기에만 보관됩니다.');
+      expect($$(root, '.group-label').map(text)).toEqual(['API 키 관리', '계정 및 동기화', '앱 정보']);
+      for (const group of $$(root, '.group-block')) expect(getComputedStyle(group).borderTopWidth).toBe('1px');
+      for (const id of ['#sec-yt-key', '#sec-google']) {
+        const style = getComputedStyle($(root, id)!);
+        expect([style.borderLeftWidth, style.borderTopWidth]).toEqual(width >= 960 ? ['1px', '0px'] : ['0px', '1px']);
       }
       const footer = $(root, '#sec-updates footer')!;
-      expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(button(root, '업데이트 확인').getBoundingClientRect().bottom);
+      const update = button(root, '업데이트 확인').getBoundingClientRect();
+      const privacy = footer.getBoundingClientRect();
+      expect(privacy.left >= update.right || privacy.top >= update.bottom).toBe(true);
       expect(text(footer)).toContain('개인정보처리방침');
       for (const link of $$(root, 'main a')) expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     }
