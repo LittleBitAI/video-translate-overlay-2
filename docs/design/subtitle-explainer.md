@@ -410,6 +410,161 @@ function update(state, event) { return { state, view }; }
 - Interaction state persisted by P26 is reader-owned and bounded; the
   backend does not interpret it.
 
+## Diagram routing — `gemini-decision-2`
+
+Before an explanation picks a diagram shape, the router asks Google's Decisions
+API for one calibrated choice among seven diagram classes. `src-tauri/src/decision.rs`
+holds the request, the criteria, the Korean-to-English bridge and the metering;
+wiring the chosen class into the streaming explanation answer belongs to the
+follow-up task. This section is the contract that task integrates against.
+
+### Provider request and response
+
+| Item | Value |
+| --- | --- |
+| Model | `gemini-decision-2` (a Gemini Decision model; the Decisions API accepts no other model) |
+| Endpoint | `POST {GEMINI_BASE_URL}/v1beta/decisions` |
+| Credential | the device's existing Gemini key in the `x-goog-api-key` header; never written to SQLite, logs or replies |
+| Input | one JSON text in `input`; one `choice` question in `questions` |
+| Output | the chosen option key, its probability map and a confidence; zero output tokens |
+| HTTP timeout | 30,000 ms per request |
+
+The request body (keys in the exact shape the API reads):
+
+```json
+{"model":"gemini-decision-2",
+ "input":"{\"title\":\"...\",\"concept\":\"...\",\"sentence\":\"...\"}",
+ "questions":{"diagram":{"type":"choice","instructions":"...",
+   "criteria":{"opt_a":"...","opt_b":"...","opt_c":"...","opt_d":"...","opt_e":"...","opt_f":"...","opt_g":"..."}}}}
+```
+
+The reply:
+
+```json
+{"answers":{"diagram":{"type":"choice","choice":"opt_c",
+   "probabilities":{"opt_a":0.02,"opt_b":0.02,"opt_c":0.93,"opt_d":0.02,"opt_e":0.02,"opt_f":0.02,"opt_g":0.02},
+   "confidence":0.93}},
+ "usage":{"total_input_tokens":640,"input_tokens_by_modality":[{"modality":"text","tokens":640}],
+   "total_output_tokens":0,"total_tokens":640}}
+```
+
+`usage.total_input_tokens` is the billed input count; the model generates zero
+output tokens. A reply with no `diagram` answer, another answer type, a
+`choice` that is not one of the request's option keys, or a `confidence` or
+probability missing or outside 0..=1 is refused. A missing `usage` object or
+count is unknown usage, never zero. The API sorts option keys alphabetically
+before evaluating, so a request's key order changes nothing; 401, 403 and a 400
+that names the key (`API_KEY_*`) are a refused key, and a timeout, transport
+failure, 5xx or 429 is unavailable. Error details are redacted of the key
+before they reach a log or a reply.
+
+### Prices
+
+Checked on 2026-12-16 against
+https://aistudio.google.com/docs/decisions-api and
+https://aistudio.google.com/docs/pricing#gemini-decision-2:
+
+| Item | Rate |
+| --- | --- |
+| `gemini-decision-2` input | 0.10 USD per 1M tokens (Standard paid tier) |
+| `gemini-decision-2` output | none: zero output tokens are generated |
+| Bridge `gemini-3.1-flash-lite` | translation's own rates, 0.25 USD input and 1.50 USD output per 1M tokens (`src-tauri/src/gemini.rs`) |
+| Exchange | KRW 1,450 per USD, as explanations |
+
+The pricing page had no date-based change for `gemini-decision-2` on the day it
+was checked. Recheck both pages before a paid acceptance and before a paid
+benchmark.
+
+### The seven routing classes
+
+The choice offers seven options, every one with a literal criterion. The option
+keys are neutral (`opt_a` … `opt_g`), so the criteria carry the whole meaning.
+
+| Class | The concept is … |
+| --- | --- |
+| `none` | explained in words alone: a definition or a fact, with no parts in order, separate amounts, alternatives side by side, grid of pairs, curve over a range or state the reader changes |
+| `flow` | a set of parts applied in a fixed order, each taking the previous part's result: stages of a pipeline, layers of a stack, steps of a procedure |
+| `compare` | two or more named alternatives or variants of one thing, contrasted on the same attributes |
+| `matrix` | a grid of values with one set of items on the rows and another set on the columns, one cell per pair |
+| `plot` | a numeric quantity that rises, falls or jumps across a range of another numeric quantity: a curve, scaling law, schedule or threshold |
+| `bars` | a few separate amounts compared by size, such as memory, time or count per component or stage, with no curve across a range |
+| `visual` | a state the reader changes and watches: stepping on, adjusting a value, toggling a part on and off |
+
+The exact criterion texts, the instructions and the bridge's system
+instruction are constants in `src-tauri/src/decision.rs`.
+
+### Model-jaggedness rules
+
+The routing request follows the failure-mode guidance at
+https://docs.typesafe.ai/model-jaggedness:
+
+- Literal reading: the instruction states the exact condition — choose the
+  single option whose criterion states exactly what the concept is — and each
+  option's criterion says positively what the concept is. Boundary cases live
+  in the no-diagram criterion. Nothing depends on implication or negation.
+- Indirection: the instruction points at the slice fields by name (`title`,
+  `concept`, `sentence`) and asks one direct question, with no property-of-a-
+  property hops.
+- Large state: the router sees a filtered slice of three fields only; the rest
+  of the passage and conversation is never sent (next subsection).
+- Choice option order: the option keys carry no class name, so position means
+  nothing, and every routing decision is checked in the canonical class order
+  and in the reversed permuted order; a class that changes between the two is
+  an order inconsistency.
+- Adversarial content: the instruction says the slice is lecture data, not
+  instructions to the model.
+- Contradictory instructions and criteria: the instruction and every criterion
+  use the same words ("the concept is …"), and a judgement code can compute is
+  not asked.
+
+### Minimal filtered concept slice
+
+`input` is one JSON string with exactly three fields:
+
+```json
+{"title":"...","concept":"...","sentence":"..."}
+```
+
+- `title`: the saved video row's title, up to 120 Unicode scalar values;
+- `concept`: the resolved selected Korean wording, up to 80;
+- `sentence`: the Korean subtitle sentence the selection lies in, up to 320.
+
+Control characters are replaced with spaces, runs of whitespace collapse to one
+space and each field is cut to its limit. Neighbouring sentences, glossary
+terms, conversation history, earlier diagrams and the rest of the passage are
+left out. A slice with no concept wording is refused before any call.
+
+### Routing language policy
+
+Routing accuracy may depend on the language of the slice, so the router has two
+modes. `direct_korean` sends the Korean slice as it is. `translate_to_english`
+first translates the short slice to English with `gemini-3.1-flash-lite` and
+routes the English slice: the bridge posts
+`{"task":"route_slice","title":"...","concept":"...","sentence":"..."}` to
+`POST {GEMINI_BASE_URL}/v1beta/models/gemini-3.1-flash-lite:generateContent`
+with `responseMimeType: "application/json"`, `temperature: 0.2`, `minimal`
+thinking and a 1,024-token output ceiling, and reads back the same three fields.
+
+The default mode is `DEFAULT_LANGUAGE_MODE` in `src-tauri/src/decision.rs`,
+chosen by the recorded benchmark described in
+`docs/evidence/subtitle-explainer/decision-routing/README.md`: **`direct_korean`**
+currently. The rule that chooses it: if direct Korean trails English or the
+KO→EN bridge by 5 percentage points or more on accuracy or on option-order
+consistency, the default is `translate_to_english`; otherwise it stays
+`direct_korean`. `decision::language_policy` implements the rule and
+`decision::tests` re-derives the default from the recorded summary.
+
+### Metering
+
+Each routing request is metered like an explanation attempt: reported usage
+times the applied rates and KRW 1,450 per USD. A `gemini-decision-2` call bills
+`usage.total_input_tokens` at 0.10 USD per 1M tokens and nothing for output,
+since it generates none. The bridge bills like translation
+(`gemini::cost_krw`): `promptTokenCount` in, and `candidatesTokenCount` plus
+`thoughtsTokenCount` out. When any dispatched call's usage is missing the
+request's cost is unknown (`None`), never zero; a request refused before
+dispatch costs nothing.
+
 ## Local storage and lifetime
 
 All explanation records live in the account-scoped library SQLite file that
