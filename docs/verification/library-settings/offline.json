@@ -1,0 +1,35 @@
+{
+  "head": "a0885ebed60a4838df38e785103ee86ad48dc721",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "node": "v24.18.0",
+  "npm": "11.16.0",
+  "runs": [
+    {
+      "command": "npm run test:ui -- tests/ui/library-layout.test.ts tests/ui/preferences.test.ts tests/ui/google-account.test.ts tests/ui/recommendations.test.ts tests/ui/updates.test.ts tests/ui/library.test.ts tests/ui/account-library.test.ts --maxWorkers=2 --reporter=default --reporter=junit --outputFile.junit=artifacts/layout/offline-a0885ebed6/ui.xml",
+      "started": "2026-12-16T03:29:51.948989+00:00",
+      "finished": "2026-12-16T03:30:12.960508+00:00",
+      "exit": 0,
+      "output": "ui.log",
+      "sha256": "37cb1db69836f3a8c7e3fe19ad7243a79016a80b6338f1ba9d7941285849783a"
+    },
+    {
+      "command": "npm run build",
+      "started": "2026-12-16T03:30:12.960687+00:00",
+      "finished": "2026-12-16T03:30:15.958811+00:00",
+      "exit": 0,
+      "output": "build.log",
+      "sha256": "ad374db0242bb18e6d0aa1420f1ddc7643c7ad482ff622d9a03b354619552418"
+    }
+  ],
+  "assets": {
+    "companion-CMZdW3z_.js": "d470badb147bba78c3b5d78fb49961191e91130fd78ef820eeb14cffca8ad2eb",
+    "companion-iGk8rwzs.css": "7980e5bf268a5b50c82f3dd9769cb0dd711be98894637024ca8b02e5614bd9e7",
+    "main-BP7UYWWC.js": "a80a2571c4df0c77ec4b9f61f3c52b73a984851db31b6a52b8f232e2def7d0e1",
+    "main-DTld4ra2.css": "d7683cbd202cd4f27c4523189b7b5e50f12129666e9ca559f1ed0f3a1c86d3dd",
+    "SelectionBand-CcYGtmjT.css": "6533746a2267f32e4dcebe2645148b98f484d924432722ac8051be78126f3ac4",
+    "SelectionBand-prMDocDN.js": "a7cd889a3b06657a9b61d8512613f43321e01adb1d96442369643e86d29072f4",
+    "worker-Bq-4CIOD.js": "6a5dd09e7ee71b80be6bfa4a47be714eaea702b3fb673131a6dd2507f187993a"
+  },
+  "junit": "e8f8a11a103e28ee1f2388dfdaa0b68eb61d6e49c5d7be21abf403d5f48d1f4f",
+  "html": "397b615188b168e532840ec9ea23abf6ecc3ba1120d7f842b3e7b8f427369a20"
+}
