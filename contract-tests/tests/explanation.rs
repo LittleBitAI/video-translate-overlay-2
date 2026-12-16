@@ -222,7 +222,7 @@ fn a_range_that_is_not_exact_utf16_or_a_stale_version_never_reaches_the_model() 
 #[test]
 fn local_chips_and_saved_explanations_resolve_the_same_utf16_suffix() {
     let mut lines = LINES.map(String::from);
-    lines[3] = "😀 블록을 창발적 속성입니다.".into();
+    lines[3] = "😀 softmax(x)를 블록을 창발적 속성입니다.".into();
     let mut app = App::new(Options { lines: lines.to_vec(), ..Default::default() });
     let (key, subs) = ready(&mut app);
     let digest = subs["subtitle_version_digest"].as_str().unwrap();
@@ -246,6 +246,16 @@ fn local_chips_and_saved_explanations_resolve_the_same_utf16_suffix() {
     assert_eq!(tail.iter().map(|t| t["text"].as_str().unwrap()).collect::<Vec<_>>(), ["블록", "창발적", "속성"]);
     assert!(explanation_calls(&app).is_empty());
 
+    let function = &tokens[tokens.len() - 4];
+    assert_eq!(function["text"], "softmax(x)");
+    let left = function["start_utf16"].as_i64().unwrap();
+    let right = function["end_utf16"].as_i64().unwrap();
+    let answer = create(&mut app, &key, digest, 3, left, right + 1, "function");
+    let saved = &answer.body["conversation"];
+    assert_eq!(saved["selected_text"], function["text"]);
+    assert_eq!(saved["end_utf16"], right);
+    assert_eq!(explanation_calls(&app)[0].order.as_ref().unwrap()["passage"]["selected_ko"], function["text"]);
+
     let start = tail[0]["start_utf16"].as_i64().unwrap();
     let block = create(&mut app, &key, digest, 3, start, start + 3, "particle");
     assert_eq!(block.body["conversation"]["selected_text"], "블록");
@@ -258,7 +268,7 @@ fn local_chips_and_saved_explanations_resolve_the_same_utf16_suffix() {
     assert_eq!(conv["start_utf16"], start);
     assert_eq!(conv["end_utf16"], resolved);
     assert!(conv.get("requested_start_utf16").is_none() && conv.get("requested_end_utf16").is_none());
-    assert_eq!(explanation_calls(&app)[1].order.as_ref().unwrap()["passage"]["selected_ko"], conv["selected_text"]);
+    assert_eq!(explanation_calls(&app)[2].order.as_ref().unwrap()["passage"]["selected_ko"], conv["selected_text"]);
 
     app.restart();
     let retry = create(&mut app, &key, digest, 3, start, end, "trim");
@@ -271,7 +281,7 @@ fn local_chips_and_saved_explanations_resolve_the_same_utf16_suffix() {
         let conflict = create(&mut app, &key, digest, 3, start, other, "trim");
         assert_eq!((conflict.status, conflict.body["error"].as_str()), (409, Some("submission_conflict")));
     }
-    assert_eq!(explanation_calls(&app).len(), 2);
+    assert_eq!(explanation_calls(&app).len(), 3);
 }
 
 #[test]

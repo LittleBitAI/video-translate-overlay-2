@@ -1,9 +1,5 @@
 //! The picker and P23 both remove only the attached suffix of the last word.
 use crate::api::{err, ApiError, ApiResult};
-use icu_properties::{
-    props::{GeneralCategory, GeneralCategoryGroup},
-    CodePointMapData,
-};
 use lindera::{dictionary::load_dictionary, mode::Mode, segmenter::Segmenter};
 use serde::Serialize;
 use serde_json::json;
@@ -27,7 +23,8 @@ fn term(text: &str, start_utf16: i64) -> Term<'_> {
 }
 
 fn trailing(c: char) -> bool {
-    c.is_whitespace() || GeneralCategoryGroup::Punctuation.contains(CodePointMapData::<GeneralCategory>::new().get(c))
+    // Only sentence and clause marks. Unicode punctuation also includes delimiters, % and #.
+    c.is_whitespace() || ".,;:!?…。，、；：！？．".contains(c)
 }
 
 fn trim_suffix(raw: &str) -> Result<&str, ApiError> {
@@ -83,6 +80,33 @@ pub(crate) fn tokenize(text: &str) -> ApiResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chips_and_drag_keep_technical_symbols_and_delimiters() {
+        for (text, particle) in [
+            ("어텐션(Attention)", "을"),
+            ("O(n)", ""),
+            ("softmax(x)", "를"),
+            ("A[i]", ""),
+            ("{x}", ""),
+            ("“어텐션”", "을"),
+            ("‘어텐션’", ""),
+            ("\"attention\"", ""),
+            ("'x'", ""),
+            ("50%", "를"),
+            ("C#", "을"),
+            ("C++", "입니다"),
+        ] {
+            for suffix in ["", particle, &format!("{particle}…。")] {
+                let raw = format!("{text}{suffix}");
+                let end = 3 + text.encode_utf16().count() as i64;
+                let drag = resolve(&raw, 3).unwrap();
+                assert_eq!((drag.text, drag.start_utf16, drag.end_utf16), (text, 3, end), "{raw}");
+                let chips = tokenize(&format!("😀 {raw}")).unwrap();
+                assert_eq!(chips["tokens"][1], json!({"text":text,"start_utf16":3,"end_utf16":end}), "{raw}");
+            }
+        }
+    }
 
     #[test]
     fn only_the_trailing_particle_or_copula_is_removed() {
