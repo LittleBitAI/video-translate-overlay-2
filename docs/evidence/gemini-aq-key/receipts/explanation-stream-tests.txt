@@ -1,0 +1,54 @@
+warning: unused import: `Value`
+  --> src-tauri\src\explanation_flow_tests.rs:11:24
+   |
+11 | use serde_json::{json, Value};
+   |                        ^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:24:11
+   |
+24 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:13:15
+   |
+13 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 3 warnings (run `cargo fix --lib -p video-translate-overlay --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
+     Running unittests src\lib.rs (target\debug\deps\vto-2c80ba51825d60d0.exe)
+
+running 10 tests
+test explanation::stream_tests::a_prose_replace_keeps_earlier_blocks_and_corrects_only_its_own ... ok
+test explanation::stream_tests::a_none_routed_slot_is_skipped_without_a_block ... ok
+test explanation::stream_tests::a_streamed_explanation_pauses_at_each_slot_and_sums_the_usage_of_every_call ... ok
+test explanation::stream_tests::a_visual_slot_generates_a_sandboxed_program_block ... ok
+test explanation::stream_tests::a_refused_key_during_generation_aborts_without_storing_the_turn ... ok
+test explanation::stream_tests::prose_blocks_around_a_skipped_slot_keep_their_boundaries ... ok
+test explanation::stream_tests::an_account_change_mid_stream_stores_the_answer_only_in_the_library_that_paid ... ok
+test explanation::stream_tests::a_follow_up_routes_a_different_diagram_and_keeps_the_earlier_one ... ok
+test explanation::stream_tests::a_mid_stream_failure_keeps_the_spent_cost_and_stores_no_turn ... ok
+test explanation::stream_tests::streamed_prose_is_delivered_before_the_provider_response_ends ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out; finished in 2.73s
+
