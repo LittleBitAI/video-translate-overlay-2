@@ -4,8 +4,7 @@ The explanation reader renders model-generated visual blocks with this runtime.
 A visual is an executable artifact, not HTML: the program runs in a fresh QuickJS
 WebAssembly interpreter inside a dedicated Web Worker, returns a generic view
 tree, and only the host builds DOM from that tree after validating it against
-explicit allowlists. The renderer is reusable and is not yet wired into a screen;
-the reader task calls it with stored turns and owns persistence.
+explicit allowlists. The reader calls the renderer with stored turns and owns persistence.
 
 This document is the interface and limit contract for that integration. The
 envelope shapes come from [the explanation contract](subtitle-explainer.md)
@@ -21,6 +20,7 @@ blocks.
 | `prose` | escaped text in a paragraph (`white-space: pre-wrap`); never parsed as HTML |
 | `code` | escaped text in `<pre><code>` with the `language` as its accessible label |
 | `equation` | escaped text in a monospaced paragraph |
+| `diagram` | trusted `Diagram.svelte` SVG and step controls, no worker |
 | `visual` | `Visual.svelte` with `id`, `caption`, `fallback`, `program`, `initial_state` |
 
 Props:
@@ -54,6 +54,22 @@ so an answer with no saved state starts from `initial_state`.
 `onstate`. A different `id`/`program` in the same component slot disposes the
 previous worker and starts a new one; unmounting (closing the answer, switching
 turns, a retired account or view) releases everything the visual owns.
+
+## Declarative diagrams
+
+[Envelope validation](subtitle-explainer.md#declarative-diagrams) limits each
+answer to four 16 KiB diagrams with 2–12 nodes, up to 16 forward edges and
+up to eight steps each. The renderer computes positions and wraps Korean
+labels locally. Flow ranks run from inputs to outputs, with separate routes
+for edges spanning layers. Sequence stages are numbered in array order.
+Bars use one scale across all steps. Wide graphs scroll inside their card.
+All labels and notes render as text. The host owns SVG elements, geometry,
+colors and buttons. Diagrams never consume the QuickJS activation slot.
+
+The host reports a zero-based `{step: index}` on each step change using the
+same turn-prefixed P26 map and 16 KiB conversation cap as executable visuals.
+Missing or invalid saved indices start at zero. Active highlights and value
+overrides come from the selected step applied to the original nodes.
 
 ## Program interface
 
@@ -112,7 +128,7 @@ partially applied.
 
 Elements. HTML: `div span p h1–h6 ul ol li strong em b i code pre blockquote hr
 br table thead tbody tr th td figure figcaption small sup sub dl dt dd section
-button input label`. SVG: `svg g path rect circle ellipse line polyline polygon
+button input label`. SVG: `svg defs marker g path rect circle ellipse line polyline polygon
 text tspan`. MathML: `math mrow mi mn mo msup msub msubsup mfrac msqrt mroot
 mtable mtr mtd mtext mspace mover munder munderover ms`. Each namespace stays
 inside its own elements; only `svg` and `math` open a subtree.
@@ -123,8 +139,15 @@ transform fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejo
 fill-opacity stroke-opacity opacity font-size font-weight text-anchor
 dominant-baseline`), `disabled`, `checked`, `value`, `type` (`range`, `checkbox`,
 `number`, `text`), `min`, `max`, `step`, `colspan`, `rowspan`. Colors are hex,
-named, `rgb()`/`hsl()`; geometry is numeric. No `id`, `class`, `style` attribute,
+named, `rgb()`/`hsl()`; geometry is numeric. No general `id`, `class`, `style` attribute,
 `href`, `src`, `name`, events as attributes, or `data-*`.
+
+SVG and marker accept bounded `preserveAspectRatio` alignment. Markers accept
+viewBox, refX/Y, markerWidth/Height, orient and markerUnits. Only markers can
+declare a local ID (1–64 ASCII letters, digits, hyphens or underscores).
+Path, line, polyline and polygon marker-start/mid/end attributes may use
+only `url(#id)` naming a unique marker in that view. The host replaces
+both ends with fresh IDs. Nested markers and references inside markers fail.
 
 Styles. Layout, spacing, borders, type, color and SVG paint properties from a
 fixed list (for example `display`, `flex-direction`, `gap`,
@@ -134,8 +157,8 @@ fixed list (for example `display`, `flex-direction`, `gap`,
 a length property only lengths, `font-family` only family names, and grid tracks
 only lengths and `repeat`/`minmax`/`fit-content`. No property may name a
 resource-bearing function (`url`, `image-set`, `image`, `cross-fade`, `paint`)
-or a quoted image reference. The `background` shorthand is not accepted; use
-`background-color`. `position`, `inset`, `z-index`, `animation`, `transition`
+or a quoted image reference. The host maps `background` to
+`background-color` with the same color check. `position`, `inset`, `z-index`, `animation`, `transition`
 and `!important` are refused. The host's stage is `contain: layout paint` with
 horizontal overflow, so a generated drawing cannot escape its block or widen the
 page.

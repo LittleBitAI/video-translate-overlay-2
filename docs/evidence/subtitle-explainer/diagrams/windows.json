@@ -1,0 +1,59 @@
+{
+  "name": "windows",
+  "ids": [
+    "diagram-initial-2458b04f",
+    "diagram-followup-d2476b08"
+  ],
+  "engine": "159.0.4402.55",
+  "binary": "973189a7d88c7189ca3d62fa3877988f3cbbc35e54c9be90968069baac7ee627",
+  "build": "7873b9f454e23a4b526415198c07ff6162161304",
+  "checks": [
+    {
+      "layout": "flow",
+      "step": 0,
+      "width": 518,
+      "height": 251,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "flow",
+      "step": 1,
+      "width": 518,
+      "height": 251,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "flow",
+      "step": 2,
+      "width": 518,
+      "height": 251,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "bars",
+      "step": 0,
+      "width": 518,
+      "height": 264,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "bars",
+      "step": 1,
+      "width": 518,
+      "height": 264,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    }
+  ],
+  "native": "7873b9f454e23a4b526415198c07ff6162161304",
+  "quickjsUpdateAndP26Restore": true
+}

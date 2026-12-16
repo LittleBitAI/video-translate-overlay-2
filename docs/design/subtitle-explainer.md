@@ -311,13 +311,14 @@ A reply that breaks a rule is not stored; its reported usage is still metered.
 | `prose` | `text` (non-empty) |
 | `code` | `language` (non-empty), `text` (non-empty) |
 | `equation` | `text` (non-empty) |
+| `diagram` | `id`, `caption`, `layout`, `nodes`, flow-only `edges`, optional `steps` |
 | `visual` | `id` (non-empty, unique in the envelope), `caption`, `fallback`, `program`, `initial_state` |
 
 Validation and normalization:
 
 - `version` must be exactly `1`.
-- Unknown block kinds and unknown block fields are dropped; the stored answer
-  contains only the fields above, in the model's order.
+- Unknown block kinds reject the entire reply. Unknown fields on known blocks
+  are dropped. Stored blocks retain the model's order.
 - At least one `prose` block is required.
 - Every `text`, `language`, `caption`, `fallback` and `id` is a string with
   non-blank content where required; per-block text is capped at 100,000
@@ -328,6 +329,30 @@ Validation and normalization:
 - The normalized envelope is capped at 1 MiB.
 - Visual artifacts are stored in `explanation_artifact` keyed by conversation,
   turn sequence and block index.
+
+### Declarative diagrams
+
+TRANSPORT requests diagrams for architectures, tensor or data flows, attention,
+algorithm steps and comparisons. Store each normalized diagram directly in
+the turn JSON and include it in follow-up history. Only executable visuals
+have artifact rows. Reader state stays local.
+
+```json
+{"kind":"diagram","id":"d1","caption":"...","layout":"flow","nodes":[{"id":"a","label":"...","tone":"primary"},{"id":"b","label":"...","tone":"accent","value":0.6}],"edges":[{"from":"a","to":"b","label":"..."}],"steps":[{"note":"...","active":["a"]},{"note":"...","active":["b"],"values":{"b":0.9}}]}
+```
+
+| Field | Contract |
+| --- | --- |
+| Block | Up to four diagrams per answer, each at most 16 KiB of normalized UTF-8 JSON. Caption up to 80 characters. |
+| IDs | 1–64 ASCII letters, digits, hyphens or underscores. Visual and diagram IDs share one namespace per answer. Node IDs are unique within their diagram. |
+| Nodes | 2–12 in order. Each has id, label up to 36 characters, optional tone (neutral by default, primary or accent), optional value (number 0–1,000,000 or text up to 24 characters). |
+| Layout | `flow` requires 1–16 distinct directed edges with from and to IDs pointing from earlier to later nodes and optional label up to 20 characters. `bars` requires numeric values. `sequence` uses node order. Both omit edges. |
+| Steps | Optional array of 1–8. Each has note up to 180 characters, active array of one or more distinct node IDs and optional values object mapping node IDs to overrides for this step only. Overrides follow the layout's value rules. |
+
+Text must be nonblank and free of control characters. Lengths count Unicode
+scalar values. Unknown fields are stripped from nodes, edges and steps too.
+Every reference must resolve. See [the runtime](visual-runtime.md) for
+rendering and P26.
 
 ### Visual program interface
 

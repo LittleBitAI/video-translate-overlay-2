@@ -1,0 +1,59 @@
+{
+  "head": "2f67dce55d6a2ef150a0385954169059f3efe9d6",
+  "started": "2026-12-16T00:40:56.460807+00:00",
+  "os": "Windows-11-10.0.26200-SP0",
+  "arch": "AMD64",
+  "rust": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+  "node": "v24.18.0",
+  "packages": {
+    "playwright": "1.61.0",
+    "vitest": "5.1.0",
+    "vite": "8.3.8",
+    "svelte": "5.57.3",
+    "@vitest/browser-playwright": "5.1.0"
+  },
+  "runs": [
+    {
+      "command": "cargo build --locked -p video-translate-overlay --bin vto-contract-host --jobs 2",
+      "start": "2026-12-16T00:40:57.650435+00:00",
+      "end": "2026-12-16T00:40:58.358498+00:00",
+      "exit": 0
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib explanation --jobs 2 --color never",
+      "start": "2026-12-16T00:40:58.382948+00:00",
+      "end": "2026-12-16T00:40:59.445192+00:00",
+      "exit": 0,
+      "receipt": "explanation-lib.txt",
+      "sha256": "403c1f008293b5e656e29a289500e20dd89b28654991046531ec14f17b852c67"
+    },
+    {
+      "command": "cargo test --locked -p vto-contract-tests --test explanation --jobs 2 --color never -- --nocapture --test-threads=1",
+      "start": "2026-12-16T00:40:59.446090+00:00",
+      "end": "2026-12-16T00:41:41.688582+00:00",
+      "exit": 0,
+      "receipt": "explanation-contract.txt",
+      "sha256": "8a69fa06b992aa5eb8650267e9465b5aefb90dfe5a8d576bed0dedcc2f616b91"
+    },
+    {
+      "command": "node node_modules/vitest/vitest.mjs run -c vitest.ui.config.ts tests/ui/visual-renderer.test.ts tests/ui/visual-sandbox.test.ts tests/ui/explainer.test.ts --reporter=default --reporter=junit --outputFile=artifacts/diagram-f1/visual-junit.xml",
+      "start": "2026-12-16T00:41:41.714807+00:00",
+      "end": "2026-12-16T00:41:59.515784+00:00",
+      "exit": 0,
+      "receipt": "visual-junit.xml",
+      "sha256": "1221342176d22325510d2a24fba0c341689969753207838beed5f0ac0bb89806"
+    }
+  ],
+  "chromium": "149.0.7827.55",
+  "changedSinceReplay": [
+    "scripts/verification/explanation-diagrams.mjs"
+  ],
+  "changedSinceLive": [],
+  "VTO_CONTRACT_HOST": "C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\target\\debug\\vto-contract-host.exe",
+  "sha256Before": "ecbf7f614779030a6fabbff0e22aa5e2d39c74c6fe46218e2d5b0f31ed18efe6",
+  "sha256After": "ecbf7f614779030a6fabbff0e22aa5e2d39c74c6fe46218e2d5b0f31ed18efe6",
+  "VTO_TEST_WEBKIT": "0",
+  "finished": "2026-12-16T00:41:59.798181+00:00",
+  "dirtyOutsideWikiAndEvidence": []
+}

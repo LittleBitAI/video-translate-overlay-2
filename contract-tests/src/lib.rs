@@ -589,7 +589,10 @@ fn explanation_reply(o: &Value, opts: GeminiOptions) -> String {
         "kind": "visual", "id": "diagram", "caption": "단계 그림", "fallback": "단계를 글로 설명합니다.",
         "program": VISUAL_PROGRAM, "initial_state": {"step": 0},
     });
-    let blocks = vec![json!({"kind": "prose", "text": prose}), visual];
+    let diagram = json!({"kind":"diagram","id":"stages","layout":"sequence","caption":"단계",
+        "nodes":[{"id":"a","label":"입력"},{"id":"b","label":"출력"}],
+        "steps":[{"note":"입력","active":["a"]},{"note":"출력","active":["b"]}]});
+    let blocks = vec![json!({"kind": "prose", "text": prose}), visual, diagram];
     match opts.explanation_fault {
         // The first answer passes; a follow-up breaks the envelope, so the
         // earlier answer must stay and the billed follow-up is still metered.

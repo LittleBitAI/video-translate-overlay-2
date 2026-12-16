@@ -385,7 +385,7 @@
   /** The stored entries one answer owns, under the ids its blocks use. */
   function statesFor(turn: number): Record<string, unknown> {
     const prefix = `${turn}:`;
-    const states: Record<string, unknown> = {};
+    const states: Record<string, unknown> = Object.create(null);
     for (const [key, state] of Object.entries(visualStates)) {
       if (key.startsWith(prefix)) states[key.slice(prefix.length)] = state;
     }

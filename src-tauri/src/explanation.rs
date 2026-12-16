@@ -68,6 +68,9 @@ version is the number 1. blocks is an ordered list of 1 to 64 blocks:
 - {"kind":"prose","text":"..."} carries explanation. text may use Markdown under the Format rules above.
 - {"kind":"code","language":"python","text":"..."} is a real code example.
 - {"kind":"equation","text":"..."} is an equation or formula.
+- Include a diagram after prose whenever explaining architectures, data/tensor flows, attention, algorithmic steps or quantitative comparisons, including follow-ups. Prefer diagram over visual. Use concise Korean labels and 2-4 interactive steps.
+{"kind":"diagram","id":"d1","caption":"...","layout":"flow","nodes":[{"id":"a","label":"...","tone":"primary"},{"id":"b","label":"...","tone":"accent","value":0.6}],"edges":[{"from":"a","to":"b","label":"..."}],"steps":[{"note":"...","active":["a"]},{"note":"...","active":["b"],"values":{"b":0.9}}]}
+Up to 4 diagrams, each <=16384 UTF-8 JSON bytes. All ids are 1-64 ASCII letters, digits, _ or -, unique per answer across diagram and visual, node ids unique within diagram. All text nonblank without controls. Caption <=80 characters. layout: flow (1-16 unique directed edges, earlier node to later node, optional label <=20), bars (nonnegative numeric value required on each node), sequence (stages in order). Omit edges outside flow. Use 2-12 nodes, label <=36, optional tone neutral/primary/accent, optional value (number 0..1000000 or text <=24 outside bars). steps optional, 1-8 if present. Each has note <=180, active (nonempty unique node ids), optional values (node id to replacement value for this step only, same type rules). No markup, code or styling inside diagrams.
 - {"kind":"visual","id":"...","caption":"...","fallback":"...","program":"...","initial_state":...} is a generated interactive artifact. id is 1-64 letters, digits, hyphens or underscores and unique in the answer. caption says what it shows and fallback is plain Korean shown when the program cannot run.
 The program is JavaScript source text that defines two synchronous functions and returns both:
 function init(input) { return {state: ..., view: ...}; }
@@ -351,6 +354,90 @@ fn visual_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+fn diagram_text(value: &Value, limit: usize) -> bool {
+    value.as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= limit && !s.chars().any(char::is_control))
+}
+
+fn diagram(block: &Value) -> Result<Value, String> {
+    use std::collections::HashSet;
+    let layout = block["layout"].as_str().ok_or("missing layout")?;
+    if !matches!(layout, "flow" | "bars" | "sequence") || !diagram_text(&block["caption"], 80) {
+        return Err("invalid diagram layout or caption".into());
+    }
+    let valid_value = |v: &Value| {
+        v.as_f64().is_some_and(|n| (0.0..=1_000_000.0).contains(&n)) || (layout != "bars" && diagram_text(v, 24))
+    };
+    let nodes = block["nodes"].as_array().filter(|a| (2..=12).contains(&a.len())).ok_or("invalid nodes")?;
+    let mut ids = HashMap::new();
+    let mut clean = Vec::new();
+    for (i, node) in nodes.iter().enumerate() {
+        let id = node["id"].as_str().ok_or("missing node id")?;
+        if !visual_id(id) || ids.insert(id, i).is_some() || !diagram_text(&node["label"], 36) {
+            return Err("invalid diagram node".into());
+        }
+        let tone = node.get("tone").map_or(Some("neutral"), Value::as_str);
+        if !matches!(tone, Some("neutral" | "primary" | "accent")) {
+            return Err("invalid node tone".into());
+        }
+        let mut item = json!({"id":id, "label":node["label"], "tone":tone});
+        if layout == "bars" || node.get("value").is_some() {
+            if !valid_value(&node["value"]) {
+                return Err("invalid node value".into());
+            }
+            item["value"] = node["value"].clone();
+        }
+        clean.push(item);
+    }
+    let mut out = json!({"kind":"diagram","id":block["id"],"caption":block["caption"],"layout":layout,"nodes":clean});
+    if layout == "flow" {
+        let edges = block["edges"].as_array().filter(|a| (1..=16).contains(&a.len())).ok_or("invalid edges")?;
+        let mut seen = HashSet::new();
+        let mut clean = Vec::new();
+        for edge in edges {
+            let from = edge["from"].as_str().unwrap_or_default();
+            let to = edge["to"].as_str().unwrap_or_default();
+            if !ids.contains_key(from) || !ids.contains_key(to) || ids[from] >= ids[to] || !seen.insert((from, to)) {
+                return Err("invalid diagram edge".into());
+            }
+            let mut item = json!({"from":from,"to":to});
+            if let Some(label) = edge.get("label") {
+                if !diagram_text(label, 20) {
+                    return Err("invalid edge label".into());
+                }
+                item["label"] = label.clone();
+            }
+            clean.push(item);
+        }
+        out["edges"] = Value::Array(clean);
+    } else if block.get("edges").is_some() {
+        return Err("edges require flow".into());
+    }
+    if let Some(steps) = block.get("steps") {
+        let mut clean = Vec::new();
+        for step in steps.as_array().filter(|a| (1..=8).contains(&a.len())).ok_or("invalid steps")? {
+            let active = step["active"].as_array().ok_or("missing highlights")?;
+            let mut seen = HashSet::new();
+            if !diagram_text(&step["note"], 180) || active.is_empty() || active.len() > ids.len()
+                || !active.iter().all(|v| v.as_str().is_some_and(|id| ids.contains_key(id) && seen.insert(id))) {
+                return Err("invalid diagram step".into());
+            }
+            let mut item = json!({"note":step["note"],"active":active});
+            if let Some(values) = step.get("values") {
+                if !values.as_object().is_some_and(|map| map.iter().all(|(id,v)| ids.contains_key(id.as_str()) && valid_value(v))) {
+                    return Err("invalid step values".into());
+                }
+                item["values"] = values.clone();
+            }
+            clean.push(item);
+        }
+        out["steps"] = Value::Array(clean);
+    }
+    if out.to_string().len() > 16 * 1024 {
+        return Err("diagram too large".into());
+    }
+    Ok(out)
+}
+
 /// The version-1 answer envelope, normalized to the fields the reader knows.
 /// A reply that breaks the envelope is not stored and is still metered.
 pub fn check_envelope(reply: &Value) -> Result<Value, String> {
@@ -364,6 +451,7 @@ pub fn check_envelope(reply: &Value) -> Result<Value, String> {
     let mut out = Vec::with_capacity(blocks.len());
     let mut ids = std::collections::HashSet::new();
     let mut prose = false;
+    let mut diagrams = 0;
     for block in blocks {
         let text = |field: &str, max: usize| -> Result<String, String> {
             let value = block[field].as_str().ok_or_else(|| envelope_error(format!("{field} is missing")))?;
@@ -386,6 +474,14 @@ pub fn check_envelope(reply: &Value) -> Result<Value, String> {
                 json!({"kind": "code", "language": language, "text": text("text", MAX_BLOCK_TEXT_CHARS)?})
             }
             Some("equation") => json!({"kind": "equation", "text": text("text", MAX_BLOCK_TEXT_CHARS)?}),
+            Some("diagram") => {
+                diagrams += 1;
+                let id = block["id"].as_str().unwrap_or_default();
+                if diagrams > 4 || !visual_id(id) || !ids.insert(id.to_string()) {
+                    return Err("invalid diagram count or id".into());
+                }
+                diagram(block)?
+            }
             Some("visual") => {
                 let id = block["id"].as_str().unwrap_or("");
                 if !visual_id(id) {

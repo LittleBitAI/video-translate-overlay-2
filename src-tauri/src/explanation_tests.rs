@@ -50,6 +50,41 @@ fn the_envelope_keeps_only_the_known_order_and_fields() {
 }
 
 #[test]
+fn diagrams_are_bounded_normalized_and_share_visual_ids() {
+    let mut flow: Value = serde_json::from_str(TRANSPORT.lines().find(|s| s.starts_with(r#"{"kind":"diagram""#)).unwrap()).unwrap();
+    flow["program"] = json!("ignored");
+    flow["nodes"][0]["style"] = json!("ignored");
+    let check = |d: &Value| check_envelope(&json!({"version":1,"blocks":[{"kind":"prose","text":"a"},d]}));
+    let result = check(&flow).unwrap();
+    assert!(result["blocks"][1].get("program").is_none());
+    assert!(result["blocks"][1]["nodes"][0].get("style").is_none());
+    for (path, bad) in [
+        ("/nodes/0/id", json!("b")), ("/nodes/0/label", json!("가".repeat(37))),
+        ("/nodes/0/tone", json!("red")), ("/edges/0/to", json!("missing")),
+        ("/edges/0/from", json!("b")), ("/steps/0/active", json!(["a","a"])),
+        ("/steps/1/values", json!({"c":1})), ("/steps/1/values/b", json!(-1)),
+        ("/steps", json!(vec![flow["steps"][0].clone(); 9])),
+    ] {
+        let mut bad_flow = flow.clone();
+        *bad_flow.pointer_mut(path).unwrap() = bad;
+        assert!(check(&bad_flow).is_err(), "{path}");
+    }
+    let mut collision = result;
+    collision["blocks"].as_array_mut().unwrap().push(json!({"kind":"visual","id":"d1","caption":"c",
+        "program":"function init(){} function update(){}","fallback":"f","initial_state":null}));
+    assert!(check_envelope(&collision).is_err());
+    flow.as_object_mut().unwrap().remove("edges");
+    flow["layout"] = json!("sequence");
+    assert!(check(&flow).is_ok());
+    flow["layout"] = json!("bars");
+    assert!(check(&flow).is_err());
+    flow["nodes"][0]["value"] = json!(0);
+    assert!(check(&flow).is_ok());
+    flow["steps"][1]["values"]["b"] = json!("text");
+    assert!(check(&flow).is_err());
+}
+
+#[test]
 fn an_envelope_that_breaks_a_rule_is_refused() {
     let prose = json!({"kind": "prose", "text": "답입니다."});
     let program = "function init(input) { return {state: input, view: {tag: 'div'}}; } function update(state, event) { return {state: state, view: {tag: 'div'}}; }";

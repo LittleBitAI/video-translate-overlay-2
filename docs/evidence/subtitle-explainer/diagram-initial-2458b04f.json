@@ -1,0 +1,68 @@
+[
+  {
+    "caption": "어텐션 가중치 산출 및 밸류 벡터의 가중합 과정",
+    "edges": [
+      {
+        "from": "qk",
+        "label": "확률 분포화",
+        "to": "alpha"
+      },
+      {
+        "from": "alpha",
+        "label": "가중치 곱",
+        "to": "out"
+      },
+      {
+        "from": "val",
+        "label": "선형 결합",
+        "to": "out"
+      }
+    ],
+    "id": "d1",
+    "kind": "diagram",
+    "layout": "flow",
+    "nodes": [
+      {
+        "id": "qk",
+        "label": "쿼리·키 내적 연산",
+        "tone": "neutral"
+      },
+      {
+        "id": "alpha",
+        "label": "정규화된 가중치 (소프트맥스)",
+        "tone": "primary"
+      },
+      {
+        "id": "val",
+        "label": "시퀀스 밸류 벡터들",
+        "tone": "neutral"
+      },
+      {
+        "id": "out",
+        "label": "가중합 출력 벡터",
+        "tone": "accent"
+      }
+    ],
+    "steps": [
+      {
+        "active": [
+          "qk"
+        ],
+        "note": "쿼리와 각 키 벡터를 내적하여 유사도 점수를 계산합니다."
+      },
+      {
+        "active": [
+          "alpha"
+        ],
+        "note": "소프트맥스를 적용해 총합이 1이 되는 토큰별 가중치 비율을 확정합니다."
+      },
+      {
+        "active": [
+          "val",
+          "out"
+        ],
+        "note": "각 가중치를 밸류 벡터에 곱하고 모두 더해 단일 맥락 벡터를 생성합니다."
+      }
+    ]
+  }
+]
