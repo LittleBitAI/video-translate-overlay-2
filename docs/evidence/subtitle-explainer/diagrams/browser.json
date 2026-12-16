@@ -1,0 +1,58 @@
+{
+  "name": "browser",
+  "ids": [
+    "diagram-initial-2458b04f",
+    "diagram-followup-d2476b08"
+  ],
+  "engine": "149.0.7827.55",
+  "binary": "8746577ee3b529634be93e165434e84cc40e61f7f0a1fc66d0a7b568a8a9e258",
+  "build": "7873b9f454e23a4b526415198c07ff6162161304",
+  "checks": [
+    {
+      "layout": "flow",
+      "step": 0,
+      "width": 379,
+      "height": 272,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "flow",
+      "step": 1,
+      "width": 379,
+      "height": 272,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "flow",
+      "step": 2,
+      "width": 379,
+      "height": 272,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "bars",
+      "step": 0,
+      "width": 379,
+      "height": 264,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    },
+    {
+      "layout": "bars",
+      "step": 1,
+      "width": 379,
+      "height": 264,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false
+    }
+  ],
+  "quickjsUpdateAndP26Restore": true
+}

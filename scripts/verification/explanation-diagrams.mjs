@@ -65,6 +65,7 @@ async function check(name, exe) {
       }
       await page.waitForSelector('nav');
       assert.equal(await page.evaluate(() => window.__WIKI_NATIVE_PROFILE__), sha(data));
+      if (!baseline) execFileSync('pwsh', ['-NoProfile', '-File', 'scripts/verification/watch-stage.ps1', String(app.pid), '3']);
     } else {
       browser = await chromium.launch();
       page = await browser.newPage({viewport:{width:1440,height:1000}});
@@ -116,6 +117,7 @@ async function check(name, exe) {
       }
       await page.getByRole('button',{name:'계산 0',exact:true}).click();
       await page.getByRole('button',{name:'계산 1',exact:true}).waitFor();
+      await capture(page.locator('.vto-answer').last(), 'quickjs');
       await delay(900);
       await history();
       for (const [i,d] of diagrams.entries()) await cards.nth(i).getByText(d.steps.at(-1).note).waitFor();
