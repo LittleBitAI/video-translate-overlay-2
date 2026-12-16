@@ -109,6 +109,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/design/subtitle-explainer.md",
+   "b": "docs/design/visual-runtime.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/design/subtitle-reader.md",
    "b": "DESIGN.md",
    "kind": "link"
@@ -383,7 +388,6 @@
   "docs/design/library-acceptance.md",
   "docs/design/library-verification.md",
   "docs/design/subtitle-reader.md",
-  "docs/design/visual-runtime.md",
   "docs/evidence/frontend-layout/README.md",
   "docs/evidence/fullscreen-subtitles/README.md",
   "docs/evidence/gemini-reliability/README.md",
@@ -392,6 +396,7 @@
   "docs/evidence/playlist-recommendations/README.md",
   "docs/evidence/subtitle-clipping/README.md",
   "docs/evidence/subtitle-explainer-reader/README.md",
+  "docs/evidence/subtitle-explainer/diagrams/README.md",
   "docs/evidence/visual-runtime/README.md",
   "docs/evidence/watch-stage/README.md",
   "docs/releases/0.1.10.md",
@@ -406,8 +411,8 @@
   "docs/research/review-video-summary-f6-1.md"
  ],
  "counts": {
-  "docs": 61,
-  "linked": 34,
+  "docs": 62,
+  "linked": 35,
   "read": 3,
   "orphans": 24,
   "pages": 7,
