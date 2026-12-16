@@ -1,8 +1,8 @@
 {
   "name": "browser",
   "engine": "149.0.7827.55",
-  "binary": "bea2fa69a6fd8af6b953217f16fad3d431c4ce121713ed1959216d6f6a5a2c4f",
-  "build": "ddc2bf42a4d5227de2c0504556954a4de01bb65b",
+  "binary": "7d346528b473627b023ced547e8fb3aa5a0aabc10080b51e96a62ae62746306e",
+  "build": "5fc1ba954e6a1120468d19b0b14afd6ebbcc117d",
   "checks": [
     {
       "label": "mla-cards",

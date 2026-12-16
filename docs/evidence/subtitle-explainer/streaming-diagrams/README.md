@@ -66,8 +66,9 @@ cargo build --locked -p video-translate-overlay --features app --bin video-trans
 node scripts/verification/explanation-streaming-diagrams.mjs artifacts/streaming-diagram-captures C:/vto35/debug/video-translate-overlay.exe
 ```
 
-Both hosts reported build `ddc2bf42a4d5227de2c0504556954a4de01bb65b` in the
-page's `wiki-build-head` meta (and the native build head on Windows).
+The capture run was repeated after the repair commit
+`5fc1ba954e6a1120468d19b0b14afd6ebbcc117d`; both hosts reported that build in
+the page's `wiki-build-head` meta (and the native build head on Windows).
 `browser.json` and `windows.json` record each card's SVG bounds, text count,
 clipping and overlap checks, and horizontal scroll inside the card. The
 replayed Multi-Head Latent Attention conversation showed two cards (a plot
@@ -86,15 +87,54 @@ the first restored its view while the second's snapshot showed its last step.
 The `browser-snapshot-*.png` and `windows-snapshot-*.png` captures record
 both states.
 
+## Repair-round runtime evidence
+
+The review round found a Tauri 2 channel-envelope defect, an unhandled HTTP
+stream read failure and missing prose block boundaries. The repairs were
+verified on the real transports at `5fc1ba954e6a1120468d19b0b14afd6ebbcc117d`:
+
+- The packaged Windows host ran a stand-in streamed follow-up end to end over
+  the real Tauri IPC channel (`windows.json` `streamed`): prose at 873 ms, the
+  inline diagram loader at 1,076 ms, the generated compare diagram at
+  1,903 ms, the trailing prose at 2,749 ms and the final stored turn at
+  2,846 ms. The stand-in received the streamed call, the decision call for the
+  slot (`비교`) and the targeted diagram call (`compare`); the stored turn
+  held prose, diagram and prose, and the screenshot is
+  [windows-stream-final.png](windows-stream-final.png).
+- The vto-web HTTP SSE boundary is covered offline by
+  `web::tests::vto_web_streams_explanations_as_sse_and_keeps_the_json_result`,
+  which posts a streamed initial explanation and a streamed follow-up to an
+  isolated stand-in provider and checks the SSE event order, the final JSON
+  result body and the stored turns.
+- The Tauri channel reader now unwraps `{ message, index }` envelopes and
+  orders frames by index, drops events after an account change, and a rejected
+  HTTP stream read settles as an unreachable reply. Chromium checks cover
+  out-of-order envelope delivery, chunk reassembly, the account-change drop
+  and the broken-stream recovery (`tests/ui/stream-api.test.ts`, and the
+  Explainer broken-stream test).
+- Prose events carry a zero-based block number and a block end event, so a
+  skipped slot or adjacent prose blocks never merge; a correction replaces
+  only its own block. Rust checks are
+  `prose_blocks_around_a_skipped_slot_keep_their_boundaries` and
+  `a_prose_replace_keeps_earlier_blocks_and_corrects_only_its_own`; the
+  Explainer check is `streamed prose blocks stay separate after a skipped slot
+  and replace only their own block`.
+- Incremental SSE delivery under the Windows HTTP stack is pinned by
+  `streamed_prose_is_delivered_before_the_provider_response_ends`, which
+  required a small stream read buffer so WinHTTP does not wait to fill a large
+  one before returning.
+
 | Surface | Multi-Head Latent Attention | Emergent properties | Snapshots | Receipt |
 | --- | --- | --- | --- | --- |
 | Chromium | [rail](browser-mla-rail.png), [1](browser-mla-0.png), [2](browser-mla-1.png) | [rail](browser-emergent-rail.png), [1](browser-emergent-0.png), [2](browser-emergent-1.png), [3](browser-emergent-2.png) | [second live](browser-snapshot-second-live.png), [first live](browser-snapshot-first-live.png) | [browser.json](browser.json) |
-| Windows WebView2 | [rail](windows-mla-rail.png), [1](windows-mla-0.png), [2](windows-mla-1.png) | [rail](windows-emergent-rail.png), [1](windows-emergent-0.png), [2](windows-emergent-1.png), [3](windows-emergent-2.png) | [second live](windows-snapshot-second-live.png), [first live](windows-snapshot-first-live.png) | [windows.json](windows.json) |
+| Windows WebView2 | [rail](windows-mla-rail.png), [1](windows-mla-0.png), [2](windows-mla-1.png), [streamed follow-up](windows-stream-final.png) | [rail](windows-emergent-rail.png), [1](windows-emergent-0.png), [2](windows-emergent-1.png), [3](windows-emergent-2.png) | [second live](windows-snapshot-second-live.png), [first live](windows-snapshot-first-live.png) | [windows.json](windows.json) |
 
 ## Limits of this evidence
 
 The live run routed slots to `plot` and `flow`; the `compare`, `matrix`,
 `bars`, `sequence` and `visual` paths were checked offline (Rust validation
 and stand-in provider tests, Chromium layout tests and the snapshot fixture)
-rather than by a live provider call. The captures replay stored turns; they
-do not repeat the live stream.
+rather than by a live provider call. The captures replay stored turns; the
+Windows host additionally ran the local stand-in streamed follow-up described
+above. The live provider run was not repeated after the repair commit; its
+transcripts and ledger entries above are reused.

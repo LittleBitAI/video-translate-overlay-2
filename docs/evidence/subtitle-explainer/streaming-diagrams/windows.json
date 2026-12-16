@@ -1,8 +1,8 @@
 {
   "name": "windows",
   "engine": "159.0.4402.55",
-  "binary": "88cf588a19569f03a07812d97d00e3155787dd942e831b2b6678222f736b4840",
-  "build": "ddc2bf42a4d5227de2c0504556954a4de01bb65b",
+  "binary": "9605b3debcff19669befe8b26f68e2a89419e71fb913d06aa49719edd34a02b3",
+  "build": "5fc1ba954e6a1120468d19b0b14afd6ebbcc117d",
   "checks": [
     {
       "label": "mla-cards",
@@ -81,7 +81,33 @@
       "label": "snapshot",
       "visibleTogether": true,
       "restoredState": true
+    },
+    {
+      "label": "native-streamed-followup",
+      "proseBeforeLoader": true,
+      "loaderBeforeBlock": true,
+      "storedTurn": true
     }
   ],
-  "native": "ddc2bf42a4d5227de2c0504556954a4de01bb65b"
+  "native": "5fc1ba954e6a1120468d19b0b14afd6ebbcc117d",
+  "apiKeyStored": true,
+  "streamed": {
+    "transport": "tauri-ipc-channel",
+    "proseMs": 857,
+    "loaderMs": 1160,
+    "blockMs": 1989,
+    "afterMs": 2810,
+    "finalMs": 3011,
+    "proseBeforeLoader": true,
+    "loaderBeforeBlock": true,
+    "blockBeforeTrailingProse": true,
+    "liveTextHadProseBlockAndTrailingProse": true,
+    "storedTurn": true,
+    "providerCalls": [
+      "GET /v1beta/models/gemini-3.1-flash-lite",
+      "POST /v1beta/models/gemini-3.8-flash:streamGenerateContent explain_followup",
+      "POST /v1beta/decisions 비교",
+      "POST /v1beta/models/gemini-3.8-flash:generateContent make_diagram compare"
+    ]
+  }
 }
