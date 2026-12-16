@@ -125,6 +125,10 @@ fn handle(mut s: TcpStream, core: &Core, dist: &Path, port: u16) -> std::io::Res
         return json_reply(&mut s, Err(err(400, "bad_account_generation", "계정 상태 값을 확인하지 못했습니다.")));
     }
     if let Some((cmd, args)) = crate::commands::route(&req.method, &req.path, &Value::Object(args)) {
+        let streaming = req.query.iter().any(|(k, v)| k == "stream" && v == "1");
+        if streaming && req.method == "POST" && matches!(cmd, "video_explanations" | "create_explanation_turn") {
+            return stream_reply(&mut s, core, cmd, &args);
+        }
         return json_reply(&mut s, call(core, cmd, &args));
     }
     if req.method != "GET" && req.method != "HEAD" {
@@ -193,6 +197,29 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         "open_preferences" => Err(err(403, "native_required", "설정 화면은 앱 창에서 열 수 있습니다.")),
         other => Err(err(404, "no_route", other.to_string())),
     }
+}
+
+/// One streamed explanation: each event is an SSE `data:` line, and the final
+/// `result` event carries the same status and JSON body P23/P25 return.
+fn stream_reply(s: &mut TcpStream, core: &Core, cmd: &str, args: &Value) -> std::io::Result<()> {
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
+    s.write_all(head.as_bytes())?;
+    s.flush()?;
+    let out = std::sync::Mutex::new(s.try_clone()?);
+    let sink = |event: Value| {
+        let Ok(mut stream) = out.lock() else { return };
+        let _ = stream.write_all(format!("data: {event}\n\n").as_bytes());
+        let _ = stream.flush();
+    };
+    let generation = args["account_generation"].as_u64();
+    let result = api::library_request_stream(core, generation, cmd, args, Some(&sink));
+    let (status, body) = match result {
+        Ok(value) => (200, value),
+        Err(error) => (error.status, json!(error)),
+    };
+    let _ = s.write_all(format!("data: {}\n\n", json!({"type":"result","status":status,"body":body})).as_bytes());
+    let _ = s.flush();
+    Ok(())
 }
 
 fn json_reply(s: &mut TcpStream, r: ApiResult) -> std::io::Result<()> {

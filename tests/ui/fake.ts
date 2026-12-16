@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 
 export type Call = { method: string; path: string; query: Record<string, string>; body: any };
-/** `[status, body]`, or `'hang'` for an answer that never comes. */
-export type Answer = [number, unknown] | 'hang';
+/** `[status, body]`, a raw `Response` (streams), or `'hang'` for an answer that never comes. */
+export type Answer = [number, unknown] | 'hang' | Response;
 
 export const calls: Call[] = [];
 
@@ -33,6 +33,7 @@ export function api(handler: (c: Call) => Answer | Promise<Answer>) {
     calls.push(c);
     const a = await handler(c);
     if (a === 'hang') return new Promise(() => {});
+    if (a instanceof Response) return a;
     return new Response(JSON.stringify(a[1]), { status: a[0], headers: { 'Content-Type': 'application/json' } });
   });
 }

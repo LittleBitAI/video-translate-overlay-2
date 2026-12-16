@@ -46,6 +46,14 @@ even when the previous one belongs to another answer, and each answer keeps its
 visuals' bounded state so switching back restores the view without a model or
 network call.
 
+An initialized visual keeps a sanitized static DOM snapshot of its last
+painted view. The snapshot is the host-built tree with every interactive
+control removed, event-handler attributes stripped, its own marker IDs renamed
+and its container inert and `aria-hidden`; it stays visible while another
+visual holds the one worker. Reactivating that visual starts a fresh worker
+with its saved state, restores its live view and refreshes its snapshot; the
+previous holder then shows its own snapshot in turn.
+
 Saved state is looked up as an own entry of the answer's map. A valid visual id
 such as `constructor` is an ordinary key, never an inherited object property,
 so an answer with no saved state starts from `initial_state`.
@@ -58,18 +66,26 @@ turns, a retired account or view) releases everything the visual owns.
 ## Declarative diagrams
 
 [Envelope validation](subtitle-explainer.md#declarative-diagrams) limits each
-answer to four 16 KiB diagrams with 2–12 nodes, up to 16 forward edges and
-up to eight steps each. The renderer computes positions and wraps Korean
-labels locally. Flow ranks run from inputs to outputs, with separate routes
-for edges spanning layers. Sequence stages are numbered in array order.
-Bars use one scale across all steps. Wide graphs scroll inside their card.
-All labels and notes render as text. The host owns SVG elements, geometry,
-colors and buttons. Diagrams never consume the QuickJS activation slot.
+answer to six diagrams and visuals in all, each diagram 16 KiB with 2–12
+nodes, up to 16 forward edges and up to eight steps. The six layouts are
+`flow`, `sequence`, `bars`, `compare`, `matrix` and `plot`. The renderer
+computes positions and wraps Korean labels locally. Flow ranks run left to
+right from inputs to outputs in columns with one route per edge and separate
+routes for edges spanning layers, so a long chain stays one horizontal row; it
+never collapses into a single vertical stack. Sequence stages are numbered in
+array order in one row. Bars use one scale across all steps. Compare lays the
+alternatives across columns and the shared attributes down the rows. Matrix
+lays rows and columns as a grid with one cell per pair. Plot draws numeric
+points against its two labelled axes with grid lines, ticks and point labels.
+Wide graphs scroll inside their card. All labels and notes render as text. The
+host owns SVG elements, geometry, colors and buttons. Diagrams never consume
+the QuickJS activation slot.
 
 The host reports a zero-based `{step: index}` on each step change using the
 same turn-prefixed P26 map and 16 KiB conversation cap as executable visuals.
 Missing or invalid saved indices start at zero. Active highlights and value
-overrides come from the selected step applied to the original nodes.
+overrides come from the selected step applied to the original nodes; in a
+matrix a step value key is `<row id>:<column id>`.
 
 ## Program interface
 

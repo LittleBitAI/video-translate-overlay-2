@@ -15,7 +15,15 @@
     const step = (savedState as { step?: unknown } | null)?.step;
     return typeof step === 'number' && Number.isInteger(step) && step >= 0 && step < count ? step : 0;
   });
-  const graph = $derived(layout(block, index, width || 320, stage ? getComputedStyle(stage).fontFamily : 'sans-serif'));
+  const scene = $derived(layout(block, index, width || 320, stage ? getComputedStyle(stage).fontFamily : 'sans-serif'));
+
+  function textStyle(t: { fill?: string; weight?: number; size?: number }) {
+    const parts: string[] = [];
+    if (t.fill) parts.push(`fill:${t.fill}`);
+    if (t.weight) parts.push(`font-weight:${t.weight}`);
+    if (t.size) parts.push(`font-size:${t.size}px`);
+    return parts.length ? parts.join(';') : undefined;
+  }
 </script>
 
 <figure class="visual-card">
@@ -25,36 +33,34 @@
   </figcaption>
   <div class="stage" bind:this={stage} bind:clientWidth={width}>
     <svg class="visual-svg" role="img" aria-label={block.caption}
-      width={graph.width} height={graph.height} viewBox={`0 0 ${graph.width} ${graph.height}`}>
-      {#each graph.routes as r}
-        <path d={r.d} fill="none" stroke={r.color} stroke-width="1.7" stroke-linejoin="round" />
-        <path d={r.arrow} fill={r.color} />
+      width={scene.width} height={scene.height} viewBox={`0 0 ${scene.width} ${scene.height}`}>
+      {#each scene.paths as p}
+        <path d={p.d} fill={p.fill} stroke={p.stroke ?? 'none'} stroke-width={p.width ?? 1} stroke-linejoin="round" />
       {/each}
-      {#each graph.routes as r}
-        {#if r.label}<text class="edge" x={r.x} y={r.y + 4}>{r.label}</text>{/if}
-      {/each}
-      {#each graph.items as item}
-        <g transform={`translate(${item.x} ${item.y})`} class:active={item.active}>
-          <rect x={-item.w/2} width={item.w} height={item.h} rx="8"
-            fill={item.active ? item.color : '#1d242e'} fill-opacity={item.active ? 0.18 : 1}
-            stroke={item.color} stroke-width={item.active ? 2 : 1.2} />
-          {#each item.lines as line, j}
-            <text y={23 + j * 21} fill={item.color === '#ffd24a' ? item.color : item.active ? '#f2f4f7' : '#c5cdd9'}>{line}</text>
+      {#each scene.groups as item}
+        <g class:active={item.active}>
+          {#each item.rects ?? [] as r}
+            <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.rx ?? 0} fill={r.fill}
+              fill-opacity={r.fillOpacity ?? 1} stroke={r.stroke ?? 'none'} stroke-width={r.strokeWidth ?? 0} />
           {/each}
-          {#each item.values as value, j}
-            <text class="value" y={23 + (item.lines.length + j) * 21}>{value}</text>
+          {#each item.circles ?? [] as c}
+            <circle cx={c.x} cy={c.y} r={c.r} fill={c.fill} stroke={c.stroke ?? 'none'} stroke-width={c.strokeWidth ?? 0} />
           {/each}
-          {#if block.layout === 'bars'}
-            <rect x={10-item.w/2} y={item.h-16} width={item.w-20} height="7" rx="3.5" fill="#10141a" />
-            <rect class="bar" x={10-item.w/2} y={item.h-16} width={(item.w-20)*item.fraction} height="7" rx="3.5" fill={item.color} />
-          {/if}
+          {#each item.texts as t}
+            <text x={t.x} y={t.y} text-anchor={t.anchor ?? 'middle'} class={t.class}
+              style={textStyle(t)}>{t.text}</text>
+          {/each}
         </g>
+      {/each}
+      {#each scene.texts as t}
+        <text x={t.x} y={t.y} text-anchor={t.anchor ?? 'middle'} class={t.class}
+          style={textStyle(t)}>{t.text}</text>
       {/each}
     </svg>
   </div>
-  {#if graph.step}
+  {#if scene.step}
     <div class="visual-controls">
-      <span class="visual-note" aria-live="polite">{graph.step.note}</span>
+      <span class="visual-note" aria-live="polite">{scene.step.note}</span>
       {#if count > 1}
         <div class="buttons">
           <button type="button" disabled={index === 0} aria-label="이전 단계" onclick={() => onstate({ step: index - 1 })}>이전</button>
@@ -80,10 +86,14 @@
   }
   .stage { overflow-x: auto; border: 1px solid #f2f4f721; border-radius: 8px; background: #161b22; }
   .visual-svg { display: block; max-width: none; letter-spacing: normal; font: inherit; }
-  text { text-anchor: middle; font-size: 13px; font-weight: 600; }
-  .active text { font-weight: 700; }
+  text { font-size: 13px; font-weight: 600; fill: #c5cdd9; }
+  .active text { font-weight: 700; fill: #f2f4f7; }
   .edge { font-size: 12px; fill: #c5cdd9; stroke: #161b22; stroke-width: 6px; paint-order: stroke; }
   .value { fill: #9ec0ff; font-variant-numeric: tabular-nums; }
+  .cell { font-size: 12px; font-weight: 500; fill: #c5cdd9; }
+  .axis { font-size: 11px; font-weight: 500; fill: #9aa4b2; }
+  .axis-label { font-size: 12px; font-weight: 600; fill: #c5cdd9; }
+  .point { font-size: 11px; font-weight: 500; fill: #c5cdd9; }
   .visual-controls { flex-wrap: wrap; font-size: 14px; gap: 10px; }
   .visual-note { flex: 1 1 210px; }
   .buttons { margin-left: auto; }

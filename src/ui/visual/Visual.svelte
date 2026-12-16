@@ -4,7 +4,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { LIMITS, jsonBytes, type VisualBlock } from './contract';
-  import { claimSlot, releaseSlot, type VisualSlot } from './coordinator';
+  import { claimSlot, releaseSlot, snapshotVisual, type VisualSlot } from './coordinator';
   import { bindings, controlValue, VisualPainter } from './dom';
   import { VisualRuntime } from './runtime';
   import { labelControls, sanitizeView } from './tree';
@@ -30,6 +30,8 @@
   let look = $state<'loading' | 'ready' | 'failed'>('loading');
   let preempted = $state(false);
   let stage = $state<HTMLDivElement | undefined>();
+  let snapshotHost = $state<HTMLDivElement | undefined>();
+  let hasSnapshot = $state(false);
   const captionId = `vto-visual-caption-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
   const painter = new VisualPainter();
   let runtime: VisualRuntime | null = null;
@@ -57,6 +59,13 @@
           const view = labelControls(sanitizeView(result.view), block.caption);
           if (!stage) throw new Error('no stage');
           painter.mount(stage, view);
+          try {
+            const snapshot = snapshotVisual(stage);
+            snapshotHost?.replaceChildren(...snapshot);
+            hasSnapshot = true;
+          } catch {
+            // A snapshot that cannot be copied leaves the live view usable.
+          }
           look = 'ready';
         } catch {
           fail();
@@ -79,6 +88,8 @@
   function fail() {
     painter.clear();
     stage?.replaceChildren();
+    snapshotHost?.replaceChildren();
+    hasSnapshot = false;
     look = 'failed';
     runtime?.dispose();
     runtime = null;
@@ -123,7 +134,9 @@
       running = false;
       stop();
       releaseSlot(slot);
-      look = 'loading';
+      // The sanitized snapshot of the last painted view stays visible while
+      // another visual owns the one worker.
+      look = hasSnapshot ? 'ready' : 'loading';
     }
   });
 
@@ -159,8 +172,17 @@
 
 <figure class="vto-visual" aria-labelledby={captionId} data-visual-id={block.id}>
   <figcaption id={captionId}>{block.caption}</figcaption>
+  <!-- The sanitized static drawing of the last initialized view: visible
+       whenever this visual is not the one holding the live worker. -->
+  <div
+    bind:this={snapshotHost}
+    class="vto-visual-snapshot"
+    aria-hidden="true"
+    inert
+    hidden={!hasSnapshot || (active && !preempted)}
+  ></div>
   {#if !active || preempted}
-    <p class="vto-visual-idle">그림은 한 번에 하나씩 실행합니다.</p>
+    {#if !hasSnapshot}<p class="vto-visual-idle">그림은 한 번에 하나씩 실행합니다.</p>{/if}
     <button type="button" class="vto-visual-activate" onclick={activate}>그림 보기</button>
   {:else if look === 'loading'}
     <p role="status" class="vto-visual-status">시각 자료를 준비하는 중입니다.</p>
@@ -171,6 +193,7 @@
   <div
     bind:this={stage}
     class="vto-visual-stage"
+    hidden={!active || preempted}
     aria-hidden={active && !preempted && look === 'ready' ? undefined : 'true'}
     onclick={onControl}
     oninput={onControl}
@@ -222,12 +245,27 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .vto-visual-snapshot {
+    pointer-events: none;
+    user-select: none;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    contain: layout paint;
+    opacity: 0.94;
+  }
+  .vto-visual-snapshot[hidden] {
+    display: none;
+  }
   .vto-visual-stage {
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     contain: layout paint;
     animation: vto-visual-in 160ms ease-out;
+  }
+  .vto-visual-stage[hidden] {
+    display: none;
   }
   @keyframes vto-visual-in {
     from {

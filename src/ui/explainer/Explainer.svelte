@@ -5,14 +5,18 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import Answer from '../visual/Answer.svelte';
-  import { jsonBytes } from '../visual/contract';
+  import { jsonBytes, type AnswerBlock } from '../visual/contract';
   import {
     VISUAL_STATE_BYTES, conversationCost, failedAttempts, submissionId, type SubtitleTerm,
     timestamp, won, type ConversationSummary, type ConversationView, type Cue, type CueSelection,
-    type ExplainerHost, type PlayerSession, type Reply,
+    type ExplainerHost, type PlayerSession, type Reply, type StreamEvent,
   } from './types';
 
   type Mode = 'select' | 'history' | 'conversation';
+  type LiveItem =
+    | { kind: 'prose'; text: string }
+    | { kind: 'loading'; slot: number; id: string; caption: string }
+    | { kind: 'block'; block: AnswerBlock };
 
   let {
     host,
@@ -43,6 +47,8 @@
   let error = $state<{ text: string; retry?: 'create' | 'turn' | 'list'; settings?: boolean; stale?: boolean } | null>(null);
   let follow = $state('');
   let sending = $state(false);
+  /** The answer arriving now: streamed prose, inline diagram loaders and ready blocks. */
+  let live = $state<{ question: string | null; items: LiveItem[] } | null>(null);
   let followError = $state<{ text: string; retry: boolean } | null>(null);
   let visualStates = $state<Record<string, unknown>>({});
   let visualNotice = $state('');
@@ -152,6 +158,7 @@
     list = which === 'history' ? null : list;
     busy = which === 'history';
     sending = false;
+    live = null;
     error = null;
     followError = null;
     follow = '';
@@ -236,6 +243,7 @@
     list = null;
     busy = false;
     sending = false;
+    live = null;
     error = null;
     followError = null;
     selection = null;
@@ -273,20 +281,76 @@
     busy = true;
     error = null;
     mode = 'select';
-    const r = await host.request('POST', `/videos/${encodeURIComponent(key)}/explanations`, {
+    const r = await streamInto(mine, 'POST', `/videos/${encodeURIComponent(key)}/explanations`, {
       subtitle_version_digest: digest,
       cue_seq: selection.cue.seq,
       start_utf16: selection.start,
       end_utf16: selection.end,
       submission_id: submissionId(),
-    });
+    }, null);
     if (mine !== generation || retired) return;
     busy = false;
     if (r.status === 200 && r.body?.conversation) {
       show(r.body);
       return;
     }
+    live = null;
     failure(r, 'create');
+  }
+
+  async function streamInto(
+    mine: number,
+    method: string,
+    path: string,
+    body: Record<string, unknown>,
+    question: string | null,
+  ): Promise<Reply> {
+    live = { question, items: [] };
+    const onEvent = (event: StreamEvent) => {
+      if (mine !== generation || retired) return;
+      applyStreamEvent(event);
+    };
+    return host.stream ? host.stream(method, path, body, onEvent) : host.request(method, path, body);
+  }
+
+  function applyStreamEvent(event: StreamEvent): void {
+    if (!live) return;
+    const items = live.items;
+    const text = typeof event.text === 'string' ? event.text : '';
+    switch (event.type) {
+      case 'prose_delta': {
+        const last = items[items.length - 1];
+        if (last && last.kind === 'prose') last.text += text;
+        else items.push({ kind: 'prose', text });
+        break;
+      }
+      case 'prose_replace': {
+        const last = items[items.length - 1];
+        if (last && last.kind === 'prose') last.text = text;
+        else items.push({ kind: 'prose', text });
+        break;
+      }
+      case 'diagram_loading':
+        items.push({ kind: 'loading', slot: Number(event.slot), id: String(event.id ?? ''), caption: String(event.caption ?? '') });
+        break;
+      case 'block_ready': {
+        const block = event.block as AnswerBlock | undefined;
+        if (!block) break;
+        if (typeof event.slot === 'number') {
+          const at = items.findIndex((item) => item.kind === 'loading' && item.slot === event.slot);
+          if (at >= 0) items[at] = { kind: 'block', block };
+          else items.push({ kind: 'block', block });
+        } else {
+          items.push({ kind: 'block', block });
+        }
+        break;
+      }
+      case 'slot_skipped': {
+        const at = items.findIndex((item) => item.kind === 'loading' && item.slot === Number(event.slot));
+        if (at >= 0) items.splice(at, 1);
+        break;
+      }
+    }
   }
 
   function handleReply(r: Reply): boolean {
@@ -317,6 +381,7 @@
   function show(body: ConversationView): void {
     generation++;
     view = body;
+    live = null;
     mode = 'conversation';
     selection = null;
     keyboardCue = null;
@@ -374,14 +439,16 @@
     sending = true;
     error = null;
     followError = null;
-    const r = await host.request('POST', `/explanations/${id}/turns`, { message: text, submission_id: submissionId() });
+    const r = await streamInto(mine, 'POST', `/explanations/${id}/turns`, { message: text, submission_id: submissionId() }, text);
     if (mine !== generation || retired) return;
     sending = false;
     if (r.status === 200 && r.body?.conversation) {
       view = r.body;
+      live = null;
       follow = '';
       return;
     }
+    live = null;
     if (handleReply(r)) return;
     // The stored turns stay on screen; only this question failed.
     followError = { text: r.body?.message ?? `질문을 보내지 못했습니다 (${r.status || '연결 실패'}).`, retry: r.status !== 409 && r.body?.error !== 'context_too_large' };
@@ -525,6 +592,29 @@
 
 <svelte:window onkeydown={escape} />
 
+{#snippet liveAnswer()}
+  {#if live}
+    <div class="vto-live" data-feature="explanation-stream" aria-live="polite">
+      {#if live.question}<p class="vto-question">{live.question}</p>{/if}
+      <ol class="vto-live-blocks">
+        {#each live.items as item, index (index)}
+          <li class="vto-live-block">
+            {#if item.kind === 'prose'}
+              <Answer blocks={[{ kind: 'prose', text: item.text }]} />
+            {:else if item.kind === 'loading'}
+              <p role="status" class="vto-muted vto-diagram-loading" data-feature="diagram-loading">
+                그림을 준비하는 중입니다.{#if item.caption} {item.caption}{/if}
+              </p>
+            {:else}
+              <Answer blocks={[item.block]} />
+            {/if}
+          </li>
+        {/each}
+      </ol>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet readerContent()}
   <header class="vto-reader-head">
     {#if dock === 'rail' || !wide}
@@ -661,9 +751,13 @@
           </div>
         {/if}
       {:else if busy}
-        <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
-        {#if selection}
-          <p class="vto-muted">선택한 표현: “{selection.cue.text_ko.slice(selection.start, selection.end)}”</p>
+        {#if live && live.items.length}
+          {@render liveAnswer()}
+        {:else}
+          <p role="status" class="vto-muted" aria-busy="true">설명을 준비하는 중입니다.</p>
+          {#if selection}
+            <p class="vto-muted">선택한 표현: “{selection.cue.text_ko.slice(selection.start, selection.end)}”</p>
+          {/if}
         {/if}
       {:else if error}
         <div role="alert" class="vto-error">
@@ -693,6 +787,9 @@
             </li>
           {/each}
         </ol>
+        {#if live}
+          {@render liveAnswer()}
+        {/if}
         {#if failedAttempts(view).length}
           <ul class="vto-failed" aria-label="실패한 시도">
             {#each failedAttempts(view) as attempt (attempt.id)}
@@ -776,6 +873,44 @@
 {/if}
 
 <style>
+  .vto-live {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .vto-live-blocks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .vto-live-block {
+    min-width: 0;
+  }
+  .vto-diagram-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border-strong, #39414c);
+    border-radius: 10px;
+  }
+  .vto-diagram-loading::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border-strong, #39414c);
+    border-top-color: #9ec0ff;
+    border-radius: 50%;
+    animation: vto-spin 0.9s linear infinite;
+  }
+  @keyframes vto-spin {
+    to { transform: rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vto-diagram-loading::before { animation: none; }
+  }
   /* Docked inside Study Rail on Watch (`/`). */
   .vto-rail-shell {
     flex: 1;

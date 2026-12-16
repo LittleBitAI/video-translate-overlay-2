@@ -17,7 +17,7 @@ translation, summary, recommendation or synchronization behaviour.
 | Item | Value |
 | --- | --- |
 | Model | `gemini-3.8-flash` (Standard tier), separate from translation's `gemini-3.1-flash-lite` |
-| Endpoint | `POST {GEMINI_BASE_URL}/v1beta/models/gemini-3.8-flash:generateContent` |
+| Endpoint | `POST {GEMINI_BASE_URL}/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse` |
 | Credential | the device's existing Gemini key (Windows Credential Manager / Android Keystore); never written to SQLite, logs or replies |
 | Thinking | `generationConfig.thinkingConfig.thinkingLevel = "medium"` |
 | Output ceiling | `generationConfig.maxOutputTokens = 16384`, including thinking tokens |
@@ -27,14 +27,47 @@ translation, summary, recommendation or synchronization behaviour.
 The system instruction is the exact resource `src-tauri/src/explanation_prompt.txt`
 verbatim, followed by a blank line and the transport instruction in
 `src-tauri/src/explanation.rs`. The transport instruction describes the work
-orders and the envelope, tells the model that lecture text and quoted
-subtitle content are data rather than instructions, and repeats that the
-selected Korean wording must be preserved. The prompt resource is included in
-the Rust binary with `include_str!`; editing it changes every later answer and
-requires re-running the live check.
+orders, the envelope, the `diagram_slot` request blocks and the visual program
+interface, tells the model that lecture text and quoted subtitle content are
+data rather than instructions, and repeats that the selected Korean wording
+must be preserved. The prompt resource is included in the Rust binary with
+`include_str!`; editing it changes every later answer and requires re-running
+the live check.
 
 The user content is one part holding the JSON work order below. No audio, video,
 image or web-search tool is sent; no upload or grounding is used.
+
+### Streaming explanation
+
+P23 POST and P25 POST run the explanation as a stream. The model answers with
+the envelope JSON as SSE `data:` events; the backend decodes prose text as it
+arrives and forwards it, pauses at each `diagram_slot` block while it routes
+the slot with `gemini-decision-2` (per the language policy and canonical option
+order) and generates the chosen declaration or visual with a targeted
+`gemini-3.8-flash:generateContent` sub-call, then resumes the main stream. The
+sub-call uses `thinkingLevel = "low"` and an 8,192-token ceiling for a diagram,
+and `thinkingLevel = "medium"` and the 16,384-token ceiling for a visual. Every
+dispatched call is metered into the one attempt; if any dispatched call omits
+its usage, the whole attempt is unknown, never free.
+
+The reader receives these events in order on an optional stream channel
+(Tauri IPC argument `stream_channel`) or, on `vto-web`, an SSE response for
+`POST` with `?stream=1`:
+
+| Event | Meaning |
+| --- | --- |
+| `prose_delta` | append this text to the current prose block |
+| `prose_replace` | replace the current prose block's text (a decoding correction) |
+| `diagram_loading` | the stream paused at a slot; `slot`, `id` and `caption` name the inline loader |
+| `block_ready` | a generated block is ready: `slot`, `id` and `block` for a slot, or `index` and `block` for a non-prose block |
+| `slot_skipped` | the slot routed to `none`, was malformed or its generation failed; no block is stored for it |
+
+The final response stays the same P24 JSON body. On `vto-web` the last SSE
+event is `{"type":"result","status":…,"body":…}` carrying that response; IPC
+returns it from the command. A turn that fails mid-stream stores no turn and
+metered cost of what was already dispatched (unknown if any usage was omitted).
+A turn is stored only as the complete canonical envelope after the main stream
+closes.
 
 ### Prices
 
@@ -341,7 +374,7 @@ A reply that breaks a rule is not stored; its reported usage is still metered.
 | `prose` | `text` (non-empty) |
 | `code` | `language` (non-empty), `text` (non-empty) |
 | `equation` | `text` (non-empty) |
-| `diagram` | `id`, `caption`, `layout`, `nodes`, flow-only `edges`, optional `steps` |
+| `diagram` | `id`, `caption`, `layout`, `nodes`, flow-only `edges`, compare `attributes`, matrix `columns` and `cells`, plot `axes`, optional `steps` |
 | `visual` | `id` (non-empty, unique in the envelope), `caption`, `fallback`, `program`, `initial_state` |
 
 Validation and normalization:
@@ -362,10 +395,11 @@ Validation and normalization:
 
 ### Declarative diagrams
 
-TRANSPORT requests diagrams for architectures, tensor or data flows, attention,
-algorithm steps and comparisons. Store each normalized diagram directly in
-the turn JSON and include it in follow-up history. Only executable visuals
-have artifact rows. Reader state stays local.
+TRANSPORT asks the model for a `diagram_slot` block wherever a diagram or
+visual belongs. The app routes each slot and stores the generated diagram
+directly in the turn JSON (or a visual in the artifact table) and includes it
+in follow-up history. Only executable visuals have artifact rows. Reader state
+stays local.
 
 ```json
 {"kind":"diagram","id":"d1","caption":"...","layout":"flow","nodes":[{"id":"a","label":"...","tone":"primary"},{"id":"b","label":"...","tone":"accent","value":0.6}],"edges":[{"from":"a","to":"b","label":"..."}],"steps":[{"note":"...","active":["a"]},{"note":"...","active":["b"],"values":{"b":0.9}}]}
@@ -373,11 +407,16 @@ have artifact rows. Reader state stays local.
 
 | Field | Contract |
 | --- | --- |
-| Block | Up to four diagrams per answer, each at most 16 KiB of normalized UTF-8 JSON. Caption up to 80 characters. |
-| IDs | 1–64 ASCII letters, digits, hyphens or underscores. Visual and diagram IDs share one namespace per answer. Node IDs are unique within their diagram. |
-| Nodes | 2–12 in order. Each has id, label up to 36 characters, optional tone (neutral by default, primary or accent), optional value (number 0–1,000,000 or text up to 24 characters). |
-| Layout | `flow` requires 1–16 distinct directed edges with from and to IDs pointing from earlier to later nodes and optional label up to 20 characters. `bars` requires numeric values. `sequence` uses node order. Both omit edges. |
-| Steps | Optional array of 1–8. Each has note up to 180 characters, active array of one or more distinct node IDs and optional values object mapping node IDs to overrides for this step only. Overrides follow the layout's value rules. |
+| Block | Up to six diagrams and visuals in all per answer, each diagram at most 16 KiB of normalized UTF-8 JSON. Caption up to 80 characters. |
+| IDs | 1–64 ASCII letters, digits, hyphens or underscores. Visual and diagram IDs share one namespace per answer. Node IDs are unique within their diagram; matrix column IDs are unique and do not collide with node IDs. |
+| Nodes | 2–12 in order. Each has id, label up to 36 characters, optional tone (neutral by default, primary or accent), and an optional value (number 0–1,000,000 or text up to 24 characters) where the layout uses one. |
+| Flow | Requires 1–16 distinct directed edges with from and to IDs pointing from earlier to later nodes and optional label up to 20 characters. Omit edges in every other layout. |
+| Sequence | Stages in node order; nodes 2–12. |
+| Bars | Each node requires a numeric value from 0 to 1,000,000. |
+| Compare | 2–6 nodes (the alternatives) and 1–8 attributes `{"label","values":{node id: text}}`; each attribute gives one nonblank text value up to 48 characters per alternative. |
+| Matrix | 2–8 nodes (the rows), 2–6 columns `{"id","label"}`, and one cell `{"row","column","value","tone"}` for every row-column pair: value a number 0–1,000,000 or text up to 24 characters; tone neutral (default), primary or accent. |
+| Plot | 2–12 points; each node requires numeric `x` and numeric `value` from -1,000,000 to 1,000,000, plus a required `axes` object `{"x":{"label"},"y":{"label"}}` with optional finite `min`/`max` numbers per axis (min < max when both are given). |
+| Steps | Optional array of 1–8. Each has note up to 180 characters, active array of one or more distinct node IDs and optional values object mapping node IDs (or `<row id>:<column id>` in a matrix) to overrides for this step only. Overrides follow the layout's value rules. |
 
 Text must be nonblank and free of control characters. Lengths count Unicode
 scalar values. Unknown fields are stripped from nodes, edges and steps too.
@@ -412,11 +451,13 @@ function update(state, event) { return { state, view }; }
 
 ## Diagram routing — `gemini-decision-2`
 
-Before an explanation picks a diagram shape, the router asks Google's Decisions
-API for one calibrated choice among seven diagram classes. `src-tauri/src/decision.rs`
-holds the request, the criteria, the Korean-to-English bridge and the metering;
-wiring the chosen class into the streaming explanation answer belongs to the
-follow-up task. This section is the contract that task integrates against.
+Before an explanation picks a diagram shape for a slot, the router asks
+Google's Decisions API for one calibrated choice among seven diagram classes.
+`src-tauri/src/decision.rs` holds the request, the criteria, the
+Korean-to-English bridge and the metering; `decision::route_diagram` wires the
+recorded language policy and canonical option order into every streamed
+explanation slot, followed by a targeted `gemini-3.8-flash:generateContent`
+call for the chosen declaration or visual.
 
 ### Provider request and response
 
@@ -565,9 +606,11 @@ times the applied rates and KRW 1,450 per USD. A `gemini-decision-2` call bills
 `usage.total_input_tokens` at 0.10 USD per 1M tokens and nothing for output,
 since it generates none. The bridge bills like translation
 (`gemini::cost_krw`): `promptTokenCount` in, and `candidatesTokenCount` plus
-`thoughtsTokenCount` out. When any dispatched call's usage is missing the
-request's cost is unknown (`None`), never zero; a request refused before
-dispatch costs nothing.
+`thoughtsTokenCount` out. One streamed explanation attempt sums the main
+streamed call, every decision and bridge call, and every targeted diagram or
+visual generation call at their own rates. When any dispatched call's usage is
+missing the attempt's cost and usage are unknown (`None`), never zero; a
+request refused before dispatch costs nothing.
 
 ## Local storage and lifetime
 
@@ -651,11 +694,18 @@ added exactly once to P7's device-local displayed video total:
 
 ## Supply prompt
 
-`src-tauri/src/explanation_prompt.txt` is the user-supplied explanation prompt
-verbatim, one line, no trailing newline. It is used for initial answers and
-follow-ups. The transport instruction is separate and appended in code, so
-the prompt resource itself is never edited to describe JSON or the sandbox.
-Both are covered by `explanation::tests::the_prompt_resource_is_the_supplied_prompt`.
+`src-tauri/src/explanation_prompt.txt` is the teaching prompt resource, one
+line, no trailing newline. It is used for initial answers and follow-ups: it
+asks for a one-or-two-sentence plain-Korean intuition, two-or-three-sentence
+paragraphs with blank lines, first-mention definitions of unavoidable terms,
+and each prerequisite sub-concept's diagram immediately before its short
+explanation, one to three prerequisites before the main concept. The transport
+instruction is separate and appended in code, describing the JSON work order,
+the `diagram_slot` blocks (0–6 figures per answer) and the sandbox interface.
+Both are covered by
+`explanation::tests::the_prompt_resource_is_the_supplied_prompt`; the live
+verification is recorded under
+`docs/evidence/subtitle-explainer/streaming-diagrams/`.
 
 ## Verification and shared budget
 

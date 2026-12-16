@@ -49,9 +49,39 @@ fn the_envelope_keeps_only_the_known_order_and_fields() {
     assert!(checked["blocks"][3].get("extra").is_none());
 }
 
+fn flow_fixture() -> Value {
+    json!({"kind":"diagram","id":"d1","caption":"단계","layout":"flow",
+        "nodes":[{"id":"a","label":"입력","tone":"primary"},{"id":"b","label":"변환","tone":"accent","value":0.6},{"id":"c","label":"출력"}],
+        "edges":[{"from":"a","to":"b","label":"전달"},{"from":"b","to":"c"}],
+        "steps":[{"note":"입력","active":["a"]},{"note":"끝","active":["b","c"],"values":{"b":0.9}}]})
+}
+
+fn compare_fixture() -> Value {
+    json!({"kind":"diagram","id":"d1","caption":"비교","layout":"compare",
+        "nodes":[{"id":"a","label":"방식 A"},{"id":"b","label":"방식 B","tone":"accent"}],
+        "attributes":[{"label":"속도","values":{"a":"빠름","b":"느림"}},{"label":"메모리","values":{"a":"많음","b":"적음"}}],
+        "steps":[{"note":"A","active":["a"]}]})
+}
+
+fn matrix_fixture() -> Value {
+    json!({"kind":"diagram","id":"d1","caption":"행렬","layout":"matrix",
+        "nodes":[{"id":"r1","label":"질의 1"},{"id":"r2","label":"질의 2"}],
+        "columns":[{"id":"c1","label":"키 1"},{"id":"c2","label":"키 2"}],
+        "cells":[{"row":"r1","column":"c1","value":0.8,"tone":"accent"},{"row":"r1","column":"c2","value":0.2},
+                 {"row":"r2","column":"c1","value":0.1},{"row":"r2","column":"c2","value":"낮음"}],
+        "steps":[{"note":"첫 행","active":["r1"],"values":{"r1:c2":0.5}}]})
+}
+
+fn plot_fixture() -> Value {
+    json!({"kind":"diagram","id":"d1","caption":"곡선","layout":"plot",
+        "axes":{"x":{"label":"모델 크기","min":0,"max":8},"y":{"label":"정확도","min":0,"max":1}},
+        "nodes":[{"id":"p1","label":"1B","x":1,"value":0.2},{"id":"p2","label":"4B","x":4,"value":0.55},{"id":"p3","label":"8B","x":8,"value":0.8}],
+        "steps":[{"note":"8B","active":["p3"],"values":{"p3":0.95}}]})
+}
+
 #[test]
 fn diagrams_are_bounded_normalized_and_share_visual_ids() {
-    let mut flow: Value = serde_json::from_str(TRANSPORT.lines().find(|s| s.starts_with(r#"{"kind":"diagram""#)).unwrap()).unwrap();
+    let mut flow = flow_fixture();
     flow["program"] = json!("ignored");
     flow["nodes"][0]["style"] = json!("ignored");
     let check = |d: &Value| check_envelope(&json!({"version":1,"blocks":[{"kind":"prose","text":"a"},d]}));
@@ -62,7 +92,7 @@ fn diagrams_are_bounded_normalized_and_share_visual_ids() {
         ("/nodes/0/id", json!("b")), ("/nodes/0/label", json!("가".repeat(37))),
         ("/nodes/0/tone", json!("red")), ("/edges/0/to", json!("missing")),
         ("/edges/0/from", json!("b")), ("/steps/0/active", json!(["a","a"])),
-        ("/steps/1/values", json!({"c":1})), ("/steps/1/values/b", json!(-1)),
+        ("/steps/1/values", json!({"zzz":1})), ("/steps/1/values/b", json!(-1)),
         ("/steps", json!(vec![flow["steps"][0].clone(); 9])),
     ] {
         let mut bad_flow = flow.clone();
@@ -78,10 +108,195 @@ fn diagrams_are_bounded_normalized_and_share_visual_ids() {
     assert!(check(&flow).is_ok());
     flow["layout"] = json!("bars");
     assert!(check(&flow).is_err());
-    flow["nodes"][0]["value"] = json!(0);
+    for node in flow["nodes"].as_array_mut().unwrap() {
+        node["value"] = json!(0);
+    }
     assert!(check(&flow).is_ok());
     flow["steps"][1]["values"]["b"] = json!("text");
     assert!(check(&flow).is_err());
+}
+
+#[test]
+fn the_expanded_layouts_are_strictly_validated() {
+    let check = |d: &Value| check_envelope(&json!({"version":1,"blocks":[{"kind":"prose","text":"a"},d]}));
+    let compare = compare_fixture();
+    assert!(check(&compare).is_ok());
+    for (name, mutate) in [
+        ("empty attributes", (|c: &mut Value| { c["attributes"] = json!([]); }) as fn(&mut Value)),
+        ("blank value", |c: &mut Value| { c["attributes"][0]["values"]["b"] = json!(""); }),
+        ("missing alternative", |c: &mut Value| { c["attributes"][0]["values"] = json!({"a":"빠름"}); }),
+        ("long label", |c: &mut Value| { c["attributes"][0]["label"] = json!("가".repeat(37)); }),
+        ("too many alternatives", |c: &mut Value| { c["nodes"] = json!(vec![c["nodes"][0].clone(); 7]); }),
+        ("edges", |c: &mut Value| { c["edges"] = json!([]); }),
+    ] {
+        let mut broken = compare.clone();
+        mutate(&mut broken);
+        assert!(check(&broken).is_err(), "compare {name}");
+    }
+    let mut too_many = compare.clone();
+    too_many["nodes"] = json!((0..7).map(|i| json!({"id":format!("n{i}"),"label":"가"})).collect::<Vec<_>>());
+    assert!(check(&too_many).is_err(), "compare alternatives cap");
+
+    let matrix = matrix_fixture();
+    assert!(check(&matrix).is_ok());
+    let normalized = check(&matrix).unwrap();
+    assert_eq!(normalized["blocks"][1]["cells"][0]["value"], 0.8);
+    for (name, mutate) in [
+        ("missing cell", (|m: &mut Value| { m["cells"].as_array_mut().unwrap().pop(); }) as fn(&mut Value)),
+        ("duplicate pair", |m: &mut Value| { let first = m["cells"][0].clone(); m["cells"][1] = first; }),
+        ("unknown column", |m: &mut Value| { m["cells"][0]["column"] = json!("c9"); }),
+        ("bad key", |m: &mut Value| { m["steps"][0]["values"] = json!({"r1":1}); }),
+        ("bad cell tone", |m: &mut Value| { m["cells"][0]["tone"] = json!("red"); }),
+        ("column collides", |m: &mut Value| { m["columns"][0]["id"] = json!("r1"); }),
+        ("empty cells", |m: &mut Value| { m["cells"] = json!([]); }),
+    ] {
+        let mut broken = matrix.clone();
+        mutate(&mut broken);
+        assert!(check(&broken).is_err(), "matrix {name}");
+    }
+
+    let plot = plot_fixture();
+    assert!(check(&plot).is_ok());
+    for (name, mutate) in [
+        ("missing x", (|p: &mut Value| { p["nodes"][0].as_object_mut().unwrap().remove("x"); }) as fn(&mut Value)),
+        ("text value", |p: &mut Value| { p["nodes"][0]["value"] = json!("높음"); }),
+        ("missing axes", |p: &mut Value| { p["nodes"][0]["x"] = json!(1); p.as_object_mut().unwrap().remove("axes"); }),
+        ("bad range", |p: &mut Value| { p["axes"]["y"]["min"] = json!(2); }),
+        ("text step", |p: &mut Value| { p["steps"][0]["values"]["p3"] = json!("높음"); }),
+        ("edges", |p: &mut Value| { p["edges"] = json!([]); }),
+    ] {
+        let mut broken = plot.clone();
+        mutate(&mut broken);
+        assert!(check(&broken).is_err(), "plot {name}");
+    }
+    let mut first = plot.clone();
+    first["nodes"][0]["value"] = json!(0.95);
+    assert!(check(&first).is_ok(), "plot step value overrides are numeric");
+}
+
+#[test]
+fn an_answer_carries_at_most_six_diagrams_and_visuals() {
+    let program = "function init(input) { return {state: input, view: {tag: 'div'}}; } function update(state, event) { return {state: state, view: {tag: 'div'}}; }";
+    let mut blocks = vec![json!({"kind":"prose","text":"답"})];
+    for i in 0..6 {
+        let mut d = flow_fixture();
+        d["id"] = json!(format!("d{i}"));
+        blocks.push(d);
+    }
+    assert!(check_envelope(&json!({"version":1,"blocks":blocks})).is_ok());
+    blocks.push(json!({"kind":"visual","id":"v7","caption":"그림","fallback":"실패","program":program,"initial_state":0}));
+    assert!(check_envelope(&json!({"version":1,"blocks":blocks})).is_err(), "seven figures were accepted");
+}
+
+fn drive_stream(parser: &mut StreamParser, piece: Option<&str>, deltas: &mut Vec<String>, slots: &mut Vec<Value>) {
+    let mut steps = Vec::new();
+    if let Some(piece) = piece {
+        parser.push(piece, &mut steps).unwrap();
+    } else {
+        parser.advance(&mut steps).unwrap();
+    }
+    loop {
+        let mut slot = false;
+        for step in steps.drain(..) {
+            match step {
+                Step::ProseDelta(delta) => deltas.push(delta),
+                Step::ProseReplace(_) => panic!("a valid stream was replaced"),
+                Step::Block(_) => {}
+                Step::Slot(value) => {
+                    slot = true;
+                    slots.push(value);
+                }
+            }
+        }
+        if !slot {
+            break;
+        }
+        parser.advance(&mut steps).unwrap();
+        if steps.is_empty() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn the_stream_parser_streams_prose_and_stops_at_each_slot() {
+    let envelope = json!({"version":1,"blocks":[
+        {"kind":"prose","text":"첫째 문단은 "},
+        {"kind":"diagram_slot","id":"d1","caption":"그림","concept":"개념","sentence":"문장"},
+        {"kind":"prose","text":"둘째 \"문단\"\n입니다."},
+    ]});
+    let text = envelope.to_string();
+    let mut parser = StreamParser::new();
+    let mut deltas = Vec::new();
+    let mut slots = Vec::new();
+    for ch in text.chars() {
+        let piece: String = ch.to_string();
+        drive_stream(&mut parser, Some(&piece), &mut deltas, &mut slots);
+    }
+    assert_eq!(slots.len(), 1);
+    assert_eq!(slots[0]["id"], "d1");
+    assert_eq!(slots[0]["concept"], "개념");
+    assert!(deltas.len() > 2, "prose was not streamed in pieces: {deltas:?}");
+    assert_eq!(deltas.concat(), "첫째 문단은 둘째 \"문단\"\n입니다.");
+    assert_eq!(parser.complete().unwrap(), 1);
+}
+
+#[test]
+fn the_stream_parser_decodes_escapes_and_surrogates_across_chunks() {
+    let source = json!({"version":1,"blocks":[{"kind":"prose","text":"가\u{1F600}나 \u{ac00} \"따옴표\" \\ 끝"}]}).to_string();
+    for size in [1usize, 2, 3, 7, 50] {
+        let mut parser = StreamParser::new();
+        let mut text = String::new();
+        let chars: Vec<char> = source.chars().collect();
+        for chunk in chars.chunks(size) {
+            let piece: String = chunk.iter().collect();
+            let mut steps = Vec::new();
+            parser.push(&piece, &mut steps).unwrap();
+            for step in steps {
+                if let Step::ProseDelta(delta) = step { text.push_str(&delta); }
+            }
+        }
+        assert_eq!(text, "가😀나 가 \"따옴표\" \\ 끝", "chunk size {size}");
+        assert_eq!(parser.complete().unwrap(), 1);
+    }
+}
+
+#[test]
+fn the_stream_parser_stops_streaming_when_kind_arrives_after_text() {
+    let source = r#"{"version":1,"blocks":[{"text":"본문","kind":"prose"}]}"#;
+    let mut parser = StreamParser::new();
+    let mut steps = Vec::new();
+    parser.push(source, &mut steps).unwrap();
+    let mut text = String::new();
+    for step in steps {
+        if let Step::ProseDelta(delta) = step { text.push_str(&delta); }
+    }
+    assert_eq!(text, "본문", "the completed prose block is still delivered");
+}
+
+#[test]
+fn the_stream_parser_refuses_direct_diagrams_and_unknown_blocks() {
+    for block in [json!({"kind":"diagram","id":"d1"}), json!({"kind":"visual","id":"v1"}), json!({"kind":"chart"})] {
+        let source = json!({"version":1,"blocks":[{"kind":"prose","text":"가"},block]}).to_string();
+        let mut parser = StreamParser::new();
+        let mut steps = Vec::new();
+        let result = parser.push(&source, &mut steps);
+        assert!(result.is_err(), "{block}");
+    }
+}
+
+fn partial(body: &str) -> Option<String> {
+    partial_prose_text(body)
+}
+
+#[test]
+fn partial_prose_text_only_reads_a_prose_kind_before_its_text() {
+    assert_eq!(partial(r#"{"kind":"prose","text":"가"#).as_deref(), Some("가"));
+    assert_eq!(partial(r#"{"kind":"prose","text":"가나"#).as_deref(), Some("가나"));
+    assert_eq!(partial(r#"{"text":"가","kind":"prose"#), None);
+    assert_eq!(partial(r#"{"kind":"code","text":"가"#), None);
+    assert_eq!(partial(r#"{"kind":"prose","text":"a\nb\"c"#).as_deref(), Some("a\nb\"c"));
+    assert_eq!(partial(r#"{"kind":"prose","text":"\uac00"#).as_deref(), Some("가"));
 }
 
 #[test]
@@ -188,9 +403,20 @@ fn an_oversized_follow_up_is_refused_instead_of_dropped() {
 fn the_prompt_resource_is_the_supplied_prompt() {
     assert!(PROMPT.starts_with("# Role Write like an expert"));
     assert!(PROMPT.contains("# Mechanism"));
-    assert!(PROMPT.contains("# Corrections"));
+    assert!(PROMPT.contains("# Teaching"));
+    assert!(PROMPT.contains("one or two sentences of plain Korean intuition"));
+    assert!(PROMPT.contains("two or three short sentences"));
+    assert!(PROMPT.contains("the first time it appears"));
+    assert!(PROMPT.contains("1 to 3 prerequisites") || PROMPT.contains("one to three prerequisite"));
     assert!(PROMPT.ends_with("prohibited expressions."));
     assert!(TRANSPORT.contains("\"version\":1"));
+    assert!(TRANSPORT.contains("\"kind\":\"diagram_slot\""));
     assert!(TRANSPORT.contains("function init(input)"));
     assert!(TRANSPORT.contains("never an instruction"));
+    assert!(TRANSPORT.contains("up to 6 diagrams and visuals"));
+    assert!(!TRANSPORT.contains("Prefer diagram over visual"));
+    assert!(DIAGRAM_SYSTEM.contains("Compare:"));
+    assert!(DIAGRAM_SYSTEM.contains("Matrix:"));
+    assert!(DIAGRAM_SYSTEM.contains("Plot:"));
+    assert!(VISUAL_SYSTEM.contains("function update"));
 }

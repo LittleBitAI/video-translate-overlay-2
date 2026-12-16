@@ -22,6 +22,9 @@ A host passes an `ExplainerHost`:
 
 - `request(method, path, body)` — the app's account-scoped P23-P26 client.
   The reader never builds a provider request and never sees a key.
+- `stream(method, path, body, onEvent)` — optional streamed transport for P23
+  create and P25 turns (`api.ts` uses a Tauri Channel in the app and SSE on
+  `vto-web`). Without it the reader waits for the ordinary JSON reply.
 - `videoKey()` and `digest()` — the video whose subtitles P8 served, and the
   served `subtitle_version_digest`. A request is refused when either is
   missing.
@@ -106,6 +109,14 @@ then keeps the answer readable but leaves playback paused.
   conversation. Its stored keys are `"<turn seq>:<block id>"`: a visual id is
   unique only inside its answer, so two turns that both name `v1` keep
   separate states, restored to each turn's own `Answer`.
+- Streaming answers. While a turn streams, the reader shows the arriving prose
+  as it arrives (`prose_delta`), an inline loading line at each diagram slot
+  (`diagram_loading`) until its block is ready (`block_ready`) or the slot is
+  dropped (`slot_skipped`), and keeps earlier turns on screen during a
+  live-streamed follow-up under its question. Events belonging to a retired,
+  closed, replaced or re-selected reader are dropped without touching state.
+  The final stored conversation replaces the live draft; a failure clears it
+  and shows the failure as below.
 - A follow-up textarea and button. A posted follow-up sends only the message
   and a fresh submission id; the backend adds the stored passage and earlier
   turns. Turn numbers are the backend's. A failed follow-up keeps every

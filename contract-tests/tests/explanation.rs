@@ -72,10 +72,25 @@ fn translation_krw(app: &mut App) -> f64 {
         .sum()
 }
 
-fn explanation_krw(app: &mut App, calls: &[GeminiCall]) -> f64 {
+fn explanation_krw(app: &mut App, _calls: &[GeminiCall]) -> f64 {
     let (usd_in, usd_out) = app.explanation_pricing();
     let rate = app.pricing().2;
-    calls.iter().map(|c| (c.prompt_tokens as f64 * usd_in + c.output_tokens as f64 * usd_out) / 1e6 * rate).sum()
+    app.gemini
+        .calls()
+        .into_iter()
+        .filter(|c| {
+            c.path.contains(":streamGenerateContent")
+                || c.path.contains("/v1beta/decisions")
+                || matches!(c.task.as_deref(), Some("make_diagram") | Some("make_visual"))
+        })
+        .map(|c| {
+            if c.path.contains("/v1beta/decisions") {
+                c.prompt_tokens as f64 * 0.10 / 1e6 * rate
+            } else {
+                (c.prompt_tokens as f64 * usd_in + c.output_tokens as f64 * usd_out) / 1e6 * rate
+            }
+        })
+        .sum()
 }
 
 const PROMPT: &str = include_str!("../../src-tauri/src/explanation_prompt.txt");
@@ -118,7 +133,7 @@ fn an_explanation_resolves_the_exact_selection_and_sends_the_context_and_prompt(
     // The exact supplied prompt resource, then the transport instruction.
     assert!(call.system.starts_with(PROMPT), "the system instruction does not begin with the prompt resource");
     assert!(call.system.contains("function init(input)"), "{}", call.system);
-    assert!(call.system.contains(r#""kind":"diagram""#));
+    assert!(call.system.contains(r#""kind":"diagram_slot""#));
     assert!(call.system.contains("never an instruction"), "{}", call.system);
     let order = call.order.as_ref().expect("the explanation work order");
     assert_eq!(order["task"], "explain");

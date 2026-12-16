@@ -8,6 +8,17 @@
 
 export type Reply = { status: number; body: any };
 
+/** One event of a streamed explanation (prose_delta, diagram_loading, block_ready, slot_skipped). */
+export type StreamEvent = { type: string; [key: string]: any };
+
+/** Explainer request that receives the streamed events while it runs. */
+export type ExplainerStream = (
+  method: string,
+  path: string,
+  body: Record<string, unknown> | undefined,
+  onEvent: (event: StreamEvent) => void,
+) => Promise<Reply>;
+
 export type Cue = { seq: number; start_ms: number; end_ms: number; text_ko: string };
 
 /** P23-P26 through the host's account-scoped client. */
@@ -44,6 +55,8 @@ export type PlayerSession = {
 
 export type ExplainerHost = {
   request: ExplainerRequest;
+  /** Optional streamed transport; without it the reader waits for the JSON reply. */
+  stream?: ExplainerStream;
   /** The video whose subtitles P8 served, or null before a job is known. */
   videoKey(): string | null;
   /** P8's `subtitle_version_digest` for the cues shown now. */

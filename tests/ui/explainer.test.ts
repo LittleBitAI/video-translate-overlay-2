@@ -144,6 +144,100 @@ test('an ordinary right-click or a cancelled drag sends nothing, unfreezes the c
   await vi.waitFor(() => expect(band()).toBeNull());
 });
 
+/** A live SSE response whose events the test pushes one at a time. */
+function sseAnswer() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  return {
+    response: new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    send(event: unknown) {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+    },
+    close() {
+      controller.close();
+    },
+  };
+}
+
+test('a streamed explanation shows prose, an inline diagram loader and the ready diagram before the stored turn', async () => {
+  const answer = sseAnswer();
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') {
+      expect(c.query.stream).toBe('1');
+      return answer.response;
+    }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  answer.send({ type: 'prose_delta', text: '먼저 선택한 표현을 풀어 봅니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('먼저 선택한 표현을 풀어 봅니다.'));
+  expect($(root, '[data-feature="explanation-stream"]')).not.toBeNull();
+  answer.send({ type: 'diagram_loading', slot: 0, id: 'd1', caption: '단계 그림' });
+  await vi.waitFor(() => expect($(root, '[data-feature="diagram-loading"]')).not.toBeNull());
+  expect(text($(root, '[data-feature="diagram-loading"]')!)).toContain('단계 그림');
+  answer.send({
+    type: 'block_ready', slot: 0, id: 'd1',
+    block: { kind: 'diagram', id: 'd1', caption: '단계 그림', layout: 'sequence',
+      nodes: [{ id: 'a', label: '입력', tone: 'neutral' }, { id: 'b', label: '출력', tone: 'neutral' }] },
+  });
+  await vi.waitFor(() => expect($(root, '.visual-card')).not.toBeNull());
+  expect($(root, '[data-feature="diagram-loading"]')).toBeNull();
+  expect(text($(root, '.visual-card')!)).toContain('입력');
+  answer.send({ type: 'prose_delta', text: '그림 뒤의 설명입니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('그림 뒤의 설명입니다.'));
+  answer.send({ type: 'result', status: 200, body: view() });
+  answer.close();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-cost"]')).not.toBeNull());
+  expect($(root, '[data-feature="explanation-stream"]')).toBeNull();
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+});
+
+test('a streamed follow-up shows its question, prose and loader above the earlier turn', async () => {
+  const follow = sseAnswer();
+  const stored = view({
+    turns: [
+      view().turns[0],
+      { seq: 1, question: '다시 비교해 주세요.', blocks: { version: 1, blocks: [{ kind: 'prose', text: '비교 설명입니다.' }] }, attempt_id: 'reader-2', created_at: '2026-12-04T00:00:01Z' },
+    ],
+  });
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, view()];
+    if (c.method === 'POST' && c.path === '/explanations/0123456789abcdef0123456789abcdef/turns') {
+      expect(c.query.stream).toBe('1');
+      return follow.response;
+    }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  const input = $(root, '[data-feature="explanation-follow-up"]') as HTMLTextAreaElement;
+  const send = $(root, '[data-feature="explanation-send"]') as HTMLButtonElement;
+  typeInto(input, '다시 비교해 주세요.');
+  await vi.waitFor(() => expect(send.disabled).toBe(false));
+  send.click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-stream"]')).not.toBeNull());
+  follow.send({ type: 'prose_delta', text: '비교를 시작합니다.' });
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-stream"]')!)).toContain('비교를 시작합니다.'));
+  expect(text($(root, '[data-feature="explanation-stream"]')!)).toContain('다시 비교해 주세요.');
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+  follow.send({ type: 'diagram_loading', slot: 0, id: 'd1', caption: '비교 그림' });
+  await vi.waitFor(() => expect($(root, '[data-feature="diagram-loading"]')).not.toBeNull());
+  follow.send({
+    type: 'block_ready', slot: 0, id: 'd1',
+    block: { kind: 'diagram', id: 'd1', caption: '비교 그림', layout: 'compare',
+      nodes: [{ id: 'a', label: '방식 A', tone: 'neutral' }, { id: 'b', label: '방식 B', tone: 'neutral' }],
+      attributes: [{ label: '속도', values: { a: '빠름', b: '느림' } }] },
+  });
+  await vi.waitFor(() => expect(text($(root, '.visual-card')!)).toContain('속도'));
+  follow.send({ type: 'result', status: 200, body: stored });
+  follow.close();
+  await vi.waitFor(() => expect(text(root)).toContain('비교 설명입니다.'));
+  expect($(root, '[data-feature="explanation-stream"]')).toBeNull();
+  expect(text(root)).not.toContain('비교를 시작합니다.');
+});
+
 test('a repeated delivery of one gesture sends one paid request', async () => {
   const { root } = await ready(() => [200, view()]);
   const line = $(root, '[data-feature="watch-subtitles"]')!;
