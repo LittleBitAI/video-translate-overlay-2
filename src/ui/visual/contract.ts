@@ -14,7 +14,24 @@ export type VisualBlock = {
   program: string;
   initial_state: unknown;
 };
-export type AnswerBlock = ProseBlock | CodeBlock | EquationBlock | VisualBlock;
+export type DiagramNode = {
+  id: string;
+  label: string;
+  tone: 'neutral' | 'primary' | 'accent';
+  value?: string | number;
+};
+export type DiagramEdge = { from: string; to: string; label?: string };
+export type DiagramBlock = {
+  kind: 'diagram';
+  id: string;
+  caption: string;
+  steps?: { note: string; active: string[]; values?: Record<string, string | number> }[];
+} & (
+  | { layout: 'flow'; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { layout: 'sequence'; nodes: DiagramNode[] }
+  | { layout: 'bars'; nodes: (DiagramNode & { value: number })[] }
+);
+export type AnswerBlock = ProseBlock | CodeBlock | EquationBlock | VisualBlock | DiagramBlock;
 
 /** The only event a generated control can emit: a bound name and a bounded scalar. */
 export type GuestEvent = { name: string; value: string | number | boolean | null };

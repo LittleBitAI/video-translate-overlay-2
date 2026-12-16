@@ -7,6 +7,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import type { AnswerBlock, VisualBlock } from './contract';
   import Visual from './Visual.svelte';
+  import Diagram from './Diagram.svelte';
 
   let {
     blocks,
@@ -51,6 +52,8 @@
       <pre class="vto-code" aria-label={`${block.language} 코드`}><code>{block.text}</code></pre>
     {:else if block.kind === 'equation'}
       <p class="vto-equation">{block.text}</p>
+    {:else if block.kind === 'diagram'}
+      <Diagram {block} savedState={states.get(block.id)} onstate={(state) => reported(block.id, state)} />
     {:else if block.kind === 'visual'}
       <Visual
         block={block}

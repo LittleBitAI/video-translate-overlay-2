@@ -1,37 +1,72 @@
 {
-  "authorization_usd": 5,
-  "live_check_head": "520ea1c39e64e8f639c0a3ef897cd0a4fe8c75cb",
-  "settled_usd": 0.010977,
-  "remaining_usd": 4.989023,
-  "rates": {
-    "period": "through 2026-12-31",
-    "input_usd_per_million": 0.75,
-    "output_usd_per_million": 3.75,
-    "krw_per_usd": 1450
-  },
-  "reservations": [],
   "attempts": [
     {
-      "id": "live-2026-12-04-initial",
-      "model": "gemini-3.8-flash",
-      "input_tokens": 1892,
-      "output_tokens_including_thinking": 1288,
-      "cost_usd": 0.006249,
+      "block_kinds": [
+        "prose",
+        "equation",
+        "prose"
+      ],
       "cost_krw": 9.06105,
+      "cost_usd": 0.006249,
       "envelope_version": 1,
-      "block_kinds": ["prose", "equation", "prose"],
+      "id": "live-2026-12-04-initial",
+      "input_tokens": 1892,
+      "model": "gemini-3.8-flash",
+      "output_tokens_including_thinking": 1288,
       "state": "succeeded"
     },
     {
-      "id": "live-2026-12-04-follow-up",
-      "model": "gemini-3.8-flash",
-      "input_tokens": 2289,
-      "output_tokens_including_thinking": 803,
-      "cost_usd": 0.004728,
+      "block_kinds": [
+        "prose"
+      ],
       "cost_krw": 6.8556,
+      "cost_usd": 0.004728,
       "envelope_version": 1,
-      "block_kinds": ["prose"],
+      "id": "live-2026-12-04-follow-up",
+      "input_tokens": 2289,
+      "model": "gemini-3.8-flash",
+      "output_tokens_including_thinking": 803,
+      "state": "succeeded"
+    },
+    {
+      "block_kinds": [
+        "prose",
+        "equation",
+        "diagram"
+      ],
+      "cost_krw": 12.573675,
+      "cost_usd": 0.0086715,
+      "envelope_version": 1,
+      "id": "diagram-initial-2458b04f",
+      "input_tokens": 2237,
+      "model": "gemini-3.8-flash",
+      "output_tokens_including_thinking": 1865,
+      "state": "succeeded"
+    },
+    {
+      "block_kinds": [
+        "prose",
+        "diagram"
+      ],
+      "cost_krw": 12.1571625,
+      "cost_usd": 0.00838425,
+      "envelope_version": 1,
+      "id": "diagram-followup-d2476b08",
+      "input_tokens": 2914,
+      "model": "gemini-3.8-flash",
+      "output_tokens_including_thinking": 1653,
       "state": "succeeded"
     }
-  ]
+  ],
+  "authorization_usd": 5,
+  "live_check_head": "520ea1c39e64e8f639c0a3ef897cd0a4fe8c75cb",
+  "rates": {
+    "input_usd_per_million": 0.75,
+    "krw_per_usd": 1450,
+    "output_usd_per_million": 3.75,
+    "period": "through 2026-12-31"
+  },
+  "remaining_usd": 4.97196725,
+  "reservations": [],
+  "settled_usd": 0.02803275
 }

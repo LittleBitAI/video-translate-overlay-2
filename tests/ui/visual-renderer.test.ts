@@ -6,6 +6,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import '../../src/ui/app.css';
 import { mountAnswer, type AnswerHarness } from './visual-harness.svelte';
 import { BAD_TAG, GRADIENT, PROCESS, SOFTMAX, visual } from './visual-fixtures';
+import { sanitizeView } from '../../src/ui/visual/tree';
+import type { DiagramBlock } from '../../src/ui/visual/contract';
 
 let open: AnswerHarness | null = null;
 
@@ -37,6 +39,46 @@ function view(t) { return { tag: 'input', attrs: { type: 'range', min: '0', max:
 function init() { return { state: 5, view: view(5) }; }
 function update(state, event) { var t = Number(event.value); return { state: t, view: view(t) }; }
 `;
+
+test('markers resolve only to local definitions and background is color-only', () => {
+  const line = { tag: 'line', attrs: { 'marker-end': 'url(#tip)' } };
+  const marker = { tag: 'marker', attrs: { id: 'tip', orient: 'auto', markerWidth: '5', refX: '2' } };
+  const svg = { tag: 'svg', attrs: { preserveAspectRatio: 'xMidYMid meet' }, style: { background: '#abc' },
+    children: [line, { tag: 'defs', children: [marker] }] };
+  const safe = sanitizeView(svg);
+  const id = safe.children[1].children[0].attrs.id;
+  expect(id).not.toBe('tip');
+  expect(safe.children[0].attrs['marker-end']).toBe(`url(#${id})`);
+  expect(safe.style).toEqual({ 'background-color': '#abc' });
+  for (const children of [[line], [marker, marker], [{ ...marker, children: [line] }]]) {
+    expect(() => sanitizeView({ ...svg, children })).toThrow();
+  }
+  line.attrs['marker-end'] = 'url(outside.svg#tip)';
+  expect(() => sanitizeView(svg)).toThrow();
+});
+
+test('diagrams wrap Korean, escape labels and restore bounded step overrides', async () => {
+  const block: DiagramBlock = { kind: 'diagram', layout: 'sequence', id: '__proto__', caption: '순서',
+    nodes: [{ id: 'a', label: '입력된토큰들의가중치를모두더해서정규화합니다', tone: 'neutral' },
+      { id: 'b', label: '<image/>', tone: 'primary', value: '준비' }],
+    steps: [{ note: '첫 단계', active: ['a'] }, { note: '끝', active: ['b'], values: { b: '완료' } }] };
+  const onvisualstate = vi.fn();
+  open = mountAnswer([block], { visualStates: { ['__proto__']: { step: 9 } }, onvisualstate });
+  const root = open.target;
+  root.style.width = '280px';
+  await wait(() => expect($(root, 'svg')!.getBoundingClientRect().width).toBeLessThan(280));
+  expect($(root, 'image')).toBeNull();
+  expect(textOf(root)).toContain('<image/>');
+  expect($$(root, 'g.active text').length).toBeGreaterThan(1);
+  $(root, '[aria-label="다음 단계"]')!.click();
+  await wait(() => expect(textOf(root)).toContain('완료'));
+  expect(onvisualstate).toHaveBeenCalledWith('__proto__', { step: 1 });
+  open.close();
+  open = mountAnswer([block], { visualStates: { ['__proto__']: { step: 1 } } });
+  expect(textOf(open.target)).toContain('완료');
+  $(open.target, '[aria-label="이전 단계"]')!.click();
+  await wait(() => expect(textOf(open!.target)).toContain('준비'));
+});
 
 test('a prose-only answer renders trusted text and starts no visual worker', () => {
   const Base = globalThis.Worker;

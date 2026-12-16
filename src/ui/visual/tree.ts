@@ -21,7 +21,7 @@ const HTML_TAGS = new Set([
   'thead', 'tbody', 'tr', 'th', 'td', 'figure', 'figcaption', 'small', 'sup',
   'sub', 'dl', 'dt', 'dd', 'section', 'button', 'input', 'label',
 ]);
-const SVG_TAGS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan']);
+const SVG_TAGS = new Set(['svg', 'defs', 'marker', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan']);
 const MATH_TAGS = new Set([
   'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup', 'mfrac', 'msqrt',
   'mroot', 'mtable', 'mtr', 'mtd', 'mtext', 'mspace', 'mover', 'munder', 'munderover', 'ms',
@@ -50,7 +50,8 @@ const ATTRS: Record<string, readonly string[]> = {
   input: ['type', 'min', 'max', 'step', 'value', 'checked', 'disabled'],
   th: ['colspan', 'rowspan'],
   td: ['colspan', 'rowspan'],
-  svg: ['viewBox', 'width', 'height', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity'],
+  svg: ['viewBox', 'preserveAspectRatio', 'width', 'height', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity'],
+  marker: ['id', 'viewBox', 'preserveAspectRatio', 'refX', 'refY', 'markerWidth', 'markerHeight', 'orient', 'markerUnits'],
   g: ['transform', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'opacity'],
   path: ['d', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity'],
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity'],
@@ -64,6 +65,11 @@ const ATTRS: Record<string, readonly string[]> = {
 };
 
 const ATTR_CHECK: Record<string, (v: string) => boolean> = {
+  id: (v) => EVENT_NAME.test(v),
+  preserveAspectRatio: (v) => /^(none|x(Min|Mid|Max)Y(Min|Mid|Max)( (meet|slice))?)$/.test(v),
+  refX: numeric, refY: numeric, markerWidth: unitNumber, markerHeight: unitNumber,
+  orient: (v) => numeric(v) || v === 'auto' || v === 'auto-start-reverse',
+  markerUnits: (v) => v === 'strokeWidth' || v === 'userSpaceOnUse',
   'aria-label': (v) => text(v, 200),
   'aria-hidden': (v) => v === 'true' || v === 'false',
   disabled: (v) => v === 'true' || v === 'false',
@@ -270,10 +276,28 @@ const plain = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** Validates and copies one view tree; throws VisualError on anything outside the allowlists. */
-export function sanitizeView(raw: unknown, parent: SafeNode['ns'] = 'html', level = 1, seen = { nodes: 0 }): SafeNode {
+let nextMarker = 0;
+type ViewContext = {
+  markers: Map<string, string>;
+  refs: { attrs: SafeNode['attrs']; name: string; id: string }[];
+  count: number;
+};
+
+/** Resolve only markers defined by this view, under fresh host ids. */
+export function sanitizeView(raw: unknown): SafeNode {
+  const ctx: ViewContext = { markers: new Map(), refs: [], count: 0 };
+  const root = visit(raw, 'html', 1, false, ctx);
+  for (const { attrs, name, id } of ctx.refs) {
+    const local = ctx.markers.get(id);
+    if (!local) throw new VisualError('shape');
+    attrs[name] = `url(#${local})`;
+  }
+  return root;
+}
+
+function visit(raw: unknown, parent: SafeNode['ns'], level: number, inMarker: boolean, ctx: ViewContext): SafeNode {
   if (level > LIMITS.maxDepth) throw new VisualError('shape');
-  if (++seen.nodes > LIMITS.maxNodes) throw new VisualError('shape');
+  if (++ctx.count > LIMITS.maxNodes) throw new VisualError('shape');
   if (!plain(raw)) throw new VisualError('shape');
   for (const key of Object.keys(raw)) if (!NODE_KEYS.has(key)) throw new VisualError('shape');
 
@@ -287,11 +311,24 @@ export function sanitizeView(raw: unknown, parent: SafeNode['ns'] = 'html', leve
   if (raw.attrs !== undefined) {
     if (!plain(raw.attrs)) throw new VisualError('shape');
     for (const [name, value] of Object.entries(raw.attrs)) {
+      if (!inMarker && ['path', 'line', 'polyline', 'polygon'].includes(tag) &&
+          ['marker-start', 'marker-mid', 'marker-end'].includes(name)) {
+        const match = typeof value === 'string' && /^url\(#([A-Za-z0-9_-]{1,64})\)$/.exec(value);
+        if (!match) throw new VisualError('shape');
+        ctx.refs.push({ attrs, name, id: match[1] });
+        continue;
+      }
       if (!allowedAttrs.has(name)) throw new VisualError('shape');
       const check = ATTR_CHECK[name];
       if (typeof value !== 'string' || !check || !check(value)) throw new VisualError('shape');
       attrs[name] = value;
     }
+  }
+  if (tag === 'marker') {
+    if (inMarker || !attrs.id || ctx.markers.has(attrs.id)) throw new VisualError('shape');
+    const local = `vto-marker-${++nextMarker}`;
+    ctx.markers.set(attrs.id, local);
+    attrs.id = local;
   }
   if (tag === 'input' && attrs.type === undefined) attrs.type = 'text';
   if (tag === 'button') attrs.type = 'button';
@@ -300,9 +337,10 @@ export function sanitizeView(raw: unknown, parent: SafeNode['ns'] = 'html', leve
   if (raw.style !== undefined) {
     if (!plain(raw.style)) throw new VisualError('shape');
     for (const [name, value] of Object.entries(raw.style)) {
-      const check = STYLE_CHECK[name];
+      const property = name === 'background' ? 'background-color' : name;
+      const check = Object.hasOwn(STYLE_CHECK, property) && STYLE_CHECK[property];
       if (!check || typeof value !== 'string' || !check(value)) throw new VisualError('shape');
-      style[name] = value;
+      style[property] = value;
     }
   }
 
@@ -327,7 +365,7 @@ export function sanitizeView(raw: unknown, parent: SafeNode['ns'] = 'html', leve
   const children: SafeNode[] = [];
   if (raw.children !== undefined) {
     if (!Array.isArray(raw.children)) throw new VisualError('shape');
-    for (const child of raw.children) children.push(sanitizeView(child, ns, level + 1, seen));
+    for (const child of raw.children) children.push(visit(child, ns, level + 1, inMarker || tag === 'marker', ctx));
   }
 
   return { tag, ns, attrs, style, children, text: ownText, on };

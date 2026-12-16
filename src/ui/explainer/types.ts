@@ -87,7 +87,7 @@ export type Attempt = {
   updated_at: string;
 };
 
-export type Turn = { seq: number; question: string | null; blocks: { version: number; blocks: any[] }; attempt_id: string; created_at: string };
+export type Turn = { seq: number; question: string | null; blocks: { version: number; blocks: import('../visual/contract').AnswerBlock[] }; attempt_id: string; created_at: string };
 
 export type ConversationView = {
   conversation: {

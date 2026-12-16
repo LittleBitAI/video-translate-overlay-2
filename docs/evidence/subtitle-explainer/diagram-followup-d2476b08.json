@@ -1,0 +1,54 @@
+[
+  {
+    "caption": "균등 분포와 단일 토큰 집중 시 소프트맥스 가중치 비교",
+    "id": "weight_dist",
+    "kind": "diagram",
+    "layout": "bars",
+    "nodes": [
+      {
+        "id": "tok_a",
+        "label": "토큰 A 가중치",
+        "tone": "primary",
+        "value": 0.33
+      },
+      {
+        "id": "tok_b",
+        "label": "토큰 B 가중치",
+        "tone": "neutral",
+        "value": 0.33
+      },
+      {
+        "id": "tok_c",
+        "label": "토큰 C 가중치",
+        "tone": "neutral",
+        "value": 0.34
+      }
+    ],
+    "steps": [
+      {
+        "active": [
+          "tok_a",
+          "tok_b",
+          "tok_c"
+        ],
+        "note": "내적 점수가 유사하여 세 토큰에 균등한 가중치가 할당되고 밸류 벡터들의 평균이 반영됩니다.",
+        "values": {
+          "tok_a": 0.33,
+          "tok_b": 0.33,
+          "tok_c": 0.34
+        }
+      },
+      {
+        "active": [
+          "tok_a"
+        ],
+        "note": "토큰 A의 유사도 점수가 우세해져 가중치가 집중되고 나머지 토큰의 영향력은 차단됩니다.",
+        "values": {
+          "tok_a": 0.92,
+          "tok_b": 0.05,
+          "tok_c": 0.03
+        }
+      }
+    ]
+  }
+]

@@ -7,18 +7,54 @@
 use super::*;
 use crate::KeyStore;
 
-fn call(key: &str, order: &Value) -> (Value, Usage) {
-    match call_provider(crate::GEMINI_BASE_URL, key, order) {
-        Ok(reply) => {
-            let usage = reply.usage.expect("the provider reported no usage");
-            let value = reply
-                .value
-                .unwrap_or_else(|| panic!("the reply is not a JSON object: {:.160}", reply.text));
-            (value, usage)
-        }
-        Err(ProviderError::Key(detail, _)) => panic!("the provider refused the device key: {detail}"),
-        Err(ProviderError::Transient(detail, _)) => panic!("the provider is unreachable: {detail}"),
+fn call(key: &str, order: &Value, stage: &str) -> (Value, Usage) {
+    use std::fs;
+    let dir = std::path::Path::new("../docs/evidence/subtitle-explainer");
+    let path = dir.join("live-budget.json");
+    let lock = fs::File::create("../target/explanation-budget.lock").unwrap();
+    lock.try_lock().unwrap();
+    let mut ledger: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(ledger["authorization_usd"], 5);
+    assert_eq!(ledger["reservations"], json!([]));
+    let rates = rates_now();
+    let reserve = cost_krw(Usage { input: 1_048_576, output: MAX_OUTPUT_TOKENS }, rates) / KRW_PER_USD;
+    let remaining = ledger["remaining_usd"].as_f64().unwrap();
+    assert!(remaining >= reserve && remaining + ledger["settled_usd"].as_f64().unwrap() <= 5.0);
+    let id = format!("diagram-{stage}-{}", random_hex(4));
+    let save = |data: &Value| {
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_string_pretty(data).unwrap() + "\n").unwrap();
+        fs::rename(tmp, &path).unwrap();
+    };
+    ledger["reservations"] = json!([{"id":id,"max_usd":reserve}]);
+    ledger["remaining_usd"] = json!(remaining - reserve);
+    save(&ledger);
+    let (value, usage, state) = match call_provider(crate::GEMINI_BASE_URL, key, order) {
+        Ok(reply) => (reply.value, reply.usage, "invalid"),
+        Err(ProviderError::Key(.., usage)) => (None, usage, "key_rejected"),
+        Err(ProviderError::Transient(.., usage)) => (None, usage, "failed"),
+    };
+    let usage = usage.unwrap_or_else(|| panic!("{state}: missing usage, reservation retained"));
+    let checked = check_envelope(&value.unwrap_or(Value::Null));
+    let krw = cost_krw(usage, rates);
+    let usd = krw / KRW_PER_USD;
+    let mut attempt = json!({"id":id,"model":MODEL,"input_tokens":usage.input,
+        "output_tokens_including_thinking":usage.output,"cost_usd":usd,"cost_krw":krw,"state":state});
+    if let Ok(answer) = &checked {
+        attempt["state"] = json!("succeeded");
+        attempt["block_kinds"] = json!(kinds(answer));
+        attempt["envelope_version"] = answer["version"].clone();
     }
+    ledger["attempts"].as_array_mut().unwrap().push(attempt);
+    ledger["reservations"] = json!([]);
+    ledger["remaining_usd"] = json!(remaining - usd);
+    ledger["settled_usd"] = json!(ledger["settled_usd"].as_f64().unwrap() + usd);
+    save(&ledger);
+    let answer = checked.expect(state);
+    let diagrams: Vec<_> = answer["blocks"].as_array().unwrap().iter().filter(|b| b["kind"] == "diagram").collect();
+    assert!(!diagrams.is_empty());
+    fs::write(dir.join(format!("{id}.json")), serde_json::to_string_pretty(&diagrams).unwrap() + "\n").unwrap();
+    (answer, usage)
 }
 
 fn hangul(text: &str) -> bool {
@@ -64,8 +100,7 @@ fn live_gemini_explains_and_follows_up() {
     };
     let title = "Attention mechanisms in transformers";
 
-    let (first, first_usage) = call(&key, &initial_order(title, &passage));
-    let first_envelope = check_envelope(&first).expect("the initial reply is a valid envelope");
+    let (first_envelope, first_usage) = call(&key, &initial_order(title, &passage), "initial");
     assert_eq!(first_envelope["version"], 1);
     assert_eq!(first_envelope["blocks"][0]["kind"], "prose", "the first answer does not open in prose: {}", kinds(&first_envelope).join(","));
     let first_prose = prose(&first_envelope);
@@ -74,9 +109,8 @@ fn live_gemini_explains_and_follows_up() {
     assert!(!first_prose.contains('→') && !first_prose.lines().any(|l| l.trim() == "---"), "decorative Markdown appeared: {first_prose}");
 
     let turn = Turn { seq: 0, question: None, blocks: first_envelope.clone(), attempt_id: "live-initial".into(), created_at: "live".into() };
-    let followup = followup_order(title, &passage, &[turn], "가중합과 softmax의 관계를 이 강의의 용어로 한 문단으로 설명해 주세요.").expect("the follow-up order");
-    let (second, second_usage) = call(&key, &followup);
-    let second_envelope = check_envelope(&second).expect("the follow-up reply is a valid envelope");
+    let followup = followup_order(title, &passage, &[turn], "가중합에서 세 토큰의 softmax 가중치가 균등할 때와 한 토큰에 집중될 때를 단계별 막대그래프로 비교해 주세요.").expect("the follow-up order");
+    let (second_envelope, second_usage) = call(&key, &followup, "followup");
     assert_eq!(second_envelope["version"], 1);
     let second_prose = prose(&second_envelope);
     assert!(hangul(&second_prose), "the follow-up answer is not Korean: {second_prose}");
