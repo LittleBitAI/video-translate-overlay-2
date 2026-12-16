@@ -78,14 +78,14 @@ Stack the inspector and add forms below their companion content at narrow widths
 Put 설정 and the device-only key note above three full-width bands on the
 canvas. Separate them with 1 px `--border` hairlines. Omit the index rail,
 card frames and inset boxes around metadata and account status.
-At 960 px and up, divide equal columns with a vertical hairline. Pair Gemini
-and YouTube Data API forms first, then the YouTube session and Google app
-account. Keep a live status chip beside each key heading. Finish with update
-status, a prominent 업데이트 확인 button and the privacy footer in one band.
-Below 960 px stack sections with horizontal hairlines. Below 768 px stack
-fields and actions too. At 1280×720 and larger all five resting sections fit
-without scrolling, with or without saved keys and a signed-in account.
-Allow inline errors and confirmations to expand the page naturally.
+At 960 px and up, divide equal columns with a vertical hairline. Put the
+Gemini key alone across the first band, then pair the YouTube session and the
+Google app account. Keep a live status chip beside the key heading. Finish
+with update status, a prominent 업데이트 확인 button and the privacy footer in
+one band. Below 960 px stack sections with horizontal hairlines. Below 768 px
+stack fields and actions too. At 1280×720 and larger all four resting
+sections fit without scrolling, with or without a saved key and a signed-in
+account. Allow inline errors and confirmations to expand the page naturally.
 
 ## Ownership and recovery
 

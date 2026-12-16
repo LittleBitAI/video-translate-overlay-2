@@ -32,6 +32,35 @@ fn test_favorite_voice_is_not_offered() {
 }
 
 #[test]
+fn settings_report_only_the_gemini_key_and_the_youtube_key_routes_are_gone() {
+    let mut app = App::new(Options::default());
+    app.launch();
+    let fresh = app.settings();
+    let body = fresh.body.as_object().expect("a settings object");
+    assert!(
+        body.contains_key("key_set") && body.contains_key("key_masked") && body.contains_key("translation_model"),
+        "{fresh:?}"
+    );
+    for gone in ["youtube_key_set", "youtube_key_masked"] {
+        assert!(!body.contains_key(gone), "GET /settings still reports {gone}: {fresh:?}");
+    }
+    app.set_key(KEY);
+    let keyed = app.settings();
+    assert_eq!(keyed.body["key_set"], true, "{keyed:?}");
+    assert!(!keyed.body.to_string().contains(KEY));
+    for (method, body) in [("PUT", json!({"api_key": KEY})), ("DELETE", json!(null))] {
+        let r = app.app_call(method, "/settings/youtube-key", body);
+        assert_eq!((r.status, r.body["error"].as_str()), (404, Some("no_route")), "{method} /settings/youtube-key: {r:?}");
+    }
+    let commands = app.commands();
+    assert!(
+        commands.iter().all(|c| !c.contains("youtube_key")),
+        "a YouTube key command is still registered: {commands:?}"
+    );
+    assert_eq!(app.settings().body["key_set"], true, "a refused route changed the stored key");
+}
+
+#[test]
 fn test_key_is_masked_and_deletable() {
     let mut app = App::new(Options::default());
     app.launch();

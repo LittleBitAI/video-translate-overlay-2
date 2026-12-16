@@ -139,8 +139,8 @@ Google 계정과 근거리 네트워크 데이터를 어떻게 다루는지는 [
 
 ### 개인키와 기기 간 공유
 
-- Playlist `추천` uses your Gemini key and a YouTube Data API key that you can check, save and remove in `설정`. Each key has its own entry in Android Keystore-backed storage or Windows Credential Manager. Key values stay on the device apart from authentication to the corresponding service. Keys, recommendation results, and hidden-video IDs stay out of device sync.
-- Gemini receives the playlist's stored summary objects and their video titles and IDs. For grading it also receives the candidate titles, descriptions, channel names and durations returned by YouTube. YouTube receives the verification key and the IDs of candidate videos and their channels. Gemini's Google Search grounding retains prompts, context and outputs for 30 days. [Google Search grounding data practices](https://aistudio.google.com/docs/terms#grounding-with-google-search)
+- Playlist `추천` uses your Gemini key; candidate videos are checked against YouTube's public pages without any key. The key has one entry in Android Keystore-backed storage or Windows Credential Manager. Its value stays on the device apart from authentication to Gemini. Keys, recommendation results, and hidden-video IDs stay out of device sync.
+- Gemini receives the playlist's stored summary objects and their video titles and IDs. For grading it also receives the candidate titles, descriptions, channel names and durations returned by YouTube. YouTube receives the IDs of candidate videos and their channels. Gemini's Google Search grounding retains prompts, context and outputs for 30 days. [Google Search grounding data practices](https://aistudio.google.com/docs/terms#grounding-with-google-search)
 - Gemini API 키는 Android에서는 Android Keystore로 암호화해, Windows에서는 자격 증명 관리자에 저장합니다. 설정 화면에는 끝 네 글자만 보이고, 지울 수도 있습니다.
 - API 키, 유튜브 쿠키, 진행 중인 작업은 기기마다 따로 두고 다른 기기로 옮기지 않습니다. 같은 Google 계정으로 로그인한 기기끼리는 완성된 자막, 재생목록, 재생 위치만 같은 네트워크에서 직접 주고받습니다.
 

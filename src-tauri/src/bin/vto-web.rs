@@ -117,7 +117,6 @@ mod stand_in {
     pub struct FileKey(pub PathBuf);
 
     impl KeyStore for FileKey {
-        fn youtube(&self) -> Option<Box<dyn KeyStore>> { Some(Box::new(FileKey(self.0.with_extension("youtube")))) }
         fn get(&self) -> Result<Option<String>, String> {
             Ok(std::fs::read_to_string(&self.0).ok().filter(|s| !s.is_empty()))
         }
@@ -194,8 +193,11 @@ mod stand_in {
         } else if method == "POST" && path.ends_with(":generateContent") {
             if matches!(order(&body)["task"].as_str(), Some("summary" | "playlist_discovery")) { std::thread::sleep(SUMMARY_TAKES); }
             ("200 OK", "application/json", reply(&body).to_string().into_bytes())
-        } else if method == "GET" && path.starts_with("/youtube/v3/") {
-            let result = youtube_metadata(&path);
+        } else if method == "POST" && path.starts_with("/youtubei/v1/player") {
+            let result = youtube_player(&body);
+            ("200 OK", "application/json", result.to_string().into_bytes())
+        } else if method == "POST" && path.starts_with("/youtubei/v1/next") {
+            let result = youtube_next(&body);
             ("200 OK", "application/json", result.to_string().into_bytes())
         } else if method == "GET" && path.starts_with("/v1beta/models/") {
             ("200 OK", "application/json", json!({"name": path.trim_start_matches("/v1beta/")}).to_string().into_bytes())
@@ -219,32 +221,57 @@ mod stand_in {
         serde_json::from_str(req["contents"][0]["parts"][0]["text"].as_str().unwrap_or("")).unwrap_or_default()
     }
 
-    fn youtube_metadata(path: &str) -> Value {
-        let url = url::Url::parse(&format!("http://localhost{path}")).unwrap();
-        let ids = url.query_pairs().find(|(name, _)| name == "id").map(|(_, ids)| ids).unwrap_or_default();
-        let items: Vec<_> = ids.split(',').filter(|id| !id.is_empty()).map(|id| {
-            if url.path().ends_with("/channels") {
-                json!({"id":id,"statistics":{"subscriberCount":"10000","hiddenSubscriberCount":false}})
-            } else {
-                let (title, channel) = match id {
-                    "rEC_Fixt001" => ("Inside multi-head attention", "Lecture Series"),
-                    "rEC_Fixt002" => ("A practical guide to positional encoding", "Open Lectures"),
-                    "rEC_Fixt003" => ("Attention masks in practice", "Computer Science Seminar"),
-                    "rEC_Fixt004" => ("Transformers from the ground up", "Systems Lectures"),
-                    "rEC_Fixt005" => ("Implementing attention in Python", "Programming Lab"),
-                    "rEC_Fixt006" => ("Four views of an attention matrix", "Mathematics Lectures"),
-                    "rEC_Fixt007" => ("A visual guide to query and key vectors", "Technical Talks"),
-                    "rEC_Fixt008" => ("Understanding grouped query attention", "ML Papers Club"),
-                    "rEC_Fixt009" => ("What rotary embeddings do", "Learning Systems"),
-                    "rEC_Fixt010" => ("An introduction to relative positions", "University Lectures"),
-                    _ => ("Sample lecture", "Sample Channel"),
-                };
-                json!({"id":id,"snippet":{"title":title,"description":"An annotated walk-through of the implementation.",
-                    "channelId":channel,"channelTitle":channel,"liveBroadcastContent":"none"},
-                    "contentDetails":{"duration":"PT15M"},"status":{"privacyStatus":"public"}})
+    /// The fixture lecture titles and channels, one per candidate ID.
+    fn fixture_video(id: &str) -> (&'static str, &'static str) {
+        match id {
+            "rEC_Fixt001" => ("Inside multi-head attention", "Lecture Series"),
+            "rEC_Fixt002" => ("A practical guide to positional encoding", "Open Lectures"),
+            "rEC_Fixt003" => ("Attention masks in practice", "Computer Science Seminar"),
+            "rEC_Fixt004" => ("Transformers from the ground up", "Systems Lectures"),
+            "rEC_Fixt005" => ("Implementing attention in Python", "Programming Lab"),
+            "rEC_Fixt006" => ("Four views of an attention matrix", "Mathematics Lectures"),
+            "rEC_Fixt007" => ("A visual guide to query and key vectors", "Technical Talks"),
+            "rEC_Fixt008" => ("Understanding grouped query attention", "ML Papers Club"),
+            "rEC_Fixt009" => ("What rotary embeddings do", "Learning Systems"),
+            "rEC_Fixt010" => ("An introduction to relative positions", "University Lectures"),
+            _ => ("Sample lecture", "Sample Channel"),
+        }
+    }
+
+    /// `/youtubei/v1/player` for a fixture video: public, recorded, 15 minutes.
+    fn youtube_player(body: &[u8]) -> Value {
+        let req: Value = serde_json::from_slice(body).unwrap_or_default();
+        let id = req["videoId"].as_str().unwrap_or("");
+        if !id.starts_with("rEC_Fixt") {
+            return json!({"playabilityStatus":{"status":"ERROR","reason":"This video is unavailable"}});
+        }
+        let (title, channel) = fixture_video(id);
+        json!({
+            "playabilityStatus": {"status": "OK"},
+            "videoDetails": {
+                "videoId": id, "title": title, "lengthSeconds": "900",
+                "channelId": channel, "author": channel,
+                "shortDescription": "An annotated walk-through of the implementation.",
+                "isPrivate": false, "isLiveContent": false
             }
-        }).collect();
-        json!({"items":items})
+        })
+    }
+
+    /// `/youtubei/v1/next` with the channel's disclosed subscriber count.
+    fn youtube_next(body: &[u8]) -> Value {
+        let req: Value = serde_json::from_slice(body).unwrap_or_default();
+        let id = req["videoId"].as_str().unwrap_or("");
+        if !id.starts_with("rEC_Fixt") {
+            return json!({});
+        }
+        let (_, channel) = fixture_video(id);
+        json!({"contents":{"twoColumnWatchNextResults":{"results":{"results":{"contents":[
+            {"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{
+                "title":{"runs":[{"text":channel}]},
+                "navigationEndpoint":{"browseEndpoint":{"browseId":channel}},
+                "subscriberCountText":{"simpleText":"10,000 subscribers"}
+            }}}}
+        ]}}}}})
     }
 
     /// Gemini's answer to a glossary, translation, summary or recommendation order.

@@ -78,7 +78,6 @@ class SiteArgs {
 
 @InvokeArg
 class KeyArgs {
-    var youtube: Boolean = false
     var key: String = ""
 }
 
@@ -216,12 +215,10 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private fun keySlot(args: KeyArgs) = if (args.youtube) "sealed-youtube" else SEALED
-
     @Command
     fun getKey(invoke: Invoke) = guard(invoke) {
         val ret = JSObject()
-        prefs.getString(keySlot(invoke.parseArgs(KeyArgs::class.java)), null)?.let { sealed ->
+        prefs.getString(SEALED, null)?.let { sealed ->
             val (iv, body) = sealed.split(':').map { Base64.decode(it, Base64.NO_WRAP) }
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, iv))
@@ -237,13 +234,13 @@ class VtoPlugin(private val activity: Activity) : Plugin(activity) {
         c.init(Cipher.ENCRYPT_MODE, secret())
         val body = c.doFinal(a.key.toByteArray(Charsets.UTF_8))
         val sealed = Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(body, Base64.NO_WRAP)
-        check(prefs.edit().putString(keySlot(a), sealed).commit()) { "could not write the sealed key" }
+        check(prefs.edit().putString(SEALED, sealed).commit()) { "could not write the sealed key" }
         invoke.resolve()
     }
 
     @Command
     fun deleteKey(invoke: Invoke) = guard(invoke) {
-        check(prefs.edit().remove(keySlot(invoke.parseArgs(KeyArgs::class.java))).commit()) { "could not delete the sealed key" }
+        check(prefs.edit().remove(SEALED).commit()) { "could not delete the sealed key" }
         invoke.resolve()
     }
 

@@ -142,14 +142,16 @@ try {
     measurements.push({ width, height, state, button: bounds, scrollWidth, file, sha256: digest(bytes) });
   };
   const capture = (state, label) => Promise.all(views.map(view => screenshot(view, state, label)));
+  const geminiKey = seed.find(entry => entry.path === '/settings/api-key').body.api_key;
+  await request('/settings/api-key', 'DELETE');
   await Promise.all(views.map(openPlaylist));
   await Promise.all(views.map(async ({ page }) => {
-    await panel(page).getByText(/YouTube Data API 키를/).waitFor();
+    await panel(page).getByText(/Gemini API 키를/).waitFor();
     observe(`${page.viewportSize().width} missing-key button disabled`, await panel(page).getByRole('button', { name: '추천', exact: true }).isDisabled(), true);
   }));
   await capture('missing-key', '추천');
 
-  await request('/settings/youtube-key', 'PUT', { api_key: 'AIzaSy-stand-in-youtube-key' });
+  await request('/settings/api-key', 'PUT', { api_key: geminiKey });
   await Promise.all(views.map(openPlaylist));
   const enabled = async ({ page }) => {
     await page.waitForFunction(() => {

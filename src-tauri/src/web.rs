@@ -180,8 +180,6 @@ pub fn call(core: &Core, cmd: &str, a: &Value) -> ApiResult {
         "get_settings" => api::get_settings(core),
         "put_api_key" => api::put_api_key(core, &s("api_key")),
         "delete_api_key" => api::delete_api_key(core),
-        "put_youtube_key" => crate::youtube_data::settings(core, Some(&s("api_key"))),
-        "delete_youtube_key" => crate::youtube_data::settings(core, None),
         "create_job" if a["retranslate"] == true => api::retranslate_job(core, &s("page_url")),
         "create_job" => api::create_job_with_consent(core, &s("page_url"), a["media_url"].as_str(), a["title"].as_str().unwrap_or_default(), a["duration_ms"].as_i64().unwrap_or(0), a["deletion_token"].as_str()),
         "get_job" if !a["playback_action"].is_null() => api::library_request(core, a["account_generation"].as_u64(), cmd, a),

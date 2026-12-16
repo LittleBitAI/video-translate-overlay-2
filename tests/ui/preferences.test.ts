@@ -105,13 +105,13 @@ test('empty: no key, why it is needed, and delete is off', async () => {
   expect(text(s2)).toContain('gemini-3.1-flash-lite');
 });
 
-const keyBadges = (root: HTMLElement) => $$(root, '#sec-gemini .state-chip, #sec-yt-key .state-chip').map(text);
+const keyBadges = (root: HTMLElement) => $$(root, '#sec-gemini .state-chip').map(text);
 
 test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatMap(([width, height]) =>
   [false, true].map(saved => [width, height, saved] as const)
-))('flat Settings at %i × %i with saved keys and account %s', async (width, height, saved) => {
+))('flat Settings at %i × %i with a saved key and account %s', async (width, height, saved) => {
   await page.viewport(width, height);
-  const settings = saved ? { ...NONE, key_set: true, key_masked: '••••WXYZ', youtube_key_set: true, youtube_key_masked: '••••1234' } : NONE;
+  const settings = saved ? { ...NONE, key_set: true, key_masked: '••••WXYZ' } : NONE;
   const account = { generation: 1, error: null, sync_ready: false, state: saved ? 'signed_in' : 'signed_out',
     email: saved ? 'student'.repeat(8) + '@example.org' : null, connection: saved ? { state: 'listening' } : undefined };
   vi.stubGlobal('__TAURI_INTERNALS__', {
@@ -119,10 +119,14 @@ test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatM
   });
   const root = open('/preferences');
   await vi.waitFor(() => {
-    expect(keyBadges(root)).toEqual(Array(2).fill(saved ? '저장됨' : '미설정'));
+    expect(keyBadges(root)).toEqual([saved ? '저장됨' : '미설정']);
     expect(button(root, saved ? 'Google 계정 로그아웃' : 'Google 계정으로 로그인')).toBeTruthy();
   });
   await document.fonts.ready;
+  const gemini = $(root, '#sec-gemini')!.getBoundingClientRect();
+  const main = $(root, 'main')!.getBoundingClientRect();
+  expect(gemini.left).toBe(main.left + 16);
+  expect(gemini.right).toBe(main.right - 16);
   const desktop = width >= 1280;
   if (desktop) expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(innerHeight);
   const sections = $$(root, 'main section, .meta-dl, .status-box');
@@ -133,7 +137,7 @@ test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatM
     const style = getComputedStyle(el);
     expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect(style.borderRadius).toBe('0px');
-    if (el.matches('#sec-yt-key, #sec-google')) {
+    if (el.matches('#sec-google')) {
       expect([style.borderBottomWidth, style.borderRightWidth]).toEqual(['0px', '0px']);
     } else expect(style.borderWidth).toBe('0px');
   }
@@ -150,10 +154,10 @@ test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatM
   }
 });
 
-test('loading shows both pending keys and blocks saving until P3 answers', async () => {
+test('loading shows the pending key and blocks saving until P3 answers', async () => {
   api(() => 'hang');
   const s2 = open('/preferences');
-  expect(keyBadges(s2)).toEqual(['확인 중', '확인 중']);
+  expect(keyBadges(s2)).toEqual(['확인 중']);
   expect($(s2, '[aria-busy="true"]')).not.toBeNull();
   expect(button(s2, '저장').disabled).toBe(true);
   expect(features(s2)).toEqual(['delete-api-key', 'set-api-key', 'youtube-logout']);
@@ -166,11 +170,11 @@ test('a failed load says so and loads again', async () => {
   // In its own box above the field, which keeps its plain border: nothing typed is at fault.
   await vi.waitFor(() => expect(text($(s2, '[role="alert"]')!)).toBe("설정을 불러오지 못했습니다. 잠시 뒤에 다시 눌러 주세요. 다시 불러오기"));
   expect($(s2, '#api-key')!.getAttribute('aria-invalid')).toBeNull();
-  expect(keyBadges(s2)).toEqual(['확인 불가', '확인 불가']);
+  expect(keyBadges(s2)).toEqual(['확인 불가']);
   fail = false;
   button(s2, '다시 불러오기').click();
   await vi.waitFor(() => expect(text(s2)).toContain('개인키를 넣어야'));
-  expect(keyBadges(s2)).toEqual(['미설정', '미설정']);
+  expect(keyBadges(s2)).toEqual(['미설정']);
 });
 
 test('saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked', async () => {
@@ -199,7 +203,7 @@ test('saving: "확인하는 중" while Gemini checks; a refused or unchecked key
   await vi.waitFor(() => expect(button(s2, '확인하는 중').disabled).toBe(true));
   release([200, { key_set: true, key_masked: '••••WXYZ' }]);
   await vi.waitFor(() => expect(text(s2)).toContain('저장된 개인키 ••••WXYZ 끝 네 글자만 보입니다'));
-  expect(keyBadges(s2)).toEqual(['저장됨', '미설정']);
+  expect(keyBadges(s2)).toEqual(['저장됨']);
   expect(input.value).toBe('');
   expect(text(s2)).not.toContain(KEY);
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body.api_key)).toEqual(['AIzaSy-refused-key-000000', 'AIzaSy-refused-key-000000', KEY]);
@@ -224,7 +228,7 @@ test('deleting the key and signing out are each asked once more', async () => {
   await vi.waitFor(() => button(s2, '지우기'));
   button(s2, '지우기').click();
   await vi.waitFor(() => expect(text(s2)).toContain('개인키를 이 기기에서 지웠습니다.'));
-  expect(keyBadges(s2)).toEqual(['미설정', '미설정']);
+  expect(keyBadges(s2)).toEqual(['미설정']);
   expect(text(s2)).toContain('개인키를 넣어야 영상감지 버튼이 작업을 시작합니다');
 
   button(s2, '유튜브 로그아웃').click();

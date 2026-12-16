@@ -48,6 +48,7 @@
   - Added with the frontend: the app itself still opens no port. `vto-web` (`src-tauri/src/web.rs`) is a separate program that serves the same screens and commands over HTTP on one port, for running them in a browser and for the screen checks. It listens on 127.0.0.1 only, answers only requests whose `Host` names it (no DNS rebinding) and refuses any request a browser sends from another origin, so no site can reach the key. It keeps its data in its own folder and its key in Credential Manager under a name tied to that folder.
 - A2 최애의 목소리(R10)는 이번에 만들지 않는다. 설정 조회가 이 기능이 꺼져 있다고 알려 주는 데까지만 두고, 목소리를 고르거나 만드는 명령은 넣지 않는다. — 이유: R10은 후에 확장으로 미뤄 둔 항목인데 시나리오로 잡혀 있어, 맡을 엔드포인트와 테스트가 있어야 설계가 통과한다. 꺼져 있다는 사실을 확인하는 데서 그치면 범위 밖 기능을 들이지 않는다. / 버린 안: 목소리 합성 명령을 미리 만들어 두는 방법. 이번 범위에 없는 기능이 들어온다.
 - A3 유튜브는 앱 브라우저 세션으로 플레이어 API를 요청해 받은 서명된 오디오 주소를 Rust 코어에 넘긴다. 주소가 없으면 Rust 추출기를 사용한다. Rust는 주소·리디렉션·DRM·실제 오디오를 검사한 뒤 내려받는다. 그 밖의 사이트는 오버레이가 페이지에서 잡아낸 미디어 주소가 직접 파일이거나 HLS 목록일 때만 받는다. DASH나 DRM이 걸린 영상, 라이브 방송은 내려받을 수 없는 영상으로 보고 R20의 안내를 띄운다. 받은 오디오는 write가 끝나면 지운다. — 이유: 익명 네이티브 플레이어 요청이 봇 확인에 막히므로 실제 재생 화면의 세션을 사용한다. 다운로드부터 처리는 Rust와 Android 서비스가 맡아 페이지가 닫혀도 이어간다. 안드로이드 APK에 Python이나 ffmpeg 실행 파일을 추가하지 않는다. 유튜브가 방식을 바꾸거나 요청을 차단하면 R20으로 안내한다. / 버린 안: yt-dlp 실행 파일을 함께 넣는 방법, 내려받기만 맡는 서버를 따로 두는 방법.
+  - Revised with [playlist recommendations](#playlist-recommendations-p22): recommendation candidates are checked on the device with unauthenticated InnerTube requests and no API key; no separate metadata server is added either.
 - A4 자체 모델은 whisper.cpp로 돌린다. Android 0.1.4는 다국어 `base q5_1` 약 60MB, PC는 `large-v3-turbo q5_0` 약 574MB를 사용한다. APK에 넣지 않고 첫 작업 때 내려받아 SHA-256을 확인한다. Android는 greedy 후보 1개·온도 재시도 없음·최대 4개 스레드를 사용하고, 구간 사이 계산 버퍼를 재사용한다. 언어는 작업 첫 구간에서 감지하며 이전 작업의 텍스트는 사용하지 않는다. 목소리 감지 구간과 저장된 구간 번호를 유지해 기존 작업도 이어간다. 기기에서는 한 번에 한 작업만 돌린다. — 이유: 정확도를 우선해 큰 모델을 골랐으나 사용자가 갤럭시 S21에서 15분 영상의 받아쓰기에 30분이 지나도 42%라고 보고해 모바일 최적화를 요청했다. 같은 기술 음성으로 base·small·large와 Flash Attention을 비교한 뒤 모바일 연산량을 줄였다. 작은 모델의 인식 정확도 하락 가능성은 남는다. S21 실기기 속도·발열은 측정하지 않았다. / 버린 안: 모바일에서도 큰 모델·beam 5개를 기본 사용, 검증하지 않은 GPU·NPU나 고급 ARM 명령어 강제 활성화, 모델을 APK에 묶는 방법, 작업을 줄 세우는 방법.
   - Revised with [transcription speed](transcription-speed.md): the Android engine is now built for ARMv8.2 dot product and half precision (`armv8.2-a+dotprod+fp16`). The S21+ measurements showed it 29 % faster on the big cores and 15 % faster on the little cores, with no loss of accuracy against the large reference. A phone without these instructions stops the job before the model loads, with `unsupported_cpu`. The model, greedy decoding and four threads are unchanged. New jobs pack speech into windows of up to 30 s, which overlap only where a cut must cross speech (plan 2). Jobs created before keep plan 1. Flash attention measured slower on every core type and stays off; GPU and NPU backends stay unused. A window whose text loops (a unit repeated more than 8 times in a row) is decoded once more with whisper's temperature fallback; a loop that remains is cut to 8 repeats.
 - A5 작업은 화면과 떨어진 백그라운드 작업으로 돈다. 안드로이드에서는 진행 중 알림을 띄운 포그라운드 서비스로 돌리고, 윈도우에서는 창을 내려도 그대로 돈다. 단계와 write한 조각을 그때그때 SQLite에 적어, 프로세스가 꺼져도 다음에 켤 때 적어 둔 곳부터 이어 한다. — 이유: 안드로이드는 화면에서 벗어난 앱의 긴 작업을 곧 멈춘다. 휴대폰에서는 한 시간짜리 강의에 수십 분이 넘게 걸리므로, 중간에 끊겨도 처음부터 다시 하지 않아야 한다. / 버린 안: 앱 안 화면의 스크립트에서 작업을 돌리는 방법, 끊기면 처음부터 다시 하는 방법.
@@ -207,7 +208,6 @@ erDiagram
 | P7 | GET | `/jobs` | 주소로 찾은 영상의 가장 최근 작업이 어디까지 왔는지 진행 상태를 준다. 어느 단계인지, 그 단계가 몇 퍼센트 됐는지, 실패했다면 그 까닭, 번역 모듈에 쓴 양으로 셈한 비용이 들어 있다. 앱을 껐다 켠 뒤에도 같은 주소로 물으면 이어진 작업이 나온다. |
 | P8 | GET | `/videos/{video_key}/subtitles` | 작업이 끝난 영상의 자막을 통째로 준다. 조각마다 본편 처음부터 잰 시작 시각과 끝 시각이 붙어 있어 오버레이가 재생 위치에 맞는 조각을 고른다. 광고를 가려낼 때 쓸 본편 길이도 함께 준다. 작업이 끝나기 전에는 자막을 주지 않는다. |
 | P9 | GET | `/browser` | P1이 마지막으로 연 주소와 해당 영상의 작업. Google 로그인에서 원래 영상으로 돌아오면 영상 주소로 갱신한다. 늦은 로그인 결과는 새로 연 주소를 덮지 않는다. 작업이 없으면 null. |
-| P20–P21 | PUT, DELETE | `/settings/youtube-key` | Check and store or remove the device's verification key. Local screens only. |
 | P22 | GET, POST | `/library/recommendations` | Read a playlist's recommendation state, run recommendations or dismiss a candidate. Local screens only. |
 | P19 | GET, POST | `/videos/{video_key}/summary` | The 요약 button: the stored summary (GET), or a summary of a video whose subtitles are ready (POST; `again` asks Gemini even when one is stored). Local app screens only. See [Video summary](#video-summary-p19). |
 | P23 | GET, POST | `/videos/{video_key}/explanations` | List the video's explanation conversations (GET), or explain an exact Korean subtitle selection with gemini-3.8-flash (POST). Local app screens only. See [Subtitle explainer](#subtitle-explainer-p23p26). |
@@ -215,41 +215,46 @@ erDiagram
 | P25 | POST | `/explanations/{conversation_id}/turns` | Ask one contextual follow-up with the stored passage and ordered conversation. Local app screens only: it spends the key. |
 | P26 | PUT | `/explanations/{conversation_id}/visual-state` | Store the reader's bounded interaction state. No model call. Local app screens only. |
 
-### Playlist recommendations (P20–P22)
-
-P20 checks the YouTube Data API key with a read-only `videos.list` call. P21
-removes it. Windows Credential Manager and Android Keystore use a separate
-slot from the Gemini key. P3 sends the stored flag and masked value for each
-key. Both credentials remain on the device outside the library and sync
-journal. Recommendation requests never log either key.
+### Playlist recommendations (P22)
 
 P22 reads the selected account's playlist and the summary rows for its
-current videos. A run requires both keys and at least one stored summary.
+current videos. A run requires the stored Gemini key and at least one stored
+summary. The key remains on the device outside the library and sync journal.
+Recommendation requests never log it.
+
 The first `gemini-3.1-flash-lite` request sends the stored summary
 objects, titles and library video keys with the recommendation prompt and
 the `google_search` tool. Titles, descriptions, channel names and durations
 for verified candidates go to a separate Gemini judge request with the same
-summaries. The app sends YouTube only the verification key and batches of
-video IDs and channel IDs. The app follows Google Search grounding redirects
-from the reply text or citations without forwarding either key. IDs from
-reply text, citations and resolved redirects all go to YouTube verification
-whether Gemini returned grounding metadata. Credential notes require a cited
-source. The run records `stages.grounded` when the reply has grounding metadata,
-a reported query or a resolved grounding redirect. This diagnostic never
-changes candidate eligibility. A nonempty reply yielding no IDs or no verified
-candidates completes with zero cards. Empty reply text without citations
-produces an error and a retry.
+summaries. The app follows Google Search grounding redirects from the reply
+text or citations without forwarding the key. IDs from reply text, citations
+and resolved redirects all go to YouTube verification whether Gemini returned
+grounding metadata. Credential notes require a cited source. The run records
+`stages.grounded` when the reply has grounding metadata, a reported query or
+a resolved grounding redirect. This diagnostic never changes candidate
+eligibility. A nonempty reply yielding no IDs or no verified candidates
+completes with zero cards. Empty reply text without citations produces an
+error and a retry.
 
-`videos.list` checks availability, privacy, live status and a duration of
-at least five minutes. `channels.list` supplies the disclosed subscriber
-count, which must be at least 10,000. Existing library videos and dismissals
-are excluded. The judge uses a `video_id` enum of eligible candidates.
-The backend keeps grades A and B only, requires a Korean reason and a
-reference to an input summary, and checks that the quoted evidence occurs
-in the YouTube title or description. A credential note carries the named
-citation link when discovery returned that link in its citations. Result
-order follows grade, then the judge's order within the grade, capped at two
-videos per channel and ten overall.
+Verification uses YouTube's unauthenticated InnerTube endpoints on the
+device, with no API key. One `/youtubei/v1/player` request per candidate
+reports playability, privacy, live and upcoming state, duration, title,
+description, channel ID and author. A candidate passes only when it is
+playable without signing in (public or unlisted), is not live or upcoming,
+lasts at least five minutes, and has a non-empty title; its title and
+description are the ones evidence quotes are checked against. One
+`/youtubei/v1/next` request per channel, asking for English text (`hl=en`),
+supplies the disclosed `subscriberCountText`, parsed from a formatted count
+such as `10K`, `75.2K`, `1.2M` or `10,000`; the count must reach 10,000, and
+the answer is cached per channel for the run's later candidates. Requests
+have bounded timeouts and follow no redirect. Existing library videos and
+dismissals are excluded. The judge uses a `video_id` enum of eligible
+candidates. The backend keeps grades A and B only, requires a Korean reason
+and a reference to an input summary, and checks that the quoted evidence
+occurs in the YouTube title or description. A credential note carries the
+named citation link when discovery returned that link in its citations.
+Result order follows grade, then the judge's order within the grade, capped
+at two videos per channel and ten overall.
 
 One run per playlist and local library may be in flight. It saves its result
 or failure in the library it started in, even if the view has closed. The

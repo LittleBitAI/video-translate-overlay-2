@@ -23,8 +23,6 @@ const COMMANDS: Record<string, string> = {
   'GET /settings': 'get_settings',
   'PUT /settings/api-key': 'put_api_key',
   'DELETE /settings/api-key': 'delete_api_key',
-  'PUT /settings/youtube-key': 'put_youtube_key',
-  'DELETE /settings/youtube-key': 'delete_youtube_key',
   'GET /library/recommendations': 'playlist_recommendation',
   'POST /library/recommendations': 'playlist_recommendation',
   'POST /subtitles/tokenize': 'tokenize_subtitle',
