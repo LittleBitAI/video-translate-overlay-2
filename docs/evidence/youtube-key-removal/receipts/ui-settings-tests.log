@@ -1,0 +1,23 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오전 8:11:22 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+ ✓ |chromium| tests/ui/preferences.test.ts (24 tests) 2996ms
+   ✓ saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked 396ms
+   ✓ deleting the key and signing out are each asked once more 376ms
+ ✓ |chromium| tests/ui/recommendations.test.ts (30 tests) 6957ms
+   ✓ a running recommendation reopens, reports a failure, and can be retried and added as a link 1439ms
+   ✓ recommendation add belongs to its playlist across add panel (success=true) 300ms
+ ✓ |chromium| tests/ui/library-layout.test.ts (64 tests) 8624ms
+   ✓ the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag 437ms
+   ✓ 추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록 386ms
+
+ Test Files  3 passed (3)
+      Tests  118 passed (118)
+   Start at  08:11:23
+   Duration  10.68s (tests 83%, worker 12%, import 5%)
+
+exit=0
