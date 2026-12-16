@@ -164,7 +164,8 @@ test('compare, matrix and plot layouts render their labels, cells and axes', asy
   await wait(() => expect(textOf(matrix)).toContain('0.2'));
   expect(textOf(plot)).toContain('모델 크기');
   expect(textOf(plot)).toContain('정확도');
-  expect(plot.querySelectorAll('circle')).toHaveLength(3);
+  // Three point markers and their three legend swatches.
+  expect(plot.querySelectorAll('circle')).toHaveLength(6);
   const activePlotText = () => [...plot.querySelectorAll('g.active')].map((group) => textOf(group)).join(' ');
   expect(activePlotText()).toContain('1B');
   plot.querySelector<HTMLButtonElement>('[aria-label="다음 단계"]')!.click();

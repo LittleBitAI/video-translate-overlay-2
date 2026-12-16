@@ -575,34 +575,6 @@ fn replace_ci(hay: &str, needle: &str, with: &str) -> String {
 const VISUAL_PROGRAM: &str = "function init(input) { return {state: {step: input.step || 0}, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + (input.step || 0)}}; }\
  function update(state, event) { const next = {step: state.step + (event === 'next' ? 1 : 0)}; return {state: next, view: {tag: 'div', attrs: {}, style: {}, children: [], text: 'step ' + next.step, on: {click: 'next'}}}; }";
 
-/// The fake explanation answer. It quotes the selected wording on the first
-/// answer and the question on a follow-up, so tests can read the request's
-/// effect from the stored turn; a visual carries its program and initial state.
-fn explanation_reply(o: &Value, opts: GeminiOptions) -> String {
-    let selected = o["passage"]["selected_ko"].as_str().unwrap_or("");
-    let question = o["question"].as_str();
-    let prose = match question {
-        Some(question) => format!("이어지는 질문에 답합니다: {question}"),
-        None => format!("선택한 표현은 {selected}이며, 강의의 문장 안에서 그 원인과 결과를 설명합니다."),
-    };
-    let visual = json!({
-        "kind": "visual", "id": "diagram", "caption": "단계 그림", "fallback": "단계를 글로 설명합니다.",
-        "program": VISUAL_PROGRAM, "initial_state": {"step": 0},
-    });
-    let diagram = json!({"kind":"diagram","id":"stages","layout":"sequence","caption":"단계",
-        "nodes":[{"id":"a","label":"입력"},{"id":"b","label":"출력"}],
-        "steps":[{"note":"입력","active":["a"]},{"note":"출력","active":["b"]}]});
-    let blocks = vec![json!({"kind": "prose", "text": prose}), visual, diagram];
-    match opts.explanation_fault {
-        // The first answer passes; a follow-up breaks the envelope, so the
-        // earlier answer must stay and the billed follow-up is still metered.
-        Some("followup_bad_envelope") if question.is_some() => json!({"version": 3, "blocks": []}).to_string(),
-        Some("followup_bad_envelope") => json!({"version": 1, "blocks": blocks}).to_string(),
-        Some(other) => panic!("unknown explanation fault {other}"),
-        None => json!({"version": 1, "blocks": blocks}).to_string(),
-    }
-}
-
 fn class_for_concept(concept: &str) -> &'static str {
     if concept.contains("정의") || concept.contains("없음") {
         "none"
@@ -857,7 +829,6 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
         }
         (Some("make_diagram"), Some(o)) => made_block(o, false).to_string(),
         (Some("make_visual"), Some(o)) => made_block(o, true).to_string(),
-        (Some("explain" | "explain_followup"), Some(o)) if !streaming => explanation_reply(o, opts),
         (Some("explain" | "explain_followup"), Some(o)) => explanation_stream_reply(o, opts),
         (Some("summary"), Some(o)) => {
             let all = o["transcript"].to_string();

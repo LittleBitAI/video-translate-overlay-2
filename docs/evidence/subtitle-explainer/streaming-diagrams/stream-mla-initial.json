@@ -1,0 +1,202 @@
+{
+  "concept": "멀티 헤드 잠재 어텐션",
+  "cost_krw": 16.5747325,
+  "elapsed_ms": 17220,
+  "envelope": {
+    "blocks": [
+      {
+        "kind": "prose",
+        "text": "멀티 헤드 잠재 어텐션은 이전 단어들을 기억하는 데 필요한 메모리 공간을 대폭 줄여 주는 구조입니다. 생성 과정에서 과거 정보를 압축된 형태로만 저장하여 긴 문맥을 처리할 때 메모리가 고갈되는 문제를 해결합니다."
+      },
+      {
+        "axes": {
+          "x": {
+            "label": "토큰 수(길이)",
+            "max": 4096,
+            "min": 0
+          },
+          "y": {
+            "label": "KV 캐시 메모리(MB)",
+            "max": 2048,
+            "min": 0
+          }
+        },
+        "caption": "표준 멀티 헤드 어텐션의 캐시 저장 구조",
+        "id": "d1",
+        "kind": "diagram",
+        "layout": "plot",
+        "nodes": [
+          {
+            "id": "t512",
+            "label": "512 토큰",
+            "tone": "neutral",
+            "value": 256,
+            "x": 512
+          },
+          {
+            "id": "t1024",
+            "label": "1024 토큰",
+            "tone": "neutral",
+            "value": 512,
+            "x": 1024
+          },
+          {
+            "id": "t2048",
+            "label": "2048 토큰",
+            "tone": "primary",
+            "value": 1024,
+            "x": 2048
+          },
+          {
+            "id": "t4096",
+            "label": "4096 토큰",
+            "tone": "accent",
+            "value": 2048,
+            "x": 4096
+          }
+        ]
+      },
+      {
+        "kind": "prose",
+        "text": "어텐션은 문장 안의 단어들이 서로 어떤 관련이 있는지 계산하는 연산입니다. 이전 단어들의 계산 결과를 매번 다시 구하지 않고 보관해 두는 저장소를 KV 캐시라고 부릅니다. 표준 방식에서는 헤드 수만큼 많은 키와 값 벡터를 토큰마다 전부 저장하므로 문맥이 길어질수록 메모리 사용량이 치솟습니다."
+      },
+      {
+        "kind": "prose",
+        "text": "잠재 벡터는 원래의 큰 데이터를 핵심 정보 위주로 간추려 표현한 작은 압축 벡터입니다. 고차원 데이터를 작은 차원으로 줄인 뒤 필요할 때 다시 펼치는 수학적 기법을 저차원 투영이라고 부릅니다. 이 압축 방식을 사용하면 헤드별로 흩어져 있던 방대한 데이터를 작은 크기 하나로 묶어 보관할 수 있습니다."
+      },
+      {
+        "kind": "prose",
+        "text": "멀티 헤드 잠재 어텐션은 개별 헤드의 키와 값을 저장하는 대신 공유 잠재 벡터 하나만 KV 캐시에 기록합니다. 토큰을 생성할 때 저장해 둔 잠재 벡터를 읽어 들여 연산 직전에 각 헤드의 키와 값으로 투영해 복원합니다. 복원 과정에서 약간의 연산이 추가되지만 캐시 용량을 획기적으로 줄여 훨씬 긴 문맥을 안정적으로 처리할 수 있습니다."
+      }
+    ],
+    "version": 1
+  },
+  "events": [
+    {
+      "chars": 28,
+      "ms": 13824,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 57,
+      "ms": 13824,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 33,
+      "ms": 13825,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "표준 멀티 헤드 어텐션의 캐시 저장 구조",
+      "id": "d1",
+      "ms": 13825,
+      "slot": 0,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "d1",
+      "kind": "diagram",
+      "layout": "plot",
+      "ms": 16608,
+      "slot": 0,
+      "type": "block_ready"
+    },
+    {
+      "chars": 40,
+      "ms": 16608,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 52,
+      "ms": 16608,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 55,
+      "ms": 16608,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 16,
+      "ms": 16608,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "저차원 잠재 벡터를 통한 데이터 압축",
+      "id": "d2",
+      "ms": 16608,
+      "slot": 1,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "d2",
+      "ms": 16921,
+      "slot": 1,
+      "type": "slot_skipped"
+    },
+    {
+      "chars": 40,
+      "ms": 16921,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 57,
+      "ms": 16921,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 45,
+      "ms": 16921,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 25,
+      "ms": 16923,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "멀티 헤드 잠재 어텐션의 압축 저장과 헤드별 복원",
+      "id": "d3",
+      "ms": 16924,
+      "slot": 2,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "d3",
+      "ms": 17219,
+      "slot": 2,
+      "type": "slot_skipped"
+    },
+    {
+      "chars": 37,
+      "ms": 17219,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 49,
+      "ms": 17219,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 41,
+      "ms": 17219,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 44,
+      "ms": 17219,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 15,
+      "ms": 17220,
+      "type": "prose_delta"
+    }
+  ],
+  "id": "stream-mla-initial",
+  "input_tokens": 5516,
+  "model": "gemini-3.8-flash",
+  "output_tokens": 2252,
+  "title": "Multi-Head Latent Attention"
+}

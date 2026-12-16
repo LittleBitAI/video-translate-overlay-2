@@ -1,0 +1,236 @@
+{
+  "concept": "멀티 헤드 잠재 어텐션 다시 그리기",
+  "cost_krw": 21.8978275,
+  "elapsed_ms": 23625,
+  "envelope": {
+    "blocks": [
+      {
+        "kind": "prose",
+        "text": "멀티 헤드 잠재 어텐션은 방대한 과거 정보를 작게 압축해 저장한 뒤, 필요한 순간에만 원래 여러 헤드의 형태로 복원하여 연산하는 기법입니다. 이를 통해 생성 과정에서 병목이 되는 캐시 메모리 사용량을 크게 줄이면서도 여러 관점을 반영하는 풍부한 표현력을 유지합니다."
+      },
+      {
+        "kind": "prose",
+        "text": "표준 멀티 헤드 어텐션은 문맥을 다양한 관점에서 이해하기 위해 입력을 수십 개의 헤드로 쪼개어 연산합니다. 이때 각 헤드가 생성한 고유한 키와 값 벡터를 전부 보관해야 하므로 문장이 길어질수록 캐시 저장량이 정비례하여 늘어납니다."
+      },
+      {
+        "kind": "prose",
+        "text": "저차원 투영은 큰 벡터에 가중치 행렬을 곱해 훨씬 작은 크기의 벡터로 변환하는 수학적 압축 기법입니다. 이렇게 압축된 결과물을 잠재 벡터라고 부르며, 여러 헤드가 공유할 수 있는 핵심 정보만을 알짜배기로 담고 있습니다."
+      },
+      {
+        "caption": "멀티 헤드 잠재 어텐션의 압축 저장과 복원 구조",
+        "edges": [
+          {
+            "from": "input-token",
+            "label": "핵심 정보 추출",
+            "to": "latent-proj"
+          },
+          {
+            "from": "latent-proj",
+            "label": "작은 크기로 저장",
+            "to": "latent-cache"
+          },
+          {
+            "from": "latent-cache",
+            "label": "디코딩 시 로드",
+            "to": "up-proj"
+          },
+          {
+            "from": "up-proj",
+            "label": "각 헤드별 투영",
+            "to": "multi-head-kv"
+          },
+          {
+            "from": "multi-head-kv",
+            "label": "어텐션 수행",
+            "to": "attn-calc"
+          }
+        ],
+        "id": "slot-mla-pipeline",
+        "kind": "diagram",
+        "layout": "flow",
+        "nodes": [
+          {
+            "id": "input-token",
+            "label": "입력 토큰 벡터",
+            "tone": "neutral"
+          },
+          {
+            "id": "latent-proj",
+            "label": "저차원 다운-프로젝션",
+            "tone": "accent"
+          },
+          {
+            "id": "latent-cache",
+            "label": "공유 잠재 벡터 (KV 캐시)",
+            "tone": "primary"
+          },
+          {
+            "id": "up-proj",
+            "label": "업-프로젝션 복원",
+            "tone": "accent"
+          },
+          {
+            "id": "multi-head-kv",
+            "label": "멀티 헤드 K·V 벡터",
+            "tone": "neutral"
+          },
+          {
+            "id": "attn-calc",
+            "label": "멀티 헤드 어텐션 연산",
+            "tone": "primary"
+          }
+        ],
+        "steps": [
+          {
+            "active": [
+              "latent-proj",
+              "latent-cache"
+            ],
+            "note": "입력 토큰의 KV 정보를 저차원 잠재 벡터로 압축하여 캐시 메모리 사용량을 대폭 절감합니다."
+          },
+          {
+            "active": [
+              "latent-cache",
+              "up-proj",
+              "multi-head-kv"
+            ],
+            "note": "토큰 생성 시 캐시된 공유 잠재 벡터를 한 번에 업-프로젝션하여 여러 헤드의 K·V로 복원합니다."
+          }
+        ]
+      },
+      {
+        "kind": "prose",
+        "text": "멀티 헤드 잠재 어텐션은 헤드별 키와 값을 따로 저장하지 않고 공유 잠재 벡터 하나만 캐시에 남깁니다. 다음 단어를 예측할 때 저장된 잠재 벡터를 꺼내 행렬 곱으로 모든 헤드의 키와 값을 즉시 복원해 연산합니다. 결과적으로 약간의 복원 계산을 거치는 대신 캐시 메모리 사용량을 획기적으로 줄여 훨씬 긴 문맥을 다룰 수 있습니다."
+      }
+    ],
+    "version": 1
+  },
+  "events": [
+    {
+      "chars": 29,
+      "ms": 18742,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 48,
+      "ms": 18742,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 53,
+      "ms": 18742,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 18,
+      "ms": 18742,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "표준 멀티 헤드 어텐션의 캐시 저장 흐름",
+      "id": "slot-mha-cache",
+      "ms": 18742,
+      "slot": 0,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "slot-mha-cache",
+      "ms": 19032,
+      "slot": 0,
+      "type": "slot_skipped"
+    },
+    {
+      "chars": 13,
+      "ms": 19032,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 55,
+      "ms": 19032,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 47,
+      "ms": 19033,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 13,
+      "ms": 19033,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "저차원 투영을 통한 잠재 벡터 압축 원리",
+      "id": "slot-latent-compression",
+      "ms": 19033,
+      "slot": 1,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "slot-latent-compression",
+      "ms": 19311,
+      "slot": 1,
+      "type": "slot_skipped"
+    },
+    {
+      "chars": 30,
+      "ms": 19311,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 51,
+      "ms": 19311,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 41,
+      "ms": 19311,
+      "type": "prose_delta"
+    },
+    {
+      "caption": "멀티 헤드 잠재 어텐션의 압축 저장과 복원 구조",
+      "id": "slot-mla-pipeline",
+      "ms": 19704,
+      "slot": 2,
+      "type": "diagram_loading"
+    },
+    {
+      "id": "slot-mla-pipeline",
+      "kind": "diagram",
+      "layout": "flow",
+      "ms": 23624,
+      "slot": 2,
+      "type": "block_ready"
+    },
+    {
+      "chars": 37,
+      "ms": 23624,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 46,
+      "ms": 23624,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 47,
+      "ms": 23624,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 44,
+      "ms": 23624,
+      "type": "prose_delta"
+    },
+    {
+      "chars": 9,
+      "ms": 23624,
+      "type": "prose_delta"
+    }
+  ],
+  "id": "stream-mla-followup",
+  "input_tokens": 6275,
+  "model": "gemini-3.8-flash",
+  "output_tokens": 3075,
+  "title": "Multi-Head Latent Attention"
+}

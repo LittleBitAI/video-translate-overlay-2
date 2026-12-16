@@ -1,0 +1,87 @@
+{
+  "name": "windows",
+  "engine": "159.0.4402.55",
+  "binary": "88cf588a19569f03a07812d97d00e3155787dd942e831b2b6678222f736b4840",
+  "build": "ddc2bf42a4d5227de2c0504556954a4de01bb65b",
+  "checks": [
+    {
+      "label": "mla-cards",
+      "cards": 2
+    },
+    {
+      "label": "mla-0:표준 멀티 헤드 어텐션의 캐시 저장 구조",
+      "width": 518,
+      "height": 338,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false,
+      "texts": 16
+    },
+    {
+      "label": "mla-0-steps",
+      "steps": 0
+    },
+    {
+      "label": "mla-1:멀티 헤드 잠재 어텐션의 압축 저장과 복원 구조",
+      "width": 1058,
+      "height": 103,
+      "overflow": 540,
+      "clipped": false,
+      "overlap": false,
+      "texts": 19
+    },
+    {
+      "label": "mla-1-steps",
+      "steps": 1
+    },
+    {
+      "label": "emergent-cards",
+      "cards": 3
+    },
+    {
+      "label": "emergent-0:모델 규모에 따른 학습 손실의 완만한 감소",
+      "width": 518,
+      "height": 386,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false,
+      "texts": 18
+    },
+    {
+      "label": "emergent-0-steps",
+      "steps": 0
+    },
+    {
+      "label": "emergent-1:토큰 예측 확률과 다단계 과제 정답률의 관계",
+      "width": 518,
+      "height": 434,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false,
+      "texts": 20
+    },
+    {
+      "label": "emergent-1-steps",
+      "steps": 1
+    },
+    {
+      "label": "emergent-2:규모 임계값 전후의 창발적 능력 발현",
+      "width": 518,
+      "height": 386,
+      "overflow": 0,
+      "clipped": false,
+      "overlap": false,
+      "texts": 18
+    },
+    {
+      "label": "emergent-2-steps",
+      "steps": 1
+    },
+    {
+      "label": "snapshot",
+      "visibleTogether": true,
+      "restoredState": true
+    }
+  ],
+  "native": "ddc2bf42a4d5227de2c0504556954a4de01bb65b"
+}

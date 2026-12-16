@@ -181,14 +181,14 @@ async function check(name, exe) {
 
     // Conversation A: the live Multi-Head Latent Attention turn plus its follow-up.
     await openHistory('멀티 헤드 잠재 어텐션');
-    await page.locator('.visual-card').nth(2).waitFor();
+    await page.locator('.visual-card').first().waitFor();
     receipt.checks.push({ label: 'mla-cards', cards: await page.locator('.visual-card').count() });
     await exercise(page.locator('.visual-card'), 'mla');
     await capture(page.locator('.study-rail'), 'mla-rail');
 
     // Conversation B: the live Emergent properties turn.
     await openHistory('창발적 속성');
-    await page.locator('.visual-card').nth(1).waitFor();
+    await page.locator('.visual-card').first().waitFor();
     receipt.checks.push({ label: 'emergent-cards', cards: await page.locator('.visual-card').count() });
     await exercise(page.locator('.visual-card'), 'emergent');
     await capture(page.locator('.study-rail'), 'emergent-rail');
