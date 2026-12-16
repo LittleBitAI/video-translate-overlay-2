@@ -349,6 +349,10 @@ pub fn parse_translations(reply: &Value, asked: &[(i64, String)]) -> Vec<(i64, S
 mod key_tests;
 
 #[cfg(test)]
+#[path = "gemini_live_tests.rs"]
+mod live_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
