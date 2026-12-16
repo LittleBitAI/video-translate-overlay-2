@@ -1,0 +1,127 @@
+{
+  "task": "remove-youtube-key-innertube-verify",
+  "revision": "73930f66a2d97be49953c8aa2777ea00e234f8d9",
+  "environment": {
+    "platform": "win32",
+    "os": "Windows 11 Home",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v24.18.0",
+    "playwright": "1.61.0",
+    "chromium": "149.0.7827.55",
+    "rust": "rustc 1.98.1 (48a229cea 2026-09-01)"
+  },
+  "focused_checks": [
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib youtube_data --jobs 2",
+      "result": "3 passed; 0 failed; 0 ignored; 430 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib commands:: --jobs 2",
+      "result": "8 passed; 0 failed; 0 ignored; 425 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib recommendations --jobs 2",
+      "result": "5 passed; 0 failed; 0 ignored; 429 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib web::tests --jobs 2",
+      "result": "8 passed; 0 failed; 0 ignored; 426 filtered out"
+    },
+    {
+      "command": "cargo test --locked -p vto-contract-tests --test recommendations --test settings --jobs 2",
+      "result": "recommendations 1 passed; settings 9 passed; 0 failed"
+    },
+    {
+      "command": "npx vitest run -c vitest.ui.config.ts tests/ui/preferences.test.ts tests/ui/recommendations.test.ts tests/ui/library-layout.test.ts",
+      "result": "3 files passed; 118 tests passed"
+    },
+    {
+      "command": "cargo test --locked -p video-translate-overlay --lib sync --jobs 2 && cargo test --locked -p video-translate-overlay --lib summary --jobs 2 && node scripts/verification/summary-sync-evidence.mjs --round",
+      "result": "sync 59 passed; summary 27 passed; Summary sync native receipt verified for c81ea98916ad35508f262bd74f17fecb1272ade7 at 73930f66a2d97be49953c8aa2777ea00e234f8d9: 1 Windows request, 0 Galaxy requests, 6.6993625 KRW."
+    },
+    {
+      "command": "npm run build",
+      "result": "built in 895ms"
+    }
+  ],
+  "live": {
+    "command": "cargo test --locked -p video-translate-overlay --lib youtube_data --jobs 2 -- --ignored --nocapture",
+    "video_id": "kCc8FmEb1nY",
+    "line": "LIVE innertube video_id=kCc8FmEb1nY title_chars=52 channel=Andrej Karpathy channel_id=UCXUPKJO5MZQN11PqgIvyuvQ subscribers=1810000 duration_seconds=6980 description_chars=4928",
+    "result": "1 passed; 0 failed; 0 ignored; 433 filtered out; finished in 1.05s",
+    "requests": [
+      "POST https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+      "POST https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
+    ],
+    "bounds": "10 s per request, redirects refused, 4 MiB response limit"
+  },
+  "browser": {
+    "layout": {
+      "script": "node scripts/verification/frontend-layout.mjs",
+      "result": "PASS browser 73930f66a2d97be49953c8aa2777ea00e234f8d9 31 requests 436 assertions",
+      "checked": "settings at 768x760, 800x760, 1024x760, 1280x720, 1920x1080 and 384x854, with and without a saved Gemini key; zero horizontal overflow; 44 px controls; the Gemini section spans the API key band; 1280x720 and 1920x1080 settings fit without scrolling",
+      "binary": {
+        "name": "vto-web.exe",
+        "sha256": "691b81e4b6dfa7c9f85d7e597aa9c7d989d16cb3fb96eabacb36464352f4af84"
+      }
+    },
+    "recommendations": {
+      "script": "node scripts/verification/playlist-recommendations.mjs",
+      "result": "Captured 10 playlist states with the isolated stand-in API.",
+      "checks": {
+        "missing_key": "the panel shows the Gemini key guidance and no YouTube key prompt; the 추천 button is disabled at 1280x720 and 384x854",
+        "stages": {"found": 10, "verified": 10, "judged": 10, "shown": 10, "grounded": true},
+        "after_dismissals": {"found": 10, "verified": 2, "judged": 2, "shown": 2, "grounded": true},
+        "overflow": "none at 1280x720 and 384x854 in all five states"
+      }
+    }
+  },
+  "captures": [
+    {
+      "file": "shots/1280x720-settings-empty.png",
+      "sha256": "6597d40ac93c9fe5653043658e55af793a0c86e0f560ed2f2d5d698ef5878557",
+      "confirms": "Settings at 1280x720 without a saved Gemini key: one full-width Gemini section in Band 1, no YouTube key section"
+    },
+    {
+      "file": "shots/1280x720-settings-saved.png",
+      "sha256": "8502f29670296f628ad430103a232838fab74f8d55ba0837d4f0f4ada903b208",
+      "confirms": "Settings at 1280x720 with a saved Gemini key and signed-in account, all four resting sections within the screen"
+    },
+    {
+      "file": "shots/384x854-settings-empty.png",
+      "sha256": "0f0f383565da2b2f522912ac2182f8036e6f8f0db497321433790b924a9e7eb9",
+      "confirms": "Phone Settings without a saved key: stacked sections, no horizontal overflow"
+    },
+    {
+      "file": "shots/384x854-settings-saved.png",
+      "sha256": "5ec25cbd3d8cb4b51a14d1e4f54e54b9a600cc9800b6d91d16484b63396824a5",
+      "confirms": "Phone Settings with a saved key: masked Gemini key, no YouTube key section"
+    },
+    {
+      "file": "shots/1280x720-recommendations-missing-key.png",
+      "sha256": "f10b64f461a7d38c3ed6917b86d6a3da8a60206d15136d5438d7dfad3ce4a313",
+      "confirms": "Recommendations panel at 1280x720 with only the Gemini key missing: Gemini guidance links to Settings, no YouTube key prompt"
+    },
+    {
+      "file": "shots/1280x720-recommendations-result-cards.png",
+      "sha256": "44984af5b59e964e8a5938cd9e374080fc5cd3c892def3cd8546ce81915f4556",
+      "confirms": "Recommendations verified through unauthenticated InnerTube stand-ins: ten graded cards at 1280x720"
+    },
+    {
+      "file": "shots/384x854-recommendations-missing-key.png",
+      "sha256": "21c8feb0cb84a1dd7d806045d43eed9dc9b02cd143dda7018cdc45658be723cd",
+      "confirms": "Phone recommendations panel with the Gemini key missing: no YouTube key prompt"
+    },
+    {
+      "file": "shots/384x854-recommendations-result-cards.png",
+      "sha256": "b12319df388e4648f580ed2055c61521f326672135142ca549bdddf956a8a74f",
+      "confirms": "Phone recommendations result cards at 384x854"
+    }
+  ],
+  "limits": [
+    "The browser runs used the loopback stand-in YouTube InnerTube replies; the live check made the two real YouTube requests and is the only evidence against the real service.",
+    "The Android VtoPlugin.kt key-slot edit was not compiled or run here: no Android toolchain or device is part of this run.",
+    "One public lecture (kCc8FmEb1nY) was checked live; the filters for private, live, upcoming and short videos are covered by the unit and contract fixtures only."
+  ]
+}
