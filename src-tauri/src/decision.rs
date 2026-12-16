@@ -249,8 +249,8 @@ pub struct ConceptSlice {
     pub sentence: String,
 }
 
-/// Trims, drops control characters, collapses whitespace to single spaces and
-/// cuts to `limit` Unicode scalar values.
+/// Replaces control characters with spaces, collapses whitespace to single
+/// spaces, trims and cuts to `limit` Unicode scalar values.
 fn filtered(text: &str, limit: usize) -> String {
     let spaced: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let collapsed = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
