@@ -410,6 +410,7 @@
   "docs/design/subtitle-reader.md",
   "docs/evidence/frontend-layout/README.md",
   "docs/evidence/fullscreen-subtitles/README.md",
+  "docs/evidence/gemini-aq-key/README.md",
   "docs/evidence/gemini-reliability/README.md",
   "docs/evidence/library-rail/README.md",
   "docs/evidence/maximized-layout/README.md",
@@ -434,10 +435,10 @@
   "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 66,
+  "docs": 67,
   "linked": 36,
   "read": 3,
-  "orphans": 27,
+  "orphans": 28,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6
