@@ -26,6 +26,7 @@ const COMMANDS: Record<string, string> = {
   'DELETE /settings/youtube-key': 'delete_youtube_key',
   'GET /library/recommendations': 'playlist_recommendation',
   'POST /library/recommendations': 'playlist_recommendation',
+  'POST /subtitles/tokenize': 'tokenize_subtitle',
   'POST /jobs': 'create_job',
   'GET /jobs': 'get_job',
   'GET /playback': 'get_job',
@@ -43,7 +44,7 @@ export const inApp = (): boolean => !!invoke();
 
 const UNREACHABLE: Reply = { status: 0, body: { error: 'unreachable', message: '앱에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.' } };
 
-const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation', 'video_explanations', 'get_explanation', 'create_explanation_turn', 'save_explanation_visual_state']);
+const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation', 'tokenize_subtitle', 'video_explanations', 'get_explanation', 'create_explanation_turn', 'save_explanation_visual_state']);
 let accountGeneration: number | undefined;
 let accountEpoch = 0;
 window.addEventListener('vto-account-changed', () => { accountGeneration = undefined; accountEpoch++; });

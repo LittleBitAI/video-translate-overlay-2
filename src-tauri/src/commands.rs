@@ -14,8 +14,8 @@ use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Re
 use tauri::{Runtime, State};
 
 /// Every registered command, P1 to P28 and the companion's settings request.
-pub const COMMANDS: [&str; 30] =
-    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
+pub const COMMANDS: [&str; 31] =
+    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "put_youtube_key", "delete_youtube_key", "playlist_recommendation", "tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
 /// The commands a site page (the overlay) may call. The last one reports the
 /// player so the app can follow it; it cannot spend, read a conversation or
@@ -307,6 +307,13 @@ pub async fn video_summary(core: Shared<'_>, video_key: String, summary_action: 
     blocking(move || api::library_request(&core, account_generation, "video_summary", &json!({"video_key":video_key,"summary_action":summary_action}))).await
 }
 
+/// Local word buttons only. P23 independently resolves the saved cue.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn tokenize_subtitle(core: Shared<'_>, text: String, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "tokenize_subtitle", &json!({"text":text}))).await
+}
+
 /// P23: a video's explanation conversations (`get`), or a new explanation of a
 /// selected Korean range (`create`). Local screens only: it spends the key on create.
 #[tauri::command(async, rename_all = "snake_case")]
@@ -436,6 +443,7 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         put_youtube_key,
         delete_youtube_key,
         playlist_recommendation,
+        tokenize_subtitle,
         video_explanations,
         get_explanation,
         create_explanation_turn,
@@ -475,6 +483,7 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
             "playlist_recommendation"
         }
         ("POST", "/library/recommendations") => "playlist_recommendation",
+        ("POST", "/subtitles/tokenize") => "tokenize_subtitle",
         ("POST", "/jobs") => "create_job",
         ("GET", "/jobs") => "get_job",
         ("GET", "/playback") => { args["playback_action"] = json!("get"); "get_job" },
@@ -540,7 +549,7 @@ mod tests {
         assert_eq!(main.webviews, ["main"]);
         assert!(!cap.local, "the overlay capability must not apply to the app's own screen");
         // The one added report must stay unable to touch explanations or settings.
-        for forbidden in ["video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
+        for forbidden in ["tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
             assert!(!granted.contains(&forbidden.to_string()), "site pages must not be granted {forbidden}");
         }
         let _ = authority(); // every capability file resolves
@@ -746,6 +755,7 @@ mod tests {
             ("POST", "/jobs"),
             ("GET", "/jobs"),
             ("GET", "/videos/yt-abc/subtitles"),
+            ("POST", "/subtitles/tokenize"),
             ("GET", "/videos/yt-abc/summary"),
             ("GET", "/browser"),
             ("POST", "/player/report"),

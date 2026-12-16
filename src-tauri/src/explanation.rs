@@ -812,8 +812,9 @@ fn prepare_initial(store: &Store, key: &str, submission: &str, digest: &str, cue
     }
     let cue = version.cues.iter().find(|c| c.seq == cue_seq).ok_or_else(bad_range)?;
     let korean = cue.text_ko.as_deref().filter(|k| !k.is_empty()).ok_or_else(not_ready)?;
-    let selected = select_text(korean, start, end).map_err(|_| bad_range())?;
-    let passage = passage(&version, &video.title, cue_seq, &selected)?;
+    let raw = select_text(korean, start, end).map_err(|_| bad_range())?;
+    let selected = crate::morphology::resolve(&raw, start)?;
+    let passage = passage(&version, &video.title, cue_seq, selected.text)?;
     let entry = store.summary_entry(key)?.ok_or_else(|| err(404, "no_video", "이 영상이 보관함에 없습니다."))?;
     let conversation_id = random_hex(16);
     let rates = rates_now();
@@ -828,9 +829,11 @@ fn prepare_initial(store: &Store, key: &str, submission: &str, digest: &str, cue
             video_entry: &entry,
             subtitle_version_digest: &version.digest,
             cue_seq,
-            start_utf16: start,
-            end_utf16: end,
-            selected_text: &selected,
+            start_utf16: selected.start_utf16,
+            end_utf16: selected.end_utf16,
+            requested_start_utf16: start,
+            requested_end_utf16: end,
+            selected_text: selected.text,
             title: &video.title,
             source_sentence: &passage.source_sentence,
             before: &passage.before,
@@ -931,8 +934,8 @@ fn replay(library: &Library<'_>, attempt: Attempt, identity: Identity<'_>) -> Ap
                     let stored = view.conversation;
                     if stored.subtitle_version_digest != selection.digest
                         || stored.cue_seq != selection.cue_seq
-                        || stored.start_utf16 != selection.start_utf16
-                        || stored.end_utf16 != selection.end_utf16
+                        || stored.requested_start_utf16 != selection.start_utf16
+                        || stored.requested_end_utf16 != selection.end_utf16
                     {
                         return Err(submission_conflict());
                     }

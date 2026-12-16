@@ -28,6 +28,7 @@
     "allow-put-youtube-key",
     "allow-delete-youtube-key",
     "allow-playlist-recommendation",
+    "allow-tokenize-subtitle",
     "allow-video-explanations",
     "allow-get-explanation",
     "allow-create-explanation-turn",

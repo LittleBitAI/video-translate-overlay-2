@@ -19,11 +19,16 @@ test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarde
   const cues = [0, 1, 2].map(seq => ({seq, start_ms: seq * 1000, end_ms: seq * 1000 + 1000, text_ko: '단어 선택 ' + seq}));
   const actions: any[] = [];
   const paid: any[] = [];
+  const tokenRequests: any[] = [];
   vi.stubGlobal('__TAURI_INTERNALS__', {invoke: async (cmd: string, args: any) => {
     if (cmd === 'get_google_account') return {generation: 3};
     if (cmd === 'get_browser') return {url, job, account_generation: 3};
     if (cmd === 'get_job') return job;
     if (cmd === 'get_subtitles') return {cues, subtitle_version_digest: digest, duration_ms: 3000};
+    if (cmd === 'tokenize_subtitle') {
+      tokenRequests.push(args);
+      return { tokens: [{ text: '단어', start_utf16: 0, end_utf16: 2 }] };
+    }
     if (cmd === 'stage_bounds') return {};
     if (cmd === 'companion_action') { actions.push(args.action); return {}; }
     if (cmd === 'video_explanations' && args.explanation_action === 'create') paid.push(args);
@@ -39,7 +44,8 @@ test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarde
   report({action:'open_select', ownership:{...ownership, account:2}});
   expect(actions).toHaveLength(0);
   report({action:'open_select'});
-  await vi.waitFor(() => expect($(root, '.study-rail #vto-keyboard-cue')).toBeTruthy());
+  await vi.waitFor(() => expect($(root, '.study-rail #vto-keyboard-cue button')?.textContent).toBe('단어'));
+  expect(tokenRequests).toEqual([{ text: cues[0].text_ko, account_generation: 3 }]);
   expect(root.querySelectorAll('[role=dialog]')).toHaveLength(1);
   expect(paid).toHaveLength(0);
   expect(actions.find(a => a.action === 'pause')?.reading).toBe(5);

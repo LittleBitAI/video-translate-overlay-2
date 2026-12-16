@@ -72,6 +72,7 @@ refused before any library read or model call.
 
 | id | Method | Path | Native command | Purpose |
 | --- | --- | --- | --- | --- |
+| Picker | POST | `/subtitles/tokenize` | `tokenize_subtitle` | Return word buttons with UTF-16 offsets, main screen only, no model call |
 | P23 | GET | `/videos/{video_key}/explanations` | `video_explanations` with `explanation_action: "get"` | List the current video entry's conversations, newest first, no model call |
 | P23 | POST | `/videos/{video_key}/explanations` | `video_explanations` with `explanation_action: "create"` | Resolve a selection and ask the first explanation |
 | P24 | GET | `/explanations/{conversation_id}` | `get_explanation` | Read one conversation; no model call |
@@ -81,6 +82,21 @@ refused before any library read or model call.
 `account_generation` is accepted by every native command like the other
 library commands; a changed account generation is refused and a reply that
 arrives after the change is still written only to the library that paid.
+
+### Local subtitle picker
+
+The main screen passes `{"text":"블록을 레이어로"}` from the frozen cue.
+The response includes `tokens` in reading order. Each entry has `text`,
+`start_utf16` and exclusive `end_utf16` in the original cue. The command
+accepts up to 65,536 UTF-8 bytes and returns `400 bad_subtitle` for empty
+or oversized input. It uses the embedded Lindera ko-dic dictionary locally.
+The site and companion have no permission to invoke it.
+
+Each whitespace-delimited term is trimmed independently for its button.
+A phrase extends from the first chosen start to the last chosen end, so
+spaces and particles inside the phrase survive. P23 always resolves the
+range again from the saved subtitle. The picker cannot authorize a model
+call or supply the passage.
 
 ### P23 GET — conversation list
 
@@ -135,9 +151,10 @@ The backend resolves the selection; the page never sends the selected text.
 Success returns the P24 view with `reused: false`. A repeated delivery of the
 same submission id returns the stored result with `reused: true` and makes no
 provider request, but only for the same video and the same immutable selection
-(cue, UTF-16 range and subtitle-version digest). The same id with any different
-selection is a conflicting request and answers `409 submission_conflict`
-without a provider call.
+(cue, originally requested UTF-16 range and subtitle-version digest).
+A different selection returns `409 submission_conflict` without a provider
+call. This includes resubmitting the shorter resolved range under the same
+id as a longer original request.
 
 ### P24 GET — stored conversation
 
@@ -240,7 +257,20 @@ cue's `text_ko`, as browser selection APIs report them. The backend:
 4. rejects an offset that falls inside a surrogate pair, so an emoji or other
    astral character is always selected whole;
 5. rejects a selection that is only whitespace;
-6. stores the resolved `selected_text` and both offsets.
+6. removes trailing whitespace and punctuation, then uses ko-dic tags to
+   remove attached particles (`J*`) and copulas with their endings
+   (`VCP` with `EF` or `EC`) from the last word only. If the result would
+   be empty, it keeps the validated original selection. A standalone emoji
+   stays intact.
+7. stores the resolved `selected_text`, `start_utf16` and `end_utf16` for
+   the passage and P23/P24 replies. For example, selecting [0, 10) of
+   “창발적 속성입니다.” returns “창발적 속성” at [0, 6).
+
+The same transaction records the raw request in nullable
+`requested_start_utf16` and `requested_end_utf16`. Replay compares against
+these fields before any new resolution, even after a restart. On older
+rows each NULL falls back to the corresponding stored offset. Neither
+requested field appears in the public JSON.
 
 ### Passage context
 
@@ -389,7 +419,7 @@ translation/summary sync protocol is unchanged.
 
 | Table | Holds |
 | --- | --- |
-| `explanation_conversation` | `id`, `video_key`, `video_entry`, `subtitle_version_digest`, `cue_seq`, `start_utf16`, `end_utf16`, `selected_text`, `title`, `source_sentence`, `before_json`, `after_json`, `terms_json`, timestamps |
+| `explanation_conversation` | `id`, `video_key`, `video_entry`, `subtitle_version_digest`, `cue_seq`, `start_utf16`, `end_utf16`, `requested_start_utf16`, `requested_end_utf16`, `selected_text`, `title`, `source_sentence`, `before_json`, `after_json`, `terms_json`, timestamps |
 | `explanation_turn` | `(conversation_id, seq)`, `question`, `blocks`, `attempt_id`, `created_at` |
 | `explanation_artifact` | `(conversation_id, turn_seq, block_index)`, `artifact_id`, `program`, `initial_state` |
 | `explanation_state` | `conversation_id` primary key, bounded JSON `state`, `updated_at` |
@@ -422,7 +452,7 @@ process ended before the provider answered).
   request is sent.
 - Duplicate delivery of a submission id returns the existing attempt's stored
   outcome and makes no second provider request. It is a duplicate only when the
-  video and the immutable selection identity (cue, range and subtitle-version
+  video and the immutable selection identity (cue, requested range and subtitle-version
   digest for an initial answer; conversation and exact question for a
   follow-up) also match. Any other reuse answers `409 submission_conflict`.
 - Turns within one conversation are serialized by an in-process lock held
@@ -493,8 +523,8 @@ credentials or full provider bodies.
 
 ## Integration notes for parts 2–4
 
-- Use P23–P26 only. Do not add a route, a second model call per turn or a
-  parallel history store.
+- Use the local picker for word buttons and P23–P26 for conversations.
+  Keep a single model call per turn and a single history store.
 - Send the selection as `cue_seq`, `start_utf16`, `end_utf16` and the digest P8
   served. Never send free-form selected text as the identity.
 - Keep one submission id per user gesture. Generate a new id for an explicit

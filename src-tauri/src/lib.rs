@@ -24,6 +24,7 @@ pub mod google_desktop;
 mod google_registration;
 pub mod http;
 pub mod media;
+mod morphology;
 pub mod pipeline;
 pub mod sentences;
 pub mod summary;

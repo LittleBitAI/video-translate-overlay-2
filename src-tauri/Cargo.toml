@@ -44,6 +44,7 @@ serde_json = "1"
 tauri-build = { version = "2", optional = true, features = [] }
 
 [dependencies]
+lindera = { version = "7.4.2", default-features = false, features = ["embed-ko-dic"] }
 # `test` gives the mock runtime the contract host runs on; `dynamic-acl` lets
 # the app build its capability authority from capabilities/*.json at start-up.
 tauri = { version = "2", default-features = false, features = ["wry", "test", "dynamic-acl", "unstable"] }

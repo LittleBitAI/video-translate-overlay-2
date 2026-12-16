@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS explanation_conversation (
   cue_seq INTEGER NOT NULL,
   start_utf16 INTEGER NOT NULL,
   end_utf16 INTEGER NOT NULL,
+  requested_start_utf16 INTEGER,
+  requested_end_utf16 INTEGER,
   selected_text TEXT NOT NULL,
   title TEXT NOT NULL,
   source_sentence TEXT NOT NULL,
@@ -256,10 +258,7 @@ pub struct Cue {
 }
 
 /// Adds the columns a file made by an older build lacks; its jobs keep plan 1.
-/// Only `job` and `video` grow: every build inserts into them by column name,
-/// so an older build still reads and writes a file this one opened. (`cue` is
-/// filled by position in older builds and must keep its columns. `summary`
-/// is unknown to builds before it.)
+/// Only extend tables written by column name. Older builds insert cues by position.
 pub(crate) fn add_columns(db: &Db) -> R<()> {
     for (table, name, decl) in [
         ("job", "plan", "plan INTEGER NOT NULL DEFAULT 1"),
@@ -272,6 +271,8 @@ pub(crate) fn add_columns(db: &Db) -> R<()> {
         ("video", "entry", "entry TEXT"),
         // Files that already had summaries from an earlier build of this branch; their rows (NULL) count for no video.
         ("summary", "video_entry", "video_entry TEXT"),
+        ("explanation_conversation", "requested_start_utf16", "requested_start_utf16 INTEGER"),
+        ("explanation_conversation", "requested_end_utf16", "requested_end_utf16 INTEGER"),
     ] {
         let have = db.query_one(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name=?"), p![name])?.is_some();
         if !have {
