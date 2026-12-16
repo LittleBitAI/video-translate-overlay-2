@@ -536,40 +536,52 @@ fn an_empty_key_never_mangles_a_provider_or_transport_detail() {
 }
 
 #[test]
-fn an_aq_key_skips_the_developer_api_decisions_request_at_a_known_zero_cost() {
+fn an_aq_key_routes_the_decisions_api_and_the_bridge_like_an_aiza_key() {
     let aq = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ";
-    let (base, seen) = stand_in(|_, _| panic!("an AQ key must not reach the Decisions API"));
-    for language in [RoutingLanguage::DirectKorean, RoutingLanguage::TranslateToEnglish] {
-        let routed = route_diagram(&base, aq, "Attention", "가중합", "Attention is a weighted sum.").unwrap();
-        assert_eq!(routed.class, DiagramClass::None);
-        assert_eq!(routed.confidence, 0.0);
-        assert!(routed.translated.is_none());
-        assert!(!routed.cost.decision_called() && !routed.cost.translation_called());
-        assert_eq!(routed.cost.krw(), Some(0.0), "a skipped decision is a known zero, never unknown");
-        assert_eq!(routed.cost.usage(), Some(Usage { input: 0, output: 0 }));
-        let direct = route(&base, aq, &slice(), language, &OptionOrder::canonical()).unwrap();
-        assert_eq!(direct.class, DiagramClass::None);
-        assert_eq!(direct.cost.krw(), Some(0.0));
+    let (base, seen) = stand_in(|path, body| {
+        if path == DECISIONS_PATH {
+            let request: Value = serde_json::from_str(body).unwrap();
+            let criteria = request["questions"][QUESTION_KEY]["criteria"].as_object().unwrap();
+            let key = criteria.iter().find(|(_, text)| *text == DiagramClass::Flow.criterion()).unwrap().0.clone();
+            (200, decision_reply_for_key(&key, 640))
+        } else {
+            (404, "{}".into())
+        }
+    });
+    // The Decisions API answers an AQ key exactly as it answers an AIza key.
+    let routed = route_diagram(&base, aq, "Attention mechanisms in transformers", "가중합", "Attention is a weighted sum of the value vectors, with weights computed from the query and key.").unwrap();
+    assert_eq!(routed.class, DiagramClass::Flow);
+    assert_eq!(routed.confidence, 0.93);
+    assert!(routed.translated.is_none());
+    assert!(routed.cost.decision_called() && !routed.cost.translation_called());
+    assert_eq!(routed.cost.decision_usage(), Some(Usage { input: 640, output: 0 }));
+    assert_eq!(routed.cost.krw(), Some(decision_cost_krw(Usage { input: 640, output: 0 })));
+    {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, DECISIONS_PATH);
+        assert_eq!(seen[0].1, aq, "the AQ key travels in x-goog-api-key");
+        let request: Value = serde_json::from_str(&seen[0].2).unwrap();
+        assert_eq!(request["model"], MODEL);
+        assert_eq!(request["input"], slice_input(&slice()));
     }
-    assert!(seen.lock().unwrap().is_empty(), "no request may leave the process for an AQ key's route");
-    // An empty concept is still refused before anything else.
-    let refused = route_diagram(&base, aq, "Attention", "  ", "sentence").unwrap_err();
-    assert!(matches!(refused, RouteError::Invalid { .. }));
-    assert_eq!(refused.cost().krw(), Some(0.0));
 
-    // The KO->EN bridge is a Gemini model as usual, so an AQ key reaches the
-    // Vertex publisher-model path with the key in the header.
+    // The KO->EN bridge also stays on the Developer API model path.
     let english = ConceptSlice { title: "One big matrix as two thin ones".into(), concept: "Low-rank projection".into(), sentence: "A low-rank projection replaces one large weight matrix with the product of two thin matrices.".into() };
     let expected_english = english.clone();
     let (base, seen) = stand_in(move |path, _| {
-        assert_eq!(path, format!("/v1/publishers/google/models/{TRANSLATION_MODEL}:generateContent"));
-        (200, translation_reply(&expected_english, json!({"promptTokenCount": 240, "candidatesTokenCount": 48})))
+        if path == format!("/v1beta/models/{TRANSLATION_MODEL}:generateContent") {
+            (200, translation_reply(&expected_english, json!({"promptTokenCount": 240, "candidatesTokenCount": 48})))
+        } else {
+            (404, "{}".into())
+        }
     });
     let (translated, spent) = translate_slice(&base, aq, &slice()).unwrap();
     assert_eq!(translated, english);
     assert_eq!(spent.krw(), Some(translation_cost_krw(Usage { input: 240, output: 48 })));
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].0, format!("/v1beta/models/{TRANSLATION_MODEL}:generateContent"));
     assert_eq!(seen[0].1, aq, "the AQ key travels in x-goog-api-key");
 }
 

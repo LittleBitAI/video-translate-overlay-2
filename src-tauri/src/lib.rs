@@ -447,8 +447,8 @@ pub(crate) fn redact(msg: &str) -> String {
             at = i + 10;
         } else { at = end; }
     }
-    // Vertex AI Express Mode keys start with `AQ.` and carry dots; a token is
-    // scrubbed when it is long enough to be a key (14 bytes or more).
+    // Keys starting with `AQ.` carry dots; a token is scrubbed when it is
+    // long enough to be a key (14 bytes or more).
     let mut at = 0;
     while let Some(i) = out[at..].find("AQ.").map(|i| at + i) {
         let end = i + out[i..].bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')).count();

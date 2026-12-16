@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 const TALK: &str = "https://lectures.example.org/talks/42";
 
 #[test]
-fn vertex_aq_keys_translate_on_the_vertex_publisher_model_path() {
+fn aq_keys_translate_on_the_developer_api_model_path() {
     let mut app = App::new(Options::default());
     let url = app.media.serve("/talks/aq.wav", "audio/wav", speech_wav(12_000, &regular_spans(4, 500, 3_000, 2_000)));
     app.launch();
@@ -23,12 +23,13 @@ fn vertex_aq_keys_translate_on_the_vertex_publisher_model_path() {
     assert!(calls.iter().any(|c| c.task.as_deref() == Some("translate")), "no translate request reached the fixture");
     for c in &calls {
         assert_eq!(c.model.as_deref(), Some(MODEL), "Gemini was asked for another model: {}", c.path);
-        assert_eq!(c.path, format!("/v1/publishers/google/models/{MODEL}:generateContent"), "{c:?}");
+        assert_eq!(c.path, format!("/v1beta/models/{MODEL}:generateContent"), "{c:?}");
         assert_eq!(c.api_key.as_deref(), Some(AQ_KEY));
     }
-    let probe = app.gemini.calls().into_iter().find(|c| c.path.ends_with(":countTokens")).expect("no countTokens probe");
-    assert_eq!(probe.path, format!("/v1/publishers/google/models/{MODEL}:countTokens"));
-    assert!(app.gemini.calls().iter().all(|c| !c.path.contains("/v1beta/models")), "an AQ key used the Developer API path");
+    let probe = app.gemini.calls().into_iter().find(|c| c.path == format!("/v1beta/models/{MODEL}")).expect("no model lookup probe");
+    assert_eq!(probe.method, "GET");
+    assert_eq!(probe.api_key.as_deref(), Some(AQ_KEY));
+    assert!(app.gemini.calls().iter().all(|c| c.path.starts_with("/v1beta/")), "an AQ key left the Developer API model path");
     assert!(!contains(&app.logs(), AQ_KEY.as_bytes()), "the AQ key reached stdout/stderr");
     assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key is in the data folder");
 }

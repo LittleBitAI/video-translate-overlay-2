@@ -229,9 +229,8 @@ pub fn get_google_account(core: &Core) -> ApiResult {
 pub fn put_api_key(core: &Core, api_key: &str) -> ApiResult {
     let cleaned: String = api_key.chars().filter(|c| !matches!(c, '\u{feff}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{ad}')).collect();
     let key = cleaned.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\"' | '\'' | '“' | '”' | '‘' | '’'));
-    // Both the Gemini Developer API's `AIza…` keys and Vertex AI Express
-    // Mode's `AQ.…` keys are letters, digits, `.`, `-` and `_`; an `AQ.` key
-    // carries dots, but a dot cannot start or end the key.
+    // Both `AIza…` and `AQ.…` keys are letters, digits, `.`, `-` and `_`; an
+    // `AQ.` key carries dots, but a dot cannot start or end the key.
     let shaped = (20..=256).contains(&key.len())
         && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
         && !key.starts_with('.')

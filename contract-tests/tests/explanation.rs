@@ -564,7 +564,7 @@ fn deleting_during_the_call_drops_the_answer_and_recreation_starts_empty() {
 }
 
 #[test]
-fn vertex_aq_keys_explain_on_publisher_endpoints_without_the_decisions_api() {
+fn aq_keys_explain_with_decisions_and_generation_on_the_developer_api_paths() {
     let mut app = new_app(GeminiOptions::default());
     let (key, subs) = ready_keyed(&mut app, AQ_KEY);
     let digest = subs["subtitle_version_digest"].as_str().expect("digest").to_string();
@@ -573,27 +573,33 @@ fn vertex_aq_keys_explain_on_publisher_endpoints_without_the_decisions_api() {
 
     let made = create(&mut app, &key, &digest, 3, start, end, "aq-initial");
     assert_eq!(made.status, 200, "{made:?}");
-    // The Developer API's Decisions endpoint is skipped at a known zero charge,
-    // so the diagram slots are skipped and the prose answer is stored.
+    // The Decisions API routed the slots and the targeted generation drew the
+    // blocks, exactly as for an AIza key.
     let blocks = made.body["turns"][0]["blocks"]["blocks"].as_array().unwrap();
-    assert!(!blocks.is_empty(), "{made:?}");
-    assert!(blocks.iter().all(|b| b["kind"] == "prose"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "prose"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "diagram"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "visual"), "{blocks:?}");
     let attempt = &made.body["attempts"][0];
     assert_eq!(attempt["state"], "succeeded", "{attempt}");
     assert!(attempt["input_amount"].as_i64().unwrap() > 0, "{attempt}");
     assert!(attempt["cost_krw"].as_f64().unwrap() > 0.0, "{attempt}");
 
-    let calls = explanation_calls(&app);
-    assert!(!calls.is_empty());
-    for call in &calls {
-        assert!(!call.path.contains("/v1beta/"), "an AQ key reached the Developer API: {}", call.path);
-        assert_eq!(call.api_key.as_deref(), Some(AQ_KEY));
-    }
+    let calls = app.gemini.calls();
+    assert!(calls.iter().all(|c| c.api_key.as_deref() == Some(AQ_KEY)), "an explanation call dropped the key header");
+    assert!(
+        calls.iter().all(|c| c.path.starts_with("/v1beta/")),
+        "an AQ key left the Developer API: {:?}",
+        calls.iter().map(|c| &c.path).collect::<Vec<_>>()
+    );
     let stream = calls.iter().find(|c| c.path.contains(":streamGenerateContent")).expect("no streamed explanation");
     assert_eq!(stream.model.as_deref(), Some(MODEL_38));
-    assert_eq!(stream.path, format!("/v1/publishers/google/models/{MODEL_38}:streamGenerateContent?alt=sse"));
-    assert!(!app.gemini.calls().iter().any(|c| c.path.contains("/v1beta/decisions")), "the Decisions API was called for an AQ key");
-    assert!(!app.gemini.calls().iter().any(|c| matches!(c.task.as_deref(), Some("make_diagram") | Some("make_visual"))));
+    assert_eq!(stream.path, format!("/v1beta/models/{MODEL_38}:streamGenerateContent?alt=sse"));
+    let decision = calls.iter().find(|c| c.path == "/v1beta/decisions").expect("the slot was not routed through the Decisions API");
+    assert_eq!(decision.model.as_deref(), Some("gemini-decision-2"));
+    let diagram = calls.iter().find(|c| c.task.as_deref() == Some("make_diagram")).expect("no targeted diagram call");
+    assert_eq!(diagram.path, format!("/v1beta/models/{MODEL_38}:generateContent"));
+    let visual = calls.iter().find(|c| c.task.as_deref() == Some("make_visual")).expect("no targeted visual call");
+    assert_eq!(visual.path, format!("/v1beta/models/{MODEL_38}:generateContent"));
     assert!(!contains(&app.logs(), AQ_KEY.as_bytes()), "the AQ key reached stdout/stderr");
     assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key is in the data folder");
 }

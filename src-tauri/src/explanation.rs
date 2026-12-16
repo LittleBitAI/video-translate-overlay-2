@@ -1449,7 +1449,7 @@ enum GenerationError {
 /// visual block. The call is metered at the explanation rates whether or not
 /// the block validates; a missing usage stays unknown.
 fn call_generation(base: &str, api_key: &str, system: &str, order: &Value, max_output: i64) -> Result<(Option<Value>, Option<Usage>), GenerationError> {
-    let url = crate::gemini::model_url(base, api_key, MODEL, ":generateContent");
+    let url = crate::gemini::model_url(base, MODEL, ":generateContent");
     let thinking = if system == VISUAL_SYSTEM { "medium" } else { "low" };
     let body = json!({
         "systemInstruction": {"parts": [{"text": system}]},
@@ -1498,7 +1498,7 @@ fn run_stream(
 ) -> StreamResult {
     let mut state = StreamState::new(base, api_key, title, passage, rates, stream);
     let outcome = (|| -> Result<Value, StreamFail> {
-        let url = crate::gemini::model_url(base, api_key, MODEL, ":streamGenerateContent?alt=sse");
+        let url = crate::gemini::model_url(base, MODEL, ":streamGenerateContent?alt=sse");
         let body = json!({
             "systemInstruction": {"parts": [{"text": format!("{PROMPT}\n\n{TRANSPORT}")}]},
             "contents": [{"role": "user", "parts": [{"text": order.to_string()}]}],

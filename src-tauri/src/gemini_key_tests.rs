@@ -41,7 +41,7 @@ fn client(base_url: String) -> Client {
     Client { base_url, key: "AIzaSyD-test-key-0123".into(), model: MODEL.into() }
 }
 
-/// A Vertex AI Express Mode key shaped like a real one.
+/// A key with the `AQ.` prefix shaped like a real one.
 const AQ: &str = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ";
 
 fn aq_client(base_url: String) -> Client {
@@ -180,60 +180,44 @@ fn generate_splits_non_retryable_rate_limit_and_transient_errors() {
 }
 
 #[test]
-fn provider_routing_sends_aq_keys_to_vertex_express_and_keeps_aiza_on_the_developer_api() {
-    assert!(is_vertex_key(AQ));
-    assert!(!is_vertex_key("AIzaSyD-test-key-0123"));
-    assert_eq!(VERTEX_BASE_URL, "https://aiplatform.googleapis.com");
+fn model_url_keeps_both_key_kinds_on_the_developer_api_model_paths() {
     assert_eq!(
-        model_url(crate::GEMINI_BASE_URL, "AIzaSyD-test-key-0123", MODEL, ":generateContent"),
+        model_url(crate::GEMINI_BASE_URL, MODEL, ":generateContent"),
         format!("{}/v1beta/models/{MODEL}:generateContent", crate::GEMINI_BASE_URL)
     );
     assert_eq!(
-        model_url(crate::GEMINI_BASE_URL, AQ, MODEL, ":generateContent"),
-        "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.1-flash-lite:generateContent"
-    );
-    // The production base is replaced by the Vertex host, whether or not it
-    // carries a trailing slash; a test loopback base keeps its host with the
-    // Vertex publisher path.
-    assert_eq!(
-        model_url("https://generativelanguage.googleapis.com/", AQ, MODEL, ":streamGenerateContent?alt=sse"),
-        "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse"
+        model_url("https://generativelanguage.googleapis.com/", MODEL, ":streamGenerateContent?alt=sse"),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse"
     );
     assert_eq!(
-        model_url("http://127.0.0.1:4321/", AQ, MODEL, ":countTokens"),
-        format!("http://127.0.0.1:4321/v1/publishers/google/models/{MODEL}:countTokens")
-    );
-    assert_eq!(
-        model_url("http://127.0.0.1:4321", "AIzaSyD-test-key-0123", MODEL, ":generateContent"),
+        model_url("http://127.0.0.1:4321/", MODEL, ":generateContent"),
         format!("http://127.0.0.1:4321/v1beta/models/{MODEL}:generateContent")
     );
+    // Neither key shape changes the host or the path: no Vertex publisher path.
+    for key in ["AIzaSyD-test-key-0123", AQ] {
+        let client = Client { base_url: crate::GEMINI_BASE_URL.into(), key: key.into(), model: MODEL.into() };
+        assert_eq!(client.url(":generateContent"), format!("{}/v1beta/models/{MODEL}:generateContent", crate::GEMINI_BASE_URL));
+        assert!(!client.url("").contains("aiplatform.googleapis.com"));
+        assert!(!client.url("").contains("/publishers/"));
+    }
 }
 
 #[test]
-fn check_key_probes_aiza_with_a_model_lookup_and_aq_with_a_minimal_count_tokens_post() {
-    let (base, seen) = serve_seen(200, r#"{"totalTokens": 3}"#);
-    client(base).check_key().unwrap();
-    let seen = seen.lock().unwrap().clone();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].method, "GET");
-    assert_eq!(seen[0].path, format!("/v1beta/models/{MODEL}"));
-    assert_eq!(seen[0].key.as_deref(), Some("AIzaSyD-test-key-0123"));
-    assert!(seen[0].body.is_empty());
-
-    let (base, seen) = serve_seen(200, r#"{"totalTokens": 3}"#);
-    aq_client(base).check_key().unwrap();
-    let seen = seen.lock().unwrap().clone();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].method, "POST");
-    assert_eq!(seen[0].path, format!("/v1/publishers/google/models/{MODEL}:countTokens"));
-    assert_eq!(seen[0].key.as_deref(), Some(AQ));
-    let sent: Value = serde_json::from_str(&seen[0].body).unwrap();
-    assert_eq!(sent["contents"][0]["role"], "user");
-    assert_eq!(sent["contents"][0]["parts"][0]["text"], "ping");
+fn check_key_probes_both_key_kinds_with_a_model_lookup() {
+    for (make, key) in [(client as fn(String) -> Client, "AIzaSyD-test-key-0123"), (aq_client, AQ)] {
+        let (base, seen) = serve_seen(200, r#"{"name": "models/gemini-3.1-flash-lite"}"#);
+        make(base).check_key().unwrap();
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].method, "GET");
+        assert_eq!(seen[0].path, format!("/v1beta/models/{MODEL}"));
+        assert_eq!(seen[0].key.as_deref(), Some(key));
+        assert!(seen[0].body.is_empty());
+    }
 }
 
 #[test]
-fn aq_count_tokens_probe_maps_the_same_provider_causes_as_the_model_lookup() {
+fn aq_key_check_maps_the_same_provider_causes_as_aiza() {
     for (status, body, expected_status, code) in [
         (400, r#"{"error":{"status":"INVALID_ARGUMENT","message":"Request malformed"}}"#, 400, "bad_key"),
         (400, INVALID, 401, "key_rejected"),
@@ -259,13 +243,13 @@ fn aq_count_tokens_probe_maps_the_same_provider_causes_as_the_model_lookup() {
 }
 
 #[test]
-fn aq_generate_calls_the_vertex_publisher_endpoint_with_the_key_header() {
+fn aq_generate_uses_the_developer_api_model_path_with_the_key_header() {
     let (base, seen) = serve_seen(400, r#"{"error":{"status":"INVALID_ARGUMENT","message":"Request malformed"}}"#);
     let e = aq_client(base).generate(&json!({"contents": []})).unwrap_err();
     assert!(matches!(e, Error::Rejected(_)), "{e:?}");
     let seen = seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "POST");
-    assert_eq!(seen[0].path, format!("/v1/publishers/google/models/{MODEL}:generateContent"));
+    assert_eq!(seen[0].path, format!("/v1beta/models/{MODEL}:generateContent"));
     assert_eq!(seen[0].key.as_deref(), Some(AQ));
 }

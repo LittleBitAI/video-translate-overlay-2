@@ -105,7 +105,7 @@ fn save_surfaces_provider_causes_without_storing_or_logging_the_key() {
 }
 
 #[test]
-fn vertex_aq_keys_are_probed_saved_and_never_leaked() {
+fn aq_keys_are_probed_saved_and_never_leaked() {
     let mut app = App::new(Options::default());
     app.launch();
     let put = app.set_key(AQ_KEY);
@@ -114,14 +114,14 @@ fn vertex_aq_keys_are_probed_saved_and_never_leaked() {
     assert!(masked.ends_with(AQ_LAST4), "key_masked {masked:?} does not end with the last four characters");
     assert!(!masked[..masked.len() - AQ_LAST4.len()].chars().any(|c| c.is_ascii_alphanumeric()), "key_masked {masked:?} shows more than four characters");
 
-    // The probe is a minimal countTokens POST on the Vertex publisher-model
-    // path, with the key in x-goog-api-key.
+    // The probe is the same model lookup on the Developer API path, with the
+    // key in x-goog-api-key.
     let calls = app.gemini.calls();
-    let probe = calls.iter().find(|c| c.path.ends_with(":countTokens")).unwrap_or_else(|| panic!("no countTokens probe: {calls:?}"));
-    assert_eq!(probe.method, "POST");
-    assert_eq!(probe.path, format!("/v1/publishers/google/models/{MODEL}:countTokens"));
+    let probe = calls.iter().find(|c| c.path == format!("/v1beta/models/{MODEL}")).unwrap_or_else(|| panic!("no model lookup probe: {calls:?}"));
+    assert_eq!(probe.method, "GET");
     assert_eq!(probe.api_key.as_deref(), Some(AQ_KEY));
-    assert!(calls.iter().all(|c| !c.path.contains("/v1beta/models")), "an AQ key reached the Developer API lookup: {calls:?}");
+    assert!(probe.body.is_empty(), "the probe sent a body: {probe:?}");
+    assert!(calls.iter().all(|c| c.path.starts_with("/v1beta/")), "an AQ key left the Developer API model path: {calls:?}");
 
     assert!(contains(&app.keystore_bytes(), AQ_KEY.as_bytes()), "the key is not in the secure store");
     assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key was written into the data folder");
