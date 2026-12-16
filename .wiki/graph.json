@@ -408,13 +408,14 @@
   "docs/research/review-sentence-cues-and-speech-cleanup-f6-1.md",
   "docs/research/review-sentence-cues-and-speech-cleanup-f8-1.md",
   "docs/research/review-video-summary-f2-2.md",
-  "docs/research/review-video-summary-f6-1.md"
+  "docs/research/review-video-summary-f6-1.md",
+  "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 62,
+  "docs": 63,
   "linked": 35,
   "read": 3,
-  "orphans": 24,
+  "orphans": 25,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6
