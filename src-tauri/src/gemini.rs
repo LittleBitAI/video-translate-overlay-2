@@ -116,6 +116,31 @@ pub struct Usage {
     pub output: i64,
 }
 
+/// Vertex AI Express Mode's host. Its `AQ.`-prefixed API keys are served on
+/// publisher-model paths, not the Gemini Developer API's `v1beta/models`.
+pub const VERTEX_BASE_URL: &str = "https://aiplatform.googleapis.com";
+
+/// Whether `key` is a Vertex AI Express Mode API key (`AQ.`-prefixed).
+pub fn is_vertex_key(key: &str) -> bool {
+    key.starts_with("AQ.")
+}
+
+/// The provider URL for `model` and `tail` (such as `:generateContent`) under
+/// the API surface the key belongs to: `AQ.` keys go to Vertex AI Express
+/// Mode's `/v1/publishers/google/models/{model}{tail}`, everything else stays
+/// on the Gemini Developer API's `{base}/v1beta/models/{model}{tail}`. A
+/// non-production base URL (a test loopback fixture) keeps its host with the
+/// Vertex path, so tests never reach the real provider.
+pub fn model_url(base_url: &str, key: &str, model: &str, tail: &str) -> String {
+    let base = base_url.trim_end_matches('/');
+    if is_vertex_key(key) {
+        let host = if base == crate::GEMINI_BASE_URL { VERTEX_BASE_URL } else { base };
+        format!("{host}/v1/publishers/google/models/{model}{tail}")
+    } else {
+        format!("{base}/v1beta/models/{model}{tail}")
+    }
+}
+
 pub struct Client {
     pub base_url: String,
     pub key: String,
@@ -124,19 +149,33 @@ pub struct Client {
 
 impl Client {
     fn url(&self, tail: &str) -> String {
-        format!("{}/v1beta/models/{}{tail}", self.base_url.trim_end_matches('/'), self.model)
+        model_url(&self.base_url, &self.key, &self.model, tail)
     }
 
-    /// Checks that the key works without spending tokens (a model lookup).
+    /// Checks that the key works without spending tokens. A Gemini Developer
+    /// API key is probed with a model lookup; Vertex AI Express Mode does not
+    /// serve that lookup, so an `AQ.` key is probed with a minimal
+    /// `countTokens` request, which proves the key and the model without
+    /// generating output tokens.
     pub fn check_key(&self) -> Result<(), CheckError> {
         let unreachable = |e| {
             let detail = format!("{:?}", transport_error(e, &self.key));
             CheckError { status: 503, code: "gemini_unreachable", detail }
         };
-        let url = self.url("");
-        let mut request = Request::get(&url).header("x-goog-api-key", &self.key);
-        request.follow_redirects = false;
-        let r = http::send(request).map_err(unreachable)?;
+        let r = if is_vertex_key(&self.key) {
+            let url = self.url(":countTokens");
+            let body = json!({"contents": [{"role": "user", "parts": [{"text": "ping"}]}]}).to_string();
+            let mut request = Request::post(&url, body.as_bytes())
+                .header("x-goog-api-key", &self.key)
+                .header("Content-Type", "application/json");
+            request.follow_redirects = false;
+            http::send(request).map_err(unreachable)?
+        } else {
+            let url = self.url("");
+            let mut request = Request::get(&url).header("x-goog-api-key", &self.key);
+            request.follow_redirects = false;
+            http::send(request).map_err(unreachable)?
+        };
         if (200..300).contains(&r.status) { return Ok(()); }
         let status = r.status;
         let bytes = error_body(r, &self.key);

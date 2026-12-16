@@ -574,7 +574,7 @@ fn call_decision(base_url: &str, api_key: &str, body: &Value) -> Result<Called, 
 /// The `gemini-3.1-flash-lite` bridge: one `generateContent` call with the
 /// short Korean slice and a JSON reply of the same three fields.
 fn call_translation(base_url: &str, api_key: &str, order: &Value) -> Result<Called, CallError> {
-    let url = format!("{}/v1beta/models/{TRANSLATION_MODEL}:generateContent", base_url.trim_end_matches('/'));
+    let url = crate::gemini::model_url(base_url, api_key, TRANSLATION_MODEL, ":generateContent");
     let body = json!({
         "systemInstruction": {"parts": [{"text": TRANSLATION_SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": order.to_string()}]}],
@@ -660,6 +660,12 @@ pub fn route(base_url: &str, api_key: &str, slice: &ConceptSlice, language: Rout
     if !usable_key(api_key) {
         return Err(refused_key());
     }
+    // The Decisions API exists only on the Gemini Developer API; an `AQ.` key
+    // is a Vertex AI Express Mode key. The explanation still answers, with
+    // this diagram slot skipped at a known zero charge.
+    if crate::gemini::is_vertex_key(api_key) {
+        return Ok(Routed { class: DiagramClass::None, confidence: 0.0, translated: None, cost: Cost::default() });
+    }
     let (routed_slice, translated, mut cost) = match language {
         RoutingLanguage::DirectKorean => (slice.clone(), None, Cost::default()),
         RoutingLanguage::TranslateToEnglish => match translate_slice(base_url, api_key, slice) {
@@ -688,7 +694,9 @@ pub fn route(base_url: &str, api_key: &str, slice: &ConceptSlice, language: Rout
 
 /// Routes one explanation diagram slot with the recorded default language
 /// policy and the canonical option order. The concept and sentence are filtered
-/// to the slice limits; an empty concept is refused before any call.
+/// to the slice limits; an empty concept is refused before any call. An `AQ.`
+/// (Vertex AI Express Mode) key skips the Developer-API-only Decisions request
+/// and answers `DiagramClass::None` at a known zero charge.
 pub fn route_diagram(base_url: &str, api_key: &str, title: &str, concept: &str, sentence: &str) -> Result<Routed, RouteError> {
     let Some(slice) = concept_slice(title, concept, sentence) else {
         return Err(RouteError::Invalid { detail: "the concept wording is empty".into(), cost: Cost::default() });

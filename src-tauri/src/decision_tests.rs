@@ -536,6 +536,44 @@ fn an_empty_key_never_mangles_a_provider_or_transport_detail() {
 }
 
 #[test]
+fn an_aq_key_skips_the_developer_api_decisions_request_at_a_known_zero_cost() {
+    let aq = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ";
+    let (base, seen) = stand_in(|_, _| panic!("an AQ key must not reach the Decisions API"));
+    for language in [RoutingLanguage::DirectKorean, RoutingLanguage::TranslateToEnglish] {
+        let routed = route_diagram(&base, aq, "Attention", "가중합", "Attention is a weighted sum.").unwrap();
+        assert_eq!(routed.class, DiagramClass::None);
+        assert_eq!(routed.confidence, 0.0);
+        assert!(routed.translated.is_none());
+        assert!(!routed.cost.decision_called() && !routed.cost.translation_called());
+        assert_eq!(routed.cost.krw(), Some(0.0), "a skipped decision is a known zero, never unknown");
+        assert_eq!(routed.cost.usage(), Some(Usage { input: 0, output: 0 }));
+        let direct = route(&base, aq, &slice(), language, &OptionOrder::canonical()).unwrap();
+        assert_eq!(direct.class, DiagramClass::None);
+        assert_eq!(direct.cost.krw(), Some(0.0));
+    }
+    assert!(seen.lock().unwrap().is_empty(), "no request may leave the process for an AQ key's route");
+    // An empty concept is still refused before anything else.
+    let refused = route_diagram(&base, aq, "Attention", "  ", "sentence").unwrap_err();
+    assert!(matches!(refused, RouteError::Invalid { .. }));
+    assert_eq!(refused.cost().krw(), Some(0.0));
+
+    // The KO->EN bridge is a Gemini model as usual, so an AQ key reaches the
+    // Vertex publisher-model path with the key in the header.
+    let english = ConceptSlice { title: "One big matrix as two thin ones".into(), concept: "Low-rank projection".into(), sentence: "A low-rank projection replaces one large weight matrix with the product of two thin matrices.".into() };
+    let expected_english = english.clone();
+    let (base, seen) = stand_in(move |path, _| {
+        assert_eq!(path, format!("/v1/publishers/google/models/{TRANSLATION_MODEL}:generateContent"));
+        (200, translation_reply(&expected_english, json!({"promptTokenCount": 240, "candidatesTokenCount": 48})))
+    });
+    let (translated, spent) = translate_slice(&base, aq, &slice()).unwrap();
+    assert_eq!(translated, english);
+    assert_eq!(spent.krw(), Some(translation_cost_krw(Usage { input: 240, output: 48 })));
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].1, aq, "the AQ key travels in x-goog-api-key");
+}
+
+#[test]
 fn five_percentage_points_of_either_measure_switch_the_language_policy() {
     let scores = |accuracy, consistency| RoutingScores { accuracy, consistency };
     // Korean equal or ahead: stay direct.

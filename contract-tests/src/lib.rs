@@ -85,7 +85,10 @@
 //! # Gemini wire format (served by [`FakeGemini`])
 //!
 //! `POST {gemini_base_url}/v1beta/models/{model}:generateContent` with the key
-//! in `x-goog-api-key` (or `?key=`). The work order is the last text part in
+//! in `x-goog-api-key` (or `?key=`). A Vertex AI Express Mode key (`AQ.…`)
+//! goes to `{gemini_base_url}/v1/publishers/google/models/{model}:generateContent`
+//! (and `:streamGenerateContent`), and is probed with
+//! `POST .../{model}:countTokens`. The work order is the last text part in
 //! `contents` that is a JSON object with a `task` field:
 //!
 //! * `{"task":"glossary", …the whole transcript…}` → the reply text is
@@ -115,6 +118,8 @@ pub use serde_json;
 
 /// A Gemini key shaped like a real one; its last four characters are `WXYZ`.
 pub const KEY: &str = "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4OWXYZ";
+/// A Vertex AI Express Mode key shaped like a real one; its last four characters are `Q7VX`.
+pub const AQ_KEY: &str = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ7VX";
 pub const MODEL: &str = "gemini-3.1-flash-lite";
 pub const STAGES: [&str; 4] = ["downloading", "writing", "translating", "ready"];
 pub const APP: &str = "app";
@@ -738,6 +743,12 @@ fn gemini_reply(req: &HttpRequest, opts: GeminiOptions, log: &Mutex<Vec<GeminiCa
     };
     let streaming = path.contains(":streamGenerateContent");
     let decisions = path.contains("/v1beta/decisions");
+    // A Vertex AI Express Mode key probe: no output tokens, only the key and
+    // model check.
+    if req.method == "POST" && path.contains(":countTokens") {
+        log.lock().unwrap().push(call);
+        return HttpResponse::json(200, &json!({"totalTokens": 3}));
+    }
     if req.method != "POST" || !(path.contains(":generateContent") || streaming || decisions) {
         log.lock().unwrap().push(call);
         let name = format!("models/{}", model.unwrap_or_else(|| MODEL.into()));

@@ -26,9 +26,14 @@ fn new_app(gemini: GeminiOptions) -> App {
 
 /// A ready video on `app`, its key, and the subtitles P8 serves for it.
 fn ready(app: &mut App) -> (String, Value) {
+    ready_keyed(app, KEY)
+}
+
+/// [`ready`] with the given Gemini key saved as the device key.
+fn ready_keyed(app: &mut App, key: &str) -> (String, Value) {
     let url = app.media.serve("/talks/42.wav", "audio/wav", speech_wav(15_000, &regular_spans(7, 500, 2_000, 1_500)));
     app.launch();
-    app.set_key(KEY);
+    app.set_key(key);
     let seen = app.run_job(TALK, Some(&url), TITLE, 15_000);
     let key = seen[0]["video_key"].as_str().expect("video_key").to_string();
     let subs = app.subtitles(TALK, &key);
@@ -556,6 +561,41 @@ fn deleting_during_the_call_drops_the_answer_and_recreation_starts_empty() {
     let job = app.job(TALK).body;
     assert!(job.get("explanation_cost_krw").is_none(), "the replacement video inherited an explanation attempt: {job}");
     assert_eq!(get(&mut app, &id).status, 404);
+}
+
+#[test]
+fn vertex_aq_keys_explain_on_publisher_endpoints_without_the_decisions_api() {
+    let mut app = new_app(GeminiOptions::default());
+    let (key, subs) = ready_keyed(&mut app, AQ_KEY);
+    let digest = subs["subtitle_version_digest"].as_str().expect("digest").to_string();
+    let korean = subs["cues"][3]["text_ko"].as_str().unwrap();
+    let (start, end) = range(korean, 0, 2);
+
+    let made = create(&mut app, &key, &digest, 3, start, end, "aq-initial");
+    assert_eq!(made.status, 200, "{made:?}");
+    // The Developer API's Decisions endpoint is skipped at a known zero charge,
+    // so the diagram slots are skipped and the prose answer is stored.
+    let blocks = made.body["turns"][0]["blocks"]["blocks"].as_array().unwrap();
+    assert!(!blocks.is_empty(), "{made:?}");
+    assert!(blocks.iter().all(|b| b["kind"] == "prose"), "{blocks:?}");
+    let attempt = &made.body["attempts"][0];
+    assert_eq!(attempt["state"], "succeeded", "{attempt}");
+    assert!(attempt["input_amount"].as_i64().unwrap() > 0, "{attempt}");
+    assert!(attempt["cost_krw"].as_f64().unwrap() > 0.0, "{attempt}");
+
+    let calls = explanation_calls(&app);
+    assert!(!calls.is_empty());
+    for call in &calls {
+        assert!(!call.path.contains("/v1beta/"), "an AQ key reached the Developer API: {}", call.path);
+        assert_eq!(call.api_key.as_deref(), Some(AQ_KEY));
+    }
+    let stream = calls.iter().find(|c| c.path.contains(":streamGenerateContent")).expect("no streamed explanation");
+    assert_eq!(stream.model.as_deref(), Some(MODEL_38));
+    assert_eq!(stream.path, format!("/v1/publishers/google/models/{MODEL_38}:streamGenerateContent?alt=sse"));
+    assert!(!app.gemini.calls().iter().any(|c| c.path.contains("/v1beta/decisions")), "the Decisions API was called for an AQ key");
+    assert!(!app.gemini.calls().iter().any(|c| matches!(c.task.as_deref(), Some("make_diagram") | Some("make_visual"))));
+    assert!(!contains(&app.logs(), AQ_KEY.as_bytes()), "the AQ key reached stdout/stderr");
+    assert!(app.data_files_containing(AQ_KEY.as_bytes()).is_empty(), "the AQ key is in the data folder");
 }
 
 #[test]

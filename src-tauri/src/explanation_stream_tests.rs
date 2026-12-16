@@ -25,6 +25,8 @@ pub(crate) struct Call {
     pub task: Option<String>,
     pub system: String,
     pub model: Option<String>,
+    /// The `x-goog-api-key` header the request carried, if any.
+    pub api_key: Option<String>,
 }
 
 pub(crate) struct Reply {
@@ -60,14 +62,18 @@ pub(crate) fn local_provider(handler: impl Fn(Call) -> Reply + Send + Sync + 'st
                 continue;
             }
             let path = request_line.split_whitespace().nth(1).unwrap_or("").to_string();
-            let mut len = 0usize;
+            let (mut len, mut api_key) = (0usize, None);
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
                     break;
                 }
-                if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                let lower = line.to_ascii_lowercase();
+                if let Some(n) = lower.strip_prefix("content-length:") {
                     len = n.trim().parse().unwrap_or(0);
+                }
+                if lower.starts_with("x-goog-api-key:") {
+                    api_key = line.split_once(':').map(|(_, v)| v.trim().to_string());
                 }
             }
             let mut raw = vec![0u8; len];
@@ -84,7 +90,7 @@ pub(crate) fn local_provider(handler: impl Fn(Call) -> Reply + Send + Sync + 'st
                 body["input"].as_str().and_then(|t| serde_json::from_str::<Value>(t).ok())
             });
             let task = order.as_ref().and_then(|o| o["task"].as_str()).map(str::to_string);
-            let call = Call { path: path.clone(), body, order, task, system, model };
+            let call = Call { path: path.clone(), body, order, task, system, model, api_key };
             let reply = handler(call);
             let length = reply.declared_length.unwrap_or(reply.body.len());
             let head = format!(

@@ -191,6 +191,8 @@ mod stand_in {
         r.read_exact(&mut body)?;
         let (status, kind, bytes) = if path == "/lecture.wav" {
             ("200 OK", "audio/wav", wav())
+        } else if method == "POST" && path.contains(":countTokens") {
+            ("200 OK", "application/json", json!({"totalTokens": 3}).to_string().into_bytes())
         } else if method == "POST" && path.ends_with(":generateContent") {
             if matches!(order(&body)["task"].as_str(), Some("summary" | "playlist_discovery")) { std::thread::sleep(SUMMARY_TAKES); }
             ("200 OK", "application/json", reply(&body).to_string().into_bytes())

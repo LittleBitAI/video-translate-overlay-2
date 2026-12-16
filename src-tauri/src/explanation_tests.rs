@@ -420,3 +420,87 @@ fn the_prompt_resource_is_the_supplied_prompt() {
     assert!(DIAGRAM_SYSTEM.contains("Plot:"));
     assert!(VISUAL_SYSTEM.contains("function update"));
 }
+
+#[test]
+fn aq_keys_stream_and_generate_on_vertex_publisher_paths_without_the_decisions_api() {
+    use crate::explanation::stream_tests::{diagram_block, local_provider, sse_from_text, standard_reply, Call, Reply};
+    use std::sync::{Arc, Mutex};
+
+    let passage = Passage {
+        selected_text: "가중합".into(),
+        source_sentence: "Attention is a weighted sum.".into(),
+        before: vec!["Each token builds a query, a key and a value.".into()],
+        after: vec!["The model keeps a value vector.".into()],
+        terms: vec![],
+    };
+    let order = json!({"task": "explain", "title": "Attention", "passage": passage_json(&passage)});
+    let aq = "AQ.Ab8RN6Lio6fXQ9Vn-7bC2dE4fG6hJ8kL0mN2pQ";
+    let rates = rates_now();
+
+    let record: Arc<Mutex<Vec<Call>>> = Arc::default();
+    let log = record.clone();
+    let base = local_provider(move |call: Call| {
+        log.lock().unwrap().push(call.clone());
+        if call.path.contains(":streamGenerateContent") {
+            let text = json!({"version":1,"blocks":[
+                {"kind":"prose","text":"선택한 표현은 가중합입니다."},
+                {"kind":"diagram_slot","id":"d1","caption":"단계 그림","concept":"단계 흐름","sentence":"입력이 단계를 지나 출력이 됩니다."}
+            ]}).to_string();
+            return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
+        }
+        if call.path.contains(":generateContent") {
+            let block = diagram_block(call.order.as_ref().unwrap_or(&Value::Null));
+            return Reply::json(&json!({
+                "candidates": [{"content": {"role": "model", "parts": [{"text": block.to_string()}]}}],
+                "usageMetadata": {"promptTokenCount": 800, "candidatesTokenCount": 120, "thoughtsTokenCount": 30}
+            }));
+        }
+        Reply::status(404, &json!({"error": {"message": "unexpected endpoint"}}))
+    });
+    let result = run_stream(&base, aq, &order, "Attention", &passage, rates, None);
+    let envelope = result.outcome.expect("the AQ streamed explanation");
+    let calls = record.lock().unwrap().clone();
+    let stream = calls.iter().find(|c| c.path.contains(":streamGenerateContent")).expect("no stream call");
+    assert_eq!(stream.path, format!("/v1/publishers/google/models/{MODEL}:streamGenerateContent?alt=sse"));
+    assert_eq!(stream.api_key.as_deref(), Some(aq));
+    assert!(
+        !calls.iter().any(|c| c.path.contains("/v1beta/")),
+        "an AQ key reached the Developer API: {:?}",
+        calls.iter().map(|c| &c.path).collect::<Vec<_>>()
+    );
+    // The slot was skipped at a known zero charge: the stream is the only
+    // metered call and no targeted generation was dispatched.
+    let blocks = envelope["blocks"].as_array().unwrap();
+    assert!(blocks.iter().all(|b| b["kind"] == "prose"), "{envelope}");
+    assert!(calls.iter().all(|c| !c.path.contains(":generateContent")), "a skipped slot was generated: {:?}", calls.iter().map(|c| &c.path).collect::<Vec<_>>());
+    assert_eq!(result.usage, Some(Usage { input: 1200, output: 220 }));
+    let expected = cost_krw(Usage { input: 1200, output: 220 }, rates);
+    assert!((result.cost.unwrap() - expected).abs() < 1e-6, "{:?} vs {expected}", result.cost);
+
+    // The targeted generation sub-call also goes to the Vertex publisher-model
+    // path with the key in x-goog-api-key.
+    let (value, usage) = call_generation(&base, aq, DIAGRAM_SYSTEM, &json!({"task": "make_diagram", "layout": "flow"}), MAX_DIAGRAM_OUTPUT_TOKENS)
+        .unwrap_or_else(|_| panic!("the AQ targeted generation failed"));
+    assert!(value.is_some());
+    assert_eq!(usage, Some(Usage { input: 800, output: 150 }));
+    let calls = record.lock().unwrap().clone();
+    let generation = calls.iter().find(|c| c.path.contains(":generateContent")).expect("no targeted generation");
+    assert_eq!(generation.path, format!("/v1/publishers/google/models/{MODEL}:generateContent"));
+    assert_eq!(generation.api_key.as_deref(), Some(aq));
+
+    // An AIza key keeps the Developer API paths, including the Decisions API.
+    let record: Arc<Mutex<Vec<Call>>> = Arc::default();
+    let log = record.clone();
+    let base = local_provider(move |call: Call| {
+        log.lock().unwrap().push(call.clone());
+        standard_reply(&call)
+    });
+    let key = "AIzaSyD-test-key-0123";
+    let result = run_stream(&base, key, &order, "Attention", &passage, rates, None);
+    assert!(result.outcome.is_ok());
+    let calls = record.lock().unwrap().clone();
+    assert!(calls.iter().any(|c| c.path == format!("/v1beta/models/{MODEL}:streamGenerateContent?alt=sse")));
+    assert!(calls.iter().any(|c| c.path == "/v1beta/decisions"));
+    assert!(calls.iter().all(|c| !c.path.contains("/v1/")), "{:?}", calls.iter().map(|c| &c.path).collect::<Vec<_>>());
+    assert!(calls.iter().all(|c| c.api_key.as_deref() == Some(key)));
+}
