@@ -105,6 +105,11 @@
   },
   {
    "a": "docs/design/subtitle-explainer.md",
+   "b": "docs/evidence/subtitle-explainer/decision-routing/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/design/subtitle-explainer.md",
    "b": "docs/evidence/subtitle-explainer/receipts.md",
    "kind": "link"
   },
@@ -230,7 +235,17 @@
   },
   {
    "a": "docs/evidence/subtitle-explainer/README.md",
+   "b": "docs/evidence/subtitle-explainer/decision-routing/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/subtitle-explainer/README.md",
    "b": "docs/evidence/subtitle-explainer/receipts.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/evidence/subtitle-explainer/decision-routing/README.md",
+   "b": "docs/design/subtitle-explainer.md",
    "kind": "link"
   },
   {
@@ -418,8 +433,8 @@
   "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 64,
-  "linked": 35,
+  "docs": 65,
+  "linked": 36,
   "read": 3,
   "orphans": 26,
   "pages": 7,

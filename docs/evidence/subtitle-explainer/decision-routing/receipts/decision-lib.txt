@@ -1,0 +1,56 @@
+   Compiling video-translate-overlay v0.1.11 (C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\src-tauri)
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:24:11
+   |
+24 |     #[cfg(desktop)]
+   |           ^^^^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition name: `desktop`
+  --> src-tauri\src\screens.rs:13:15
+   |
+13 |         #[cfg(desktop)]
+   |               ^^^^^^^
+   |
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(desktop)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(desktop)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: `video-translate-overlay` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.18s
+     Running unittests src\lib.rs (target\debug\deps\vto-2c80ba51825d60d0.exe)
+
+running 19 tests
+test decision::live_tests::live_decision_routing_benchmark ... ignored, live provider benchmark: spends the shared US$5 allowance and needs the device Gemini key
+test decision::live_tests::the_ledger_lock_excludes_a_second_live_check ... ok
+test decision::tests::an_empty_key_never_mangles_a_provider_or_transport_detail ... ok
+test decision::tests::a_blank_or_control_character_key_is_refused_before_any_request ... ok
+test decision::live_tests::a_reservation_that_would_pass_a_cap_is_refused_before_anything_is_reserved ... ok
+test decision::tests::five_percentage_points_of_either_measure_switch_the_language_policy ... ok
+test decision::tests::krw_is_exact_for_both_models_and_unknown_when_a_dispatched_call_reported_no_usage ... ok
+test decision::tests::the_answer_key_maps_through_the_order_that_was_sent ... ok
+test decision::tests::the_benchmark_concepts_cover_all_seven_classes_and_name_the_six_required_concepts ... ok
+test decision::live_tests::a_settlement_that_passes_a_cap_is_recorded_before_the_run_fails ... ok
+test decision::tests::the_concept_slice_keeps_only_a_filtered_title_concept_and_sentence ... ok
+test decision::tests::the_permuted_order_moves_every_class_and_keeps_the_same_criteria ... ok
+test decision::tests::the_request_asks_one_choice_with_literal_criteria_over_a_minimal_slice ... ok
+test decision::tests::usage_is_read_exactly_and_a_missing_report_is_unknown_never_free ... ok
+test decision::tests::the_recorded_benchmark_selected_the_default_language_mode ... ok
+test decision::tests::a_local_stand_in_answers_the_choice_in_both_orders_and_the_bridge_is_metered ... ok
+test decision::tests::an_unusable_reply_is_refused_with_its_charge_and_omitted_usage_stays_unknown ... ok
+test decision::tests::a_failure_after_the_bridge_keeps_both_charges ... ok
+test decision::tests::provider_failures_keep_their_class_and_never_echo_the_key ... ok
+
+test result: ok. 18 passed; 0 failed; 1 ignored; 0 measured; 385 filtered out; finished in 0.05s
+

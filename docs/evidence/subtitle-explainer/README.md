@@ -63,6 +63,9 @@ reported usage:
 - remaining: 4.989023 USD of the shared 5 USD authorization
 
 The ledger is carried into the dependent explanation tasks and is not reset.
+The diagram calls and the [decision-routing benchmark](decision-routing/README.md)
+also settled in it: after that benchmark the shared ledger stands at
+0.0419482 USD settled and 4.9580518 USD remaining, with no reservation held.
 
 ## Limits of this evidence
 

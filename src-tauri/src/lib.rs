@@ -15,6 +15,7 @@ pub mod bridge;
 pub mod commands;
 pub mod companion;
 pub mod db;
+pub mod decision;
 // MPEG-TS everywhere; every other format off Windows.
 mod decode;
 pub mod explanation;

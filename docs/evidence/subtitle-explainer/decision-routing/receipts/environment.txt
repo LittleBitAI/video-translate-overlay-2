@@ -1,0 +1,9 @@
+UTC start: 2026-12-16T11:34:51Z
+UTC end:   2026-12-16T11:35:01Z
+OS: Microsoft Windows NT 10.0.26200.0
+rustc: rustc 1.98.1 (48a229cea 2026-09-01)
+cargo: cargo 1.98.1 (797e8a9bc 2026-08-05)
+node: v24.18.0
+command: cargo test --locked -p video-translate-overlay --lib decision --jobs 2
+exit code: 0
+head: 5e3708fe22f3ea28d8be5dbef111dd11b672db58
