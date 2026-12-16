@@ -10,6 +10,9 @@ import xml.etree.ElementTree as ET
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 FOLDER = HERE.relative_to(ROOT).as_posix()
+SOURCE_PATHS = (
+    ".", f":(exclude){FOLDER}", ":(exclude).wiki/corpus.json", ":(exclude).wiki/graph.json",
+)
 SHOTS = {
     f"{size}-{mode}.png"
     for size in ("1280x720", "1920x1080", "384x854")
@@ -25,6 +28,12 @@ def git(*args):
 
 
 class LayoutEvidence(unittest.TestCase):
+    def test_only_evidence_and_generated_wiki_indexes_are_exempt(self):
+        included = set(git("ls-files", "--", *SOURCE_PATHS).splitlines())
+        for path in git("ls-files").splitlines():
+            exempt = path.startswith(FOLDER + "/") or path in {".wiki/corpus.json", ".wiki/graph.json"}
+            self.assertEqual(path in included, not exempt, path)
+
     def test_review_can_read_all_required_outputs_at_the_tested_sources(self):
         required = SHOTS | {"receipt.json", "offline.json", "ui.xml", "ui.log", "build.log"}
         tracked = git("ls-tree", "-r", "--name-only", "HEAD", "--", FOLDER).splitlines()
@@ -34,7 +43,7 @@ class LayoutEvidence(unittest.TestCase):
         offline = json.loads((HERE / "offline.json").read_bytes())
         head = run["head"]
         self.assertRegex(head, r"^[a-f0-9]{40}$")
-        self.assertEqual(git("diff", "--name-only", head, "HEAD", "--", ".", f":(exclude){FOLDER}"), "")
+        self.assertEqual(git("diff", "--name-only", head, "HEAD", "--", *SOURCE_PATHS), "")
         for revision in (run["core_head"], run["screen_head"], offline["head"]):
             self.assertEqual(revision, head)
         self.assertEqual(run["inputs"], git("ls-tree", "HEAD", "src", "src-tauri", "tests", "scripts",

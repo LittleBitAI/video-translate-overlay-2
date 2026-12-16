@@ -1,10 +1,12 @@
 # Library and Settings review evidence
 
 The application, tests and collector ran at `a0885ebed60a4838df38e785103ee86ad48dc721`.
-This directory is the only addition since that run. From the repository root,
-`python docs/verification/library-settings/check.py -v` compares the two Git
-trees outside this directory and checks that the reviewed commit contains
-the logs, results and screenshots. It verifies their measurements and hashes.
+From the repository root, `python docs/verification/library-settings/check.py -v`
+compares that commit with the reviewed commit. It excludes only this evidence
+directory and the two indexes refreshed during merge maintenance,
+`.wiki/corpus.json` and `.wiki/graph.json`. Changes to any other tracked file
+invalidate the comparison. The audit also checks that the reviewed commit
+contains the logs, results and screenshots and verifies their measurements and hashes.
 The review handoff reports the separate rerun at the pushed commit.
 
 ## What ran
