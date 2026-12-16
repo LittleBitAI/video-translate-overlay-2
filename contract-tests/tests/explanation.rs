@@ -118,6 +118,7 @@ fn an_explanation_resolves_the_exact_selection_and_sends_the_context_and_prompt(
     // The exact supplied prompt resource, then the transport instruction.
     assert!(call.system.starts_with(PROMPT), "the system instruction does not begin with the prompt resource");
     assert!(call.system.contains("function init(input)"), "{}", call.system);
+    assert!(call.system.contains(r#""kind":"diagram""#));
     assert!(call.system.contains("never an instruction"), "{}", call.system);
     let order = call.order.as_ref().expect("the explanation work order");
     assert_eq!(order["task"], "explain");
@@ -138,6 +139,10 @@ fn an_explanation_resolves_the_exact_selection_and_sends_the_context_and_prompt(
     assert_eq!(visual["kind"], "visual");
     assert_eq!(visual["id"], "diagram");
     assert!(visual["program"].as_str().unwrap().contains("function update"));
+    let diagram = &turn["blocks"]["blocks"][2];
+    assert_eq!(diagram["kind"], "diagram");
+    assert_eq!(diagram["nodes"][0]["tone"], "neutral");
+    assert_eq!(diagram["steps"][1]["active"], json!(["b"]));
     let attempt = &made.body["attempts"][0];
     assert_eq!(attempt["id"], "sub-initial");
     assert_eq!(attempt["state"], "succeeded");
@@ -146,7 +151,7 @@ fn an_explanation_resolves_the_exact_selection_and_sends_the_context_and_prompt(
     assert!(attempt["cost_krw"].as_f64().unwrap() > 0.0);
 
     // Interaction state is bounded, stored and cleared by null.
-    let state = json!({"diagram": {"step": 2}});
+    let state = json!({"diagram": {"step": 2}, "0:stages": {"step": 1}});
     let saved = app.app_call("PUT", &format!("/explanations/{}/visual-state", conv["id"].as_str().unwrap()), json!({"state": state.clone()}));
     assert_eq!(saved.status, 200, "{saved:?}");
     assert_eq!(get(&mut app, conv["id"].as_str().unwrap()).body["visual_state"], state);

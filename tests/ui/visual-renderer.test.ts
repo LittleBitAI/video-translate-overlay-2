@@ -80,6 +80,25 @@ test('diagrams wrap Korean, escape labels and restore bounded step overrides', a
   await wait(() => expect(textOf(open!.target)).toContain('준비'));
 });
 
+test('flow arrows fit between layers and labels keep separate line boxes', async () => {
+  const nodes = ['a','b','c'].map(id => ({ id, label: '정규화된 가중치 (소프트맥스)', tone: 'primary' as const }));
+  const edges = [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }];
+  open = mountAnswer([{ kind: 'diagram', id: 'flow', caption: '가중치', layout: 'flow', nodes, edges }]);
+  const root = open.target;
+  root.style.width = '400px';
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map(r => r.getBoundingClientRect());
+    expect(boxes[1].left).toBeGreaterThan(boxes[0].right);
+    expect(boxes[2].left).toBeGreaterThan(boxes[1].right);
+  });
+  expect($$(root, 'path')).toHaveLength(4);
+  for (const group of $$(root, 'g')) {
+    const lines = $$(group, 'text').map(t => t.getBoundingClientRect());
+    expect(lines.length).toBeGreaterThan(1);
+    lines.slice(1).forEach((line,i) => expect(line.top).toBeGreaterThanOrEqual(lines[i].bottom));
+  }
+});
+
 test('a prose-only answer renders trusted text and starts no visual worker', () => {
   const Base = globalThis.Worker;
   let created = 0;

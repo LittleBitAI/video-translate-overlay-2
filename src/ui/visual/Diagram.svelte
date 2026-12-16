@@ -39,10 +39,10 @@
             fill={item.active ? item.color : '#1d242e'} fill-opacity={item.active ? 0.18 : 1}
             stroke={item.color} stroke-width={item.active ? 2 : 1.2} />
           {#each item.lines as line, j}
-            <text y={22 + j * 18} fill={item.color === '#ffd24a' ? item.color : item.active ? '#f2f4f7' : '#c5cdd9'}>{line}</text>
+            <text y={23 + j * 21} fill={item.color === '#ffd24a' ? item.color : item.active ? '#f2f4f7' : '#c5cdd9'}>{line}</text>
           {/each}
           {#each item.values as value, j}
-            <text class="value" y={22 + (item.lines.length + j) * 18}>{value}</text>
+            <text class="value" y={23 + (item.lines.length + j) * 21}>{value}</text>
           {/each}
           {#if block.layout === 'bars'}
             <rect x={10-item.w/2} y={item.h-16} width={item.w-20} height="7" rx="3.5" fill="#10141a" />

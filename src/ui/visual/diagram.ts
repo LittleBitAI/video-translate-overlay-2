@@ -56,7 +56,7 @@ export function layout(block: DiagramBlock, index: number, available: number, fo
     const values = value === undefined ? [] : wrap(String(value), w - 20, ctx);
     const active = step?.active.includes(n.id) ?? false;
     const color = n.tone === 'accent' ? '#ffd24a' : active || n.tone === 'primary' ? '#4f8cff' : '#8995a8';
-    return { x: 0, y: 0, w, h: 16 + 18 * (lines.length + values.length) + (bars ? 14 : 0),
+    return { x: 0, y: 0, w, h: 16 + 21 * (lines.length + values.length) + (bars ? 14 : 0),
       lines, values, active, color, fraction: bars ? Number(value) / scale : 0 };
   });
   const stack = (row: number[]) => row.reduce((h, i) => h + items[i].h + 12, -12);
@@ -86,9 +86,11 @@ export function layout(block: DiagramBlock, index: number, available: number, fo
   for (const e of links) {
     const a = items[e.a], b = items[e.b];
     const color = b.color;
+    const incoming = links.filter(l => l.b === e.b);
+    const port = (incoming.indexOf(e) + 1) / (incoming.length + 1) - 0.5;
     const y1 = a.y + a.h;
     if (horizontal) {
-      const x = b.x - b.w / 2, y = b.y + b.h / 2;
+      const x = b.x - b.w / 2, y = b.y + b.h * (0.5 + port);
       routes.push({ color, x, y, d: `M${a.x + a.w / 2} ${a.y + a.h / 2} L${x - 7} ${y}`, arrow: `M${x} ${y}l-8 -4v8Z` });
       continue;
     }
@@ -96,10 +98,11 @@ export function layout(block: DiagramBlock, index: number, available: number, fo
     const y = y1 + (lane < 0 ? 14 : 24 + lane * 20);
     const skip = skips.indexOf(e);
     const via = skip < 0 ? '' : `H${width - gutter + skip * 12} V${b.y - 12}`;
-    const x = skip < 0 ? (a.x + b.x) / 2 : (a.x + width - gutter) / 2;
+    const target = b.x + port * b.w;
+    const x = skip < 0 ? (a.x + target) / 2 : (a.x + width - gutter) / 2;
     const half = e.label ? ctx.measureText(e.label).width / 2 + 8 : 0;
     routes.push({ color, label: e.label, x: Math.max(half, Math.min(width - half, x)), y,
-      d: `M${a.x} ${y1} V${y} ${via} H${b.x} V${b.y - 7}`, arrow: `M${b.x} ${b.y}l-4 -8h8Z` });
+      d: `M${a.x} ${y1} V${y} ${via} H${target} V${b.y - 7}`, arrow: `M${target} ${b.y}l-4 -8h8Z` });
   }
   return { width, height, items, routes, step };
 }
