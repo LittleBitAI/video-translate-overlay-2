@@ -1,0 +1,120 @@
+{
+  "name": "browser",
+  "engine": "149.0.7827.55",
+  "binary": "7b57da8ab36abd43abd7f3843e4792d534b9eedf7664d99e9cdca1143fc6d388",
+  "build": "2200a538c67d6b17226538a8d72da0686a691d72",
+  "checks": [
+    {
+      "label": "history-headings",
+      "headings": [
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ],
+      "chip": "0:00 · 원문",
+      "quote": "“저장된 어텐션 자막입니다.”"
+    },
+    {
+      "label": "detail-heading",
+      "heading": "저장된 설명의 주제",
+      "chip": "0:00 · 원문",
+      "quote": "“저장된 어텐션 자막입니다.” 0:00"
+    },
+    {
+      "label": "tabs-keep-stored-conversation"
+    },
+    {
+      "label": "stream-not-aborted",
+      "titleMs": 1797497490840,
+      "liveBefore": "선택한 표현은",
+      "liveMid": "선택한 표현은",
+      "stillLive": 1
+    },
+    {
+      "label": "history-after-stream",
+      "headings": [
+        "어텐션의 가중합",
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ]
+    },
+    {
+      "label": "zoom",
+      "before": {
+        "stageRects": 1,
+        "windowWidth": 1440,
+        "railWidth": 456,
+        "columnWidth": 455,
+        "centered": 0.5,
+        "zoomLabel": "확대",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "zoomed": {
+        "stageRects": 0,
+        "windowWidth": 1440,
+        "railWidth": 1425,
+        "columnWidth": 920,
+        "centered": 0,
+        "zoomLabel": "축소",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "restored": {
+        "stageRects": 1,
+        "windowWidth": 1440,
+        "railWidth": 456,
+        "columnWidth": 455,
+        "centered": 0.5,
+        "zoomLabel": "확대",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "childrenBefore": null,
+      "childrenZoomed": null,
+      "childrenRestored": null
+    },
+    {
+      "label": "delete",
+      "confirmText": "이 설명을 지울까요?",
+      "deleted": "2e854ab6efb30d86cd4058dfd3ac04eb",
+      "afterDelete": [
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ],
+      "rows": {
+        "conversations": 2,
+        "turns": 0,
+        "artifacts": 0,
+        "states": 0,
+        "attempts": 3,
+        "retained": [
+          {
+            "conversation_id": null,
+            "error": "explanation_deleted",
+            "state": "succeeded",
+            "cost_krw": 2.5012499999999998
+          }
+        ]
+      },
+      "costBefore": 7.101249999999999,
+      "costAfter": 7.101249999999999
+    },
+    {
+      "label": "no-console-or-ipc-errors",
+      "consoleErrors": 0
+    },
+    {
+      "label": "app-log",
+      "lines": 3,
+      "errors": 0,
+      "sample": [
+        "[2026-12-17 8:51:26.9196217 +00:00:00] [vto] diagnostics initialized",
+        "[2026-12-17 8:51:26.9220619 +00:00:00] [vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:52125",
+        "[2026-12-17 8:51:27.4287194 +00:00:00] [vto] serving http://127.0.0.1:18688/ from C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\dist"
+      ]
+    }
+  ]
+}

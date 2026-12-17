@@ -43,7 +43,7 @@ export const inApp = (): boolean => !!invoke();
 
 const UNREACHABLE: Reply = { status: 0, body: { error: 'unreachable', message: '앱에 닿지 않습니다. 잠시 뒤에 다시 해 주세요.' } };
 
-const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation', 'tokenize_subtitle', 'video_explanations', 'get_explanation', 'create_explanation_turn', 'save_explanation_visual_state']);
+const LIBRARY_COMMANDS = new Set(['browser_open', 'get_browser', 'get_library', 'library_action', 'create_job', 'get_job', 'get_subtitles', 'video_summary', 'playlist_recommendation', 'tokenize_subtitle', 'video_explanations', 'get_explanation', 'delete_explanation', 'create_explanation_turn', 'save_explanation_visual_state']);
 let accountGeneration: number | undefined;
 let accountEpoch = 0;
 window.addEventListener('vto-account-changed', () => { accountGeneration = undefined; accountEpoch++; });
@@ -113,6 +113,7 @@ function routeFor(method: string, path: string, body?: Record<string, unknown>):
     : summary && (method === 'GET' || method === 'POST') ? 'video_summary'
     : explanations && (method === 'GET' || method === 'POST') ? 'video_explanations'
     : conversation && method === 'GET' ? 'get_explanation'
+    : conversation && method === 'DELETE' ? 'delete_explanation'
     : turns && method === 'POST' ? 'create_explanation_turn'
     : visual && method === 'PUT' ? 'save_explanation_visual_state'
     : COMMANDS[`${method} ${path}`];

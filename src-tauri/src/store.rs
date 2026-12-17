@@ -118,7 +118,9 @@ CREATE TABLE IF NOT EXISTS explanation_conversation (
   after_json TEXT NOT NULL,
   terms_json TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  -- The first answer's generated topic title, NULL for conversations made before it existed or without one.
+  topic_title TEXT
 );
 CREATE INDEX IF NOT EXISTS explanation_conversation_by_video ON explanation_conversation(video_key, created_at);
 CREATE TABLE IF NOT EXISTS explanation_turn (
@@ -273,6 +275,7 @@ pub(crate) fn add_columns(db: &Db) -> R<()> {
         ("summary", "video_entry", "video_entry TEXT"),
         ("explanation_conversation", "requested_start_utf16", "requested_start_utf16 INTEGER"),
         ("explanation_conversation", "requested_end_utf16", "requested_end_utf16 INTEGER"),
+        ("explanation_conversation", "topic_title", "topic_title TEXT"),
     ] {
         let have = db.query_one(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name=?"), p![name])?.is_some();
         if !have {

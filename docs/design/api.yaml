@@ -639,7 +639,7 @@
         "operationId": "P23-get",
         "summary": "List the current video entry's subtitle-explanation conversations, newest first, without a model call. Local app screens only; site capabilities stay P6-P8. Also removes conversations of a replaced video row.",
         "responses": {
-          "200": {"description": "{video_key, conversations: [{id, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, created_at, updated_at, turns, cost_krw}]}, newest first, at most 200; empty when the video has no entry yet"},
+          "200": {"description": "{video_key, conversations: [{id, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, topic_title, created_at, updated_at, turns, cost_krw}]}, newest first, at most 200; empty when the video has no entry yet. topic_title is the first answer's generated title, or null for a conversation made without one"},
           "410": {"description": "video_deleted"}
         }
       },
@@ -672,9 +672,18 @@
         "operationId": "P24",
         "summary": "Read one stored explanation conversation, its ordered turns, artifacts, bounded visual state, every attempt (including failed and invalid ones, with their usage and cost) and its known cost. Reading or reopening invokes no model. Local app screens only.",
         "responses": {
-          "200": {"description": "{conversation: {id, video_key, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, title, source_sentence, before, after, terms, created_at, updated_at}, turns: [{seq, question, blocks, attempt_id, created_at}], attempts: [{id, kind, subtitle_version_digest, state, error, message, input_amount, output_amount, cost_krw, model, created_at, updated_at}], visual_state, cost_krw, reused, account_generation}"},
+          "200": {"description": "{conversation: {id, video_key, subtitle_version_digest, cue_seq, start_utf16, end_utf16, selected_text, topic_title, title, source_sentence, before, after, terms, created_at, updated_at}, turns: [{seq, question, blocks, attempt_id, created_at}], attempts: [{id, kind, subtitle_version_digest, state, error, message, input_amount, output_amount, cost_krw, model, created_at, updated_at}], visual_state, cost_krw, reused, account_generation}. topic_title is the first answer's generated title (null without one); title stays the video's own title"},
           "404": {"description": "no_conversation"},
           "410": {"description": "video_deleted when an unfinished attempt or the conversation itself was removed by a deletion that is still marked"}
+        }
+      },
+      "delete": {
+        "operationId": "P29",
+        "summary": "Delete one explanation conversation: its turns, visual artifacts and saved visual state go with the conversation row. Its paid attempts stay as minimal billing records (id, usage, cost, model and applied rates, with no conversation or message content) so the video's cost stays accurate. Local app screens only: the site overlay and the companion have no permission.",
+        "responses": {
+          "200": {"description": "{conversation_id, deleted: true, account_generation}"},
+          "404": {"description": "no_conversation: unknown or already deleted conversation id"},
+          "409": {"description": "account_changed"}
         }
       }
     },

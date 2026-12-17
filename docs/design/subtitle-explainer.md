@@ -56,6 +56,7 @@ The reader receives these events in order on an optional stream channel
 
 | Event | Meaning |
 | --- | --- |
+| `title` | the first answer's `topic_title`, once its JSON string closes; a follow-up streams none |
 | `prose_delta` | append this text to the prose block numbered `block` (zero-based within the turn) |
 | `prose_replace` | replace the `block`-numbered prose block's text (a decoding correction) |
 | `prose_end` | the `block`-numbered prose block closed; the next prose event starts a new block |
@@ -116,6 +117,7 @@ refused before any library read or model call.
 | P24 | GET | `/explanations/{conversation_id}` | `get_explanation` | Read one conversation; no model call |
 | P25 | POST | `/explanations/{conversation_id}/turns` | `create_explanation_turn` | Ask one contextual follow-up |
 | P26 | PUT | `/explanations/{conversation_id}/visual-state` | `save_explanation_visual_state` | Store bounded reader/visual interaction state |
+| P29 | DELETE | `/explanations/{conversation_id}` | `delete_explanation` | Delete one conversation and its content; keep its paid attempts |
 
 `account_generation` is accepted by every native command like the other
 library commands; a changed account generation is refused and a reply that
@@ -146,6 +148,7 @@ call or supply the passage.
   "subtitle_version_digest": "<64 lowercase hex>",
   "cue_seq": 3, "start_utf16": 0, "end_utf16": 5,
   "selected_text": "한국어 번",
+  "topic_title": "어텐션의 가중합",
   "created_at": "<ISO-8601 UTC>", "updated_at": "<ISO-8601 UTC>",
   "turns": 2, "cost_krw": 6.8675625
 }]}
@@ -155,6 +158,8 @@ Only conversations of the video row's current `entry` are listed; the list is
 capped at 200, newest first. Conversations of a replaced video row are removed
 on this read. A deleted video answers `410 video_deleted`. A video with no
 video row or no entry yet answers an empty list, not an error.
+`topic_title` is the first answer's generated heading (see “Answer envelope”),
+or `null` for a conversation made without one.
 
 ### P23 POST — initial explanation
 
@@ -203,6 +208,7 @@ id as a longer original request.
   "conversation": {
     "id": "<32 hex>", "video_key": "<key>", "subtitle_version_digest": "<64 hex>",
     "cue_seq": 3, "start_utf16": 0, "end_utf16": 5, "selected_text": "한국어 번",
+    "topic_title": "어텐션의 가중합",
     "title": "<video title>", "source_sentence": "<original sentence>",
     "before": ["<sentence>", "<sentence>"], "after": ["<sentence>", "<sentence>"],
     "terms": [{"source": "gradient descent", "target": "경사 하강법"}],
@@ -230,7 +236,8 @@ id as a longer original request.
 `turns` are ordered by `seq`. `attempts` are ordered by creation and include
 every paid attempt, including failed and invalid ones, so a reader can show
 what was charged. A read never calls a model. An unknown conversation id
-answers `404 no_conversation`.
+answers `404 no_conversation`. `topic_title` is the first answer's generated
+heading or `null`; `title` stays the saved video's own title.
 
 ### P25 POST — contextual follow-up
 
@@ -268,6 +275,24 @@ Success echoes `{"conversation_id": ..., "visual_state": ...}`. Errors:
 `400 bad_visual_state`, `404 no_conversation`, `410 video_deleted`. This is
 reader state only: it is not sent to the model unless a later follow-up's
 program is asked for, and storing it never calls a model.
+
+### P29 DELETE — delete a conversation
+
+`DELETE /explanations/{conversation_id}`
+
+`{"conversation_id": "<32 hex>", "deleted": true}`. Deleting removes the
+conversation row with its turns, visual artifacts and saved visual state in one
+transaction, so the conversation disappears from P23 and P24 for good. Its
+attempts stay as minimal billing records: `conversation_id` and the follow-up
+question are cleared, `error` becomes `explanation_deleted`, status `410`, and
+every usage, cost, model and applied rate is kept, so the video's shown cost
+(P7) is unchanged. An attempt that was still pending or running becomes
+`invalidated`, and a reply that arrives afterwards cannot write content back.
+An unknown, already deleted or malformed id answers `404 no_conversation`.
+`account_generation` follows the other commands: a changed account is refused
+with `409 account_changed` and the conversation stays in the library that owns
+it. Only the app's own screen may call it; the site overlay and the companion
+capabilities have no `allow-delete-explanation` permission.
 
 ## Subtitle version and selection identity
 
@@ -372,7 +397,9 @@ Rules:
 ## Answer envelope, version 1
 
 The reply is JSON: `{"version": 1, "blocks": [...]}` with 1–64 blocks in order.
-A reply that breaks a rule is not stored; its reported usage is still metered.
+A first answer also carries `"topic_title"` before `blocks` (see below); stored
+v1 envelopes without it stay valid. A reply that breaks a rule is not stored;
+its reported usage is still metered.
 
 | kind | Fields |
 | --- | --- |
@@ -385,6 +412,13 @@ A reply that breaks a rule is not stored; its reported usage is still metered.
 Validation and normalization:
 
 - `version` must be exactly `1`.
+- `topic_title` is optional: the first answer's concise Korean heading, at most
+  60 characters, counted in Unicode scalar values. It is trimmed; a missing,
+  blank, over-long, non-string or control-bearing title is dropped without
+  rejecting the answer, and the conversation keeps no title. TRANSPORT asks the
+  model to write it before `blocks`, which is what lets the backend stream its
+  `title` event before the prose. The column stores it once, from the first
+  answer; a follow-up never renames the conversation.
 - Unknown block kinds reject the entire reply. Unknown fields on known blocks
   are dropped. Stored blocks retain the model's order.
 - At least one `prose` block is required.
@@ -626,7 +660,7 @@ translation/summary sync protocol is unchanged.
 
 | Table | Holds |
 | --- | --- |
-| `explanation_conversation` | `id`, `video_key`, `video_entry`, `subtitle_version_digest`, `cue_seq`, `start_utf16`, `end_utf16`, `requested_start_utf16`, `requested_end_utf16`, `selected_text`, `title`, `source_sentence`, `before_json`, `after_json`, `terms_json`, timestamps |
+| `explanation_conversation` | `id`, `video_key`, `video_entry`, `subtitle_version_digest`, `cue_seq`, `start_utf16`, `end_utf16`, `requested_start_utf16`, `requested_end_utf16`, `selected_text`, `title`, `source_sentence`, `before_json`, `after_json`, `terms_json`, `topic_title`, timestamps |
 | `explanation_turn` | `(conversation_id, seq)`, `question`, `blocks`, `attempt_id`, `created_at` |
 | `explanation_artifact` | `(conversation_id, turn_seq, block_index)`, `artifact_id`, `program`, `initial_state` |
 | `explanation_state` | `conversation_id` primary key, bounded JSON `state`, `updated_at` |
@@ -647,6 +681,13 @@ without conversation ids, questions or messages; their usage and cost are kept.
 An attempt that was pending or running becomes `invalidated`. A reply that
 arrives after the deletion cannot write content back and cannot attach its
 cost to a replacement video.
+
+`topic_title` is a nullable column added to `explanation_conversation`; a file
+made before it existed gains the column on open and its conversations read as
+`null` (`add_columns`), so they fall back to the selected wording in the
+reader. Deleting one conversation (P29) purges the same rows as a video
+deletion for that conversation alone, keeps its attempts as billing records
+with `error = 'explanation_deleted'`, and leaves the video's charge unchanged.
 
 ## Attempt state machine
 
@@ -772,6 +813,11 @@ Unicode validation, context selection, duplicate submissions (including a
 reused id with another selection), concurrent follow-ups, version mismatch,
 deletion/recreation, malformed output, unknown usage and cost aggregation;
 `explanation::flow_tests` covers signing out during a paid call and a queued
-turn cut off by the account change. Focused execution receipts are in
+turn cut off by the account change. `explanation::tests` covers the envelope's
+optional `topic_title` and its streamed parser step; `explanation::stream_tests`
+covers the streamed `title` event, the stored title in P23 and P24, the
+follow-up that cannot rename a conversation, and P29's purge with its retained
+billing rows; `commands::tests` pins that only the main capability is granted
+`allow-delete-explanation`. Focused execution receipts are in
 `docs/evidence/subtitle-explainer/receipts.md`; live coverage is recorded with
 the budget ledger.

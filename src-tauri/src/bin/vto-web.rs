@@ -188,6 +188,19 @@ mod stand_in {
         }
         let mut body = vec![0; len.min(1 << 20)];
         r.read_exact(&mut body)?;
+        if method == "POST" && path.contains(":streamGenerateContent") {
+            // An explanation streams as SSE: each frame reaches the client as it is written.
+            write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")?;
+            let frames = sse_frames(&order(&body));
+            for (i, frame) in frames.iter().enumerate() {
+                s.write_all(frame.as_bytes())?;
+                s.flush()?;
+                if i + 1 < frames.len() {
+                    std::thread::sleep(STREAM_GAP);
+                }
+            }
+            return s.flush();
+        }
         let (status, kind, bytes) = if path == "/lecture.wav" {
             ("200 OK", "audio/wav", wav())
         } else if method == "POST" && path.ends_with(":generateContent") {
@@ -214,6 +227,35 @@ mod stand_in {
     /// How long a summary takes: seconds, as a real call does, so a screen can
     /// be left and opened again while it is out (scripts/verification/video-summary.mjs).
     const SUMMARY_TAKES: std::time::Duration = std::time::Duration::from_secs(3);
+    /// The pause between two streamed explanation frames: short enough to finish
+    /// quickly, long enough to switch rail tabs while the answer is arriving
+    /// (scripts/verification/explanation-zoom-state-title.mjs).
+    const STREAM_GAP: std::time::Duration = std::time::Duration::from_millis(150);
+
+    /// One streamed explanation: the version-1 envelope cut into SSE text deltas,
+    /// the last frame carrying the usage the attempt is metered from.
+    fn sse_frames(order: &Value) -> Vec<String> {
+        // The envelope is written in the order TRANSPORT asks for: the topic title before the blocks.
+        let text = if order["task"] == "explain_followup" {
+            r#"{"version":1,"blocks":[{"kind":"prose","text":"가중치의 합이기 때문입니다. "},{"kind":"prose","text":"각 토큰의 가중치를 모두 더해 새 표현을 만듭니다."}]}"#.to_string()
+        } else {
+            r#"{"version":1,"topic_title":"어텐션의 가중합","blocks":[{"kind":"prose","text":"선택한 표현은 어텐션의 가중합을 가리킵니다. "},{"kind":"prose","text":"쿼리와 키의 유사도가 각 값에 더해질 가중치를 정합니다."}]}"#.to_string()
+        };
+        let chars: Vec<char> = text.chars().collect();
+        let size = chars.len().div_ceil(16).max(1);
+        chars
+            .chunks(size)
+            .enumerate()
+            .map(|(i, piece)| {
+                let mut frame = json!({"candidates": [{"content": {"role": "model", "parts": [{"text": piece.iter().collect::<String>()}]}}]});
+                if (i + 1) * size >= chars.len() {
+                    frame["usageMetadata"] = json!({"promptTokenCount": 1200, "candidatesTokenCount": 200, "thoughtsTokenCount": 20});
+                }
+                format!("data: {frame}\n\n")
+            })
+            .chain(std::iter::once("data: [DONE]\n\n".to_string()))
+            .collect()
+    }
 
     /// The work order a generateContent request carries.
     fn order(body: &[u8]) -> Value {
@@ -302,6 +344,7 @@ mod stand_in {
             // The version-1 answer envelope the explanation service validates.
             json!({
                 "version": 1,
+                "topic_title": "어텐션의 가중합",
                 "blocks": [
                     {"kind": "prose", "text": "선택한 표현은 어텐션의 가중합을 가리킵니다."},
                     {"kind": "visual", "id": "v1", "caption": "가중합 단계", "fallback": "그림을 그리지 못했습니다.",

@@ -1,7 +1,7 @@
 // Android renders subtitles on the site and opens the Watch drawer without a paid call.
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { $, button, open } from './fake';
+import { $, $$, button, open, text } from './fake';
 import '../../src/ui/app.css';
 
 test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarded Return at %i', async width => {
@@ -50,19 +50,32 @@ test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarde
   expect(paid).toHaveLength(0);
   expect(actions.find(a => a.action === 'pause')?.reading).toBe(5);
   report({playing:false});
-  button(root, '영상으로 돌아가기').click();
-  await vi.waitFor(() => expect(actions.filter(a => a.action === 'play')).toHaveLength(1));
-  if (width >= 768) {
+  if (width < 768) {
+    // The phone sheet's Return resumes the native player it paused.
+    button(root, '영상으로 돌아가기').click();
+    await vi.waitFor(() => expect(actions.filter(a => a.action === 'play')).toHaveLength(1));
+  } else {
+    // The desktop rail keeps the reader open beside the stage: no Return, no 닫기.
+    expect($$(root, 'button').some(b => text(b) === '영상으로 돌아가기')).toBe(false);
+    expect($$(root, 'button').some(b => text(b) === '닫기')).toBe(false);
     expect(root.querySelectorAll('.script-grid button')).toHaveLength(3);
     root.querySelectorAll<HTMLButtonElement>('.script-grid button')[1].click();
     await vi.waitFor(() => expect(actions.at(-1)).toMatchObject({action:'seek', position_ms:1000}));
   }
   report({playing:false, position_ms:1000, cue_seq:1});
-  button(root, '설명').click();
+  if (width < 768) button(root, '설명').click();
+  // On the desktop the Android double tap asks for the current cue's selection step again.
+  else report({action:'open_select', playing:false, position_ms:1000, cue_seq:1});
   await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent).toContain('선택 1'));
-  button(root, '영상으로 돌아가기').click();
-  await vi.waitFor(() => expect(actions.filter(a => a.action === 'pause')).toHaveLength(2));
-  expect(actions.filter(a => a.action === 'play')).toHaveLength(1);
+  if (width < 768) {
+    button(root, '영상으로 돌아가기').click();
+    await vi.waitFor(() => expect(actions.filter(a => a.action === 'pause')).toHaveLength(2));
+    expect(actions.filter(a => a.action === 'play')).toHaveLength(1);
+  } else {
+    // The seek invalidated the earlier capture; the double tap pauses the new cue once, and nothing resumes it.
+    expect(actions.filter(a => a.action === 'pause')).toHaveLength(2);
+    expect(actions.filter(a => a.action === 'play')).toHaveLength(0);
+  }
   // The next handoff freezes an earlier version and transfers the band's pause.
   const receiver = actions[0].page;
   const frozen = {action:'select', receiver, page:'band', reading:7, was_playing:true,
@@ -75,13 +88,14 @@ test.each([384, 1280, 1920])('native reports drive one Watch reader and a guarde
   expect(actions.filter(a => a.action === 'pause')).toHaveLength(2);
   report({playing:false, clock:7, active:false});
   await vi.waitFor(() => expect($(root, '[role=dialog]')).toBeNull());
-  expect(actions.filter(a => a.action === 'play')).toHaveLength(1);
+  expect(actions.filter(a => a.action === 'play')).toHaveLength(width < 768 ? 1 : 0);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });
 
 
 test('confirmed embedded player supplies the job, live cues and pending opener without polling the outer page', async () => {
-  await page.viewport(1280, 720);
+  // The Android phone window: the reader drawer covers the stage while it is open.
+  await page.viewport(384, 854);
   const url = 'https://lecture.example.org/week1';
   const video_key = 'abcdefghijk';
   const job = {video_key, stage:'ready', cost_krw:0};

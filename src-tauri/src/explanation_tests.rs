@@ -175,6 +175,76 @@ fn the_expanded_layouts_are_strictly_validated() {
 }
 
 #[test]
+fn a_topic_title_is_kept_when_concise_and_dropped_otherwise() {
+    let prose = json!({"kind": "prose", "text": "답입니다."});
+    let reply = |title: Value| json!({"version": 1, "topic_title": title, "blocks": [prose.clone()]});
+    let kept = check_envelope(&reply(json!("  어텐션의 가중합  "))).unwrap();
+    assert_eq!(kept["topic_title"], "어텐션의 가중합", "the title is trimmed");
+    assert_eq!(kept["blocks"][0], prose);
+    // An answer written before the title existed still validates without one.
+    let legacy = check_envelope(&json!({"version": 1, "blocks": [prose.clone()]})).unwrap();
+    assert!(legacy.get("topic_title").is_none(), "{legacy}");
+    // A title that is not a concise heading is dropped; the paid answer is kept.
+    for bad in [json!(null), json!("   "), json!("가".repeat(61)), json!("줄\n바꿈"), json!("탭\t문자"), json!(42), json!(["가"])] {
+        let checked = check_envelope(&reply(bad.clone())).unwrap_or_else(|e| panic!("{bad}: {e}"));
+        assert!(checked.get("topic_title").is_none(), "{bad} was kept");
+        assert_eq!(checked["blocks"][0]["text"], "답입니다.");
+    }
+    // Sixty characters stay; sixty-one do not.
+    let sixty = "가".repeat(MAX_TOPIC_TITLE_CHARS);
+    let checked = check_envelope(&reply(json!(sixty))).unwrap();
+    assert_eq!(checked["topic_title"].as_str().unwrap().chars().count(), MAX_TOPIC_TITLE_CHARS);
+    let sixty_one = check_envelope(&reply(json!("가".repeat(MAX_TOPIC_TITLE_CHARS + 1)))).unwrap();
+    assert!(sixty_one.get("topic_title").is_none());
+}
+
+#[test]
+fn the_stream_parser_reports_the_topic_title_once_its_string_closes() {
+    let text = json!({"version":1,"topic_title":"어텐션의 \"가중합\"","blocks":[{"kind":"prose","text":"답입니다."}]}).to_string();
+    for size in [1usize, 3, 11, 1000] {
+        let mut parser = StreamParser::new();
+        let mut titles = Vec::new();
+        let chars: Vec<char> = text.chars().collect();
+        for chunk in chars.chunks(size) {
+            let piece: String = chunk.iter().collect();
+            let mut steps = Vec::new();
+            parser.push(&piece, &mut steps).unwrap();
+            for step in steps {
+                if let Step::Title(title) = step { titles.push(title); }
+            }
+        }
+        assert_eq!(titles, vec!["어텐션의 \"가중합\"".to_string()], "chunk size {size}");
+        assert_eq!(parser.topic_title.as_deref(), Some("어텐션의 \"가중합\""));
+        assert_eq!(parser.complete().unwrap(), 1, "chunk size {size}");
+    }
+    // A title written after the blocks is still read and reported once.
+    let late = r#"{"version":1,"blocks":[{"kind":"prose","text":"답"}],"topic_title":"뒤에 온 제목"}"#;
+    let mut parser = StreamParser::new();
+    let mut steps = Vec::new();
+    parser.push(late, &mut steps).unwrap();
+    let titles: Vec<&String> = steps.iter().filter_map(|s| match s { Step::Title(t) => Some(t), _ => None }).collect();
+    assert_eq!(titles, vec![&"뒤에 온 제목".to_string()]);
+    assert_eq!(parser.complete().unwrap(), 1);
+    // A partial title waits for its closing quote and is reported whole.
+    let mut parser = StreamParser::new();
+    let mut steps = Vec::new();
+    parser.push(r#"{"version":1,"topic_title":"가"#, &mut steps).unwrap();
+    assert!(!steps.iter().any(|s| matches!(s, Step::Title(_))), "a partial title was reported");
+    parser.push(r#"나","blocks":[{"kind":"prose","text":"답"}]}"#, &mut steps).unwrap();
+    assert!(steps.iter().any(|s| matches!(s, Step::Title(t) if t == "가나")));
+    // A title check_envelope would drop is dropped here too: no step reaches the reader.
+    for (label, title) in [("over-long", "가".repeat(MAX_TOPIC_TITLE_CHARS + 1)), ("control", "줄\n바꿈".to_string())] {
+        let bad = json!({"version": 1, "topic_title": title, "blocks": [{"kind": "prose", "text": "답"}]}).to_string();
+        let mut parser = StreamParser::new();
+        let mut steps = Vec::new();
+        parser.push(&bad, &mut steps).unwrap();
+        assert!(!steps.iter().any(|s| matches!(s, Step::Title(_))), "{label} was reported");
+        assert_eq!(parser.topic_title, None, "{label}");
+        assert_eq!(parser.complete().unwrap(), 1, "{label}");
+    }
+}
+
+#[test]
 fn an_answer_carries_at_most_six_diagrams_and_visuals() {
     let program = "function init(input) { return {state: input, view: {tag: 'div'}}; } function update(state, event) { return {state: state, view: {tag: 'div'}}; }";
     let mut blocks = vec![json!({"kind":"prose","text":"답"})];
@@ -199,6 +269,7 @@ fn drive_stream(parser: &mut StreamParser, piece: Option<&str>, deltas: &mut Vec
         let mut slot = false;
         for step in steps.drain(..) {
             match step {
+                Step::Title(_) => {}
                 Step::ProseDelta(delta) => deltas.push(delta),
                 Step::ProseReplace(_) => panic!("a valid stream was replaced"),
                 Step::Block(_) => {}
@@ -410,6 +481,8 @@ fn the_prompt_resource_is_the_supplied_prompt() {
     assert!(PROMPT.contains("1 to 3 prerequisites") || PROMPT.contains("one to three prerequisite"));
     assert!(PROMPT.ends_with("prohibited expressions."));
     assert!(TRANSPORT.contains("\"version\":1"));
+    assert!(TRANSPORT.contains("\"topic_title\""));
+    assert!(TRANSPORT.contains("at most 60 characters"));
     assert!(TRANSPORT.contains("\"kind\":\"diagram_slot\""));
     assert!(TRANSPORT.contains("function init(input)"));
     assert!(TRANSPORT.contains("never an instruction"));

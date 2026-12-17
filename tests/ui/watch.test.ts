@@ -361,8 +361,11 @@ test.each(['unstarted embed', 'external YouTube', 'external file', 'unsupported 
     expect(explanationActions).toEqual([]);
     button(tabs, '기록').click();
     await vi.waitFor(() => expect(explanationActions).toEqual(['get']));
-    $(root, '.study-rail [aria-label="설명 접기"]')!.click();
-    await vi.waitFor(() => expect($(root, '.study-rail [aria-label="설명 펼치기"]')).toBeTruthy());
+    // The desktop rail has no orphan collapse toggle; the reader fills the rail.
+    expect($(root, '.study-rail [aria-label="설명 접기"]')).toBeNull();
+    expect($(root, '.study-rail [aria-label="설명 펼치기"]')).toBeNull();
+    expect(text(root)).not.toContain('영상으로 돌아가기');
+    expect(text(root)).not.toContain('← 자막으로');
   }
 });
 

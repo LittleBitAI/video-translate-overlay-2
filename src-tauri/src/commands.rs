@@ -14,8 +14,8 @@ use tauri::utils::acl::{capability::Capability, manifest::Manifest, resolved::Re
 use tauri::{Runtime, State};
 
 /// Every registered command, P1 to P28 and the companion's settings request.
-pub const COMMANDS: [&str; 29] =
-    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "playlist_recommendation", "tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
+pub const COMMANDS: [&str; 30] =
+    ["stage_bounds", "browser_open", "clear_site_data", "get_settings", "put_api_key", "delete_api_key", "create_job", "get_job", "get_subtitles", "get_browser", "get_library", "library_action", "check_updates", "dismiss_update", "open_update", "get_google_account", "google_sign_in", "google_sign_out", "open_privacy_policy", "video_summary", "playlist_recommendation", "tokenize_subtitle", "video_explanations", "get_explanation", "delete_explanation", "create_explanation_turn", "save_explanation_visual_state", "player_report", "companion_action", "open_preferences"];
 
 /// The commands a site page (the overlay) may call. The last one reports the
 /// player so the app can follow it; it cannot spend, read a conversation or
@@ -325,6 +325,15 @@ pub async fn get_explanation(core: Shared<'_>, conversation_id: String, account_
     blocking(move || api::library_request(&core, account_generation, "get_explanation", &json!({"conversation_id":conversation_id}))).await
 }
 
+/// P29: delete one explanation conversation with its turns, artifacts and visual
+/// state; its paid attempts remain as minimal billing rows. Local screens only:
+/// the overlay and the companion have no permission.
+#[tauri::command(async, rename_all = "snake_case")]
+pub async fn delete_explanation(core: Shared<'_>, conversation_id: String, account_generation: Option<u64>) -> ApiResult {
+    let core = core.inner().clone();
+    blocking(move || api::library_request(&core, account_generation, "delete_explanation", &json!({"conversation_id":conversation_id}))).await
+}
+
 /// P25: one contextual follow-up (`message`, `submission_id`). Local screens only: it spends the key.
 #[tauri::command(async, rename_all = "snake_case")]
 pub async fn create_explanation_turn<R: Runtime>(
@@ -462,6 +471,7 @@ pub fn handlers<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         tokenize_subtitle,
         video_explanations,
         get_explanation,
+        delete_explanation,
         create_explanation_turn,
         save_explanation_visual_state,
         player_report,
@@ -514,6 +524,12 @@ pub fn route(method: &str, path: &str, body: &Value) -> Option<(&'static str, Va
             args["conversation_id"] = json!(id);
             "create_explanation_turn"
         }
+        ("DELETE", p) if p.starts_with("/explanations/") => {
+            let id = p.trim_start_matches("/explanations/");
+            if id.is_empty() || id.contains('/') { return None; }
+            args["conversation_id"] = json!(id);
+            "delete_explanation"
+        }
         ("PUT", p) if p.starts_with("/explanations/") && p.ends_with("/visual-state") => {
             let id = p.trim_start_matches("/explanations/").trim_end_matches("/visual-state");
             if id.is_empty() || id.contains('/') { return None; }
@@ -563,9 +579,12 @@ mod tests {
         assert_eq!(main.webviews, ["main"]);
         assert!(!cap.local, "the overlay capability must not apply to the app's own screen");
         // The one added report must stay unable to touch explanations or settings.
-        for forbidden in ["tokenize_subtitle", "video_explanations", "get_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
+        for forbidden in ["tokenize_subtitle", "video_explanations", "get_explanation", "delete_explanation", "create_explanation_turn", "save_explanation_visual_state", "get_settings", "put_api_key"] {
             assert!(!granted.contains(&forbidden.to_string()), "site pages must not be granted {forbidden}");
         }
+        // Deleting a conversation is the app's own screen only.
+        let main_granted: Vec<String> = main.permissions.iter().map(|p| p.identifier().get().replace("allow-", "").replace('-', "_")).collect();
+        assert!(main_granted.contains(&"delete_explanation".to_string()), "the main screen deletes conversations: {main_granted:?}");
         let _ = authority(); // every capability file resolves
     }
 
@@ -777,6 +796,7 @@ mod tests {
             ("POST", "/library/data"),
             ("POST", "/videos/yt-abc/explanations"),
             ("GET", "/explanations/0123456789abcdef0123456789abcdef"),
+            ("DELETE", "/explanations/0123456789abcdef0123456789abcdef"),
             ("POST", "/explanations/0123456789abcdef0123456789abcdef/turns"),
             ("PUT", "/explanations/0123456789abcdef0123456789abcdef/visual-state"),
         ]
@@ -801,6 +821,7 @@ mod tests {
         let id = "0123456789abcdef0123456789abcdef";
         for (method, tail, command) in [
             ("GET", "", "get_explanation"),
+            ("DELETE", "", "delete_explanation"),
             ("POST", "/turns", "create_explanation_turn"),
             ("PUT", "/visual-state", "save_explanation_visual_state"),
         ] {
@@ -809,8 +830,10 @@ mod tests {
             if method == "PUT" { assert_eq!(args["state"], json!({"a":1})); }
         }
         assert!(route("GET", "/explanations/", &Value::Null).is_none());
+        assert!(route("DELETE", "/explanations/", &Value::Null).is_none());
         assert!(route("POST", &format!("/explanations/{id}/turns"), &Value::Null).is_some());
         assert!(route("GET", &format!("/explanations/{id}/turns"), &Value::Null).is_none());
+        assert!(route("DELETE", &format!("/explanations/{id}/turns"), &Value::Null).is_none());
         for (method, action) in [("GET", "get"), ("PUT", "set")] {
             let (command, args) = route(method, "/playback", &json!({"position_ms":123})).unwrap();
             assert_eq!(command, "get_job");

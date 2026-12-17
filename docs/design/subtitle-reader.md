@@ -34,9 +34,15 @@ A host passes an `ExplainerHost`:
   version.
 - `begin()` — a `PlayerSession` for the player the selection was made on.
 - `expanded(open, selected)` — Watch pins the selected cue in the subtitle band
-  and script while its captured pause is valid. Playback, history and close
-  release the pin. Resuming playback leaves the reader's selected text intact,
-  even when collapsed. The companion resizes its selection surface.
+  and script while its captured pause is valid. Playback and close release the
+  pin; a tab switch does not, because the selection and the conversation stay
+  open. Resuming playback leaves the reader's selected text intact, even when
+  collapsed. The companion resizes its selection surface.
+- `blockNewDrags(block)` — whether the reader now blocks a new subtitle drag: a
+  gesture in flight, a paid answer streaming or the full-width reading view. A
+  finished conversation left open in 설명 on the desktop does not block one, so
+  the band on the video and the Windows companion stay usable and a new drag
+  starts a new conversation while the previous one stays in 기록.
 - `openSettings()` — opens the app's settings screen where it lives: the watch
   screen moves its own router, and the companion asks the app's screens
   window. The reader shows this action when an explanation is refused for a
@@ -83,9 +89,15 @@ then keeps the answer readable but leaves playback paused.
   charging for offsets against different wording.
 - One `submissionId()` is minted per gesture. The backend's duplicate rule
   answers the first request for the same id. A second gesture cannot start
-  during a session. While the reader is open, even in collapsed History
-  without a captured player, a drag cannot pause playback or freeze the cue.
-  The explicit explanation button can still switch from History to selection.
+  while one is in flight, while a paid answer streams, or while the desktop
+  설명 view is expanded full width (`확대`). Otherwise the band stays usable: a
+  finished conversation left open in 설명 on the desktop does not block a drag,
+  and a drag that starts there begins a new conversation while the previous one
+  stays in 기록. On a phone sheet and on the overlay dock the open reader still
+  covers the stage, so a drag waits for the reader to close. The explicit
+  explanation button (`selectCurrent()`, `+ 새 대화`, and Android's
+  `open_select`) switches from any step to the current cue's selection without
+  deleting the earlier conversation.
 - The hit test of browsers' caret API needs the line to be hit-testable. A
   host whose overlay inherits `pointer-events: none` (so a left click reaches
   its player) turns pointers back on for the line for the duration of the
@@ -109,6 +121,15 @@ then keeps the answer readable but leaves playback paused.
   conversation. Its stored keys are `"<turn seq>:<block id>"`: a visual id is
   unique only inside its answer, so two turns that both name `v1` keep
   separate states, restored to each turn's own `Answer`.
+- A conversation's heading is its `topic_title` — the first answer's concise
+  Korean title, streamed as a `title` event while that answer arrives — falling
+  back to `selected_text` for a conversation made without one (older rows).
+  Beside it sits a compact chip, `<cue time> · 원문`, that reveals the exact
+  subtitle quote on click; the same heading and chip head each 기록 row.
+- `+ 새 대화` starts the current cue's selection step without deleting the
+  conversation shown, and `삭제` asks inside the header whether to delete it,
+  then calls `DELETE /explanations/{id}` (P29). A confirmed deletion clears the
+  conversation from 설명 and 기록; its paid attempts stay in the video's cost.
 - Streaming answers. While a turn streams, the reader shows the arriving prose
   as it arrives (`prose_delta`), an inline loading line at each diagram slot
   (`diagram_loading`) until its block is ready (`block_ready`) or the slot is
@@ -128,17 +149,28 @@ then keeps the answer readable but leaves playback paused.
   with their message and known charge.
 - History (P23 list, then P24 for the chosen entry), reachable without making
   a new selection. Reopening a stored conversation, with its saved visual
-  state, makes no model call. A list entry shows the selected text, the cue
-  time, the turn count and the stored cost.
+  state, makes no model call. A list entry shows the topic title (or the
+  selected text), the cue time, the turn count and the stored cost. Switching
+  between 요약, 설명 and 기록 never discards the open explanation: the active
+  conversation, its saved visual state and a stream that is still arriving are
+  all kept, and returning to 설명 shows them again.
 - Loading, `no_key`, `stale_version`, `context_too_large`, unreachable and
   provider errors with a retry only where a retry is meaningful. A
   `account_changed` reply retires the session and closes the reader. The
   account-change event also replaces the reader instance with a fresh one, so
   the next account's first report can open a session instead of finding the
   old account's retired reader.
-- `영상으로 돌아가기` and `닫기` (Escape is Close). Focus moves to the close
-  control when the reader opens, and back to the element that opened it when
-  it closes without a replacement.
+- `영상으로 돌아가기` and `닫기` (Escape is Close), on the phone sheet, the phone
+  drawer and the overlay dock only. Focus moves to the close control when the
+  reader opens, and back to the element that opened it when it closes without a
+  replacement.
+- On the desktop rail the orphan controls are gone: no `닫기`, no bottom
+  full-width `영상으로 돌아가기`, no `^` collapse toggle, and no `← 자막으로`
+  in 기록. The 설명 header instead carries `확대`/`축소`, which appears only in
+  설명. `확대` hides the video stage — so Stage publishes `stage_bounds: null`
+  and the native child WebView is hidden — and gives the explanation the whole
+  width with a centered reading column of at most 920 px; `축소`, or switching
+  to 요약 or 기록, restores the 68fr/32fr split.
 
 ## Layout
 
@@ -160,6 +192,14 @@ explanation and history tabs share the right rail. Below that breakpoint the
 same content opens in a collapsible drawer below the video, with its control
 at the top right. A selection opens the explanation tab directly. There is
 no second set of explanation controls in the player.
+
+The rail's tabs are views of one reader: switching tabs keeps the reader
+mounted, never calls its close, and never bumps its request generation, so a
+conversation and an answer still streaming survive the switch. Opening a
+history entry moves to 설명 with that conversation; `확대` is dropped as soon
+as 설명 is left. On the desktop the band and the companion stay draggable while
+a finished conversation is shown, because only a gesture in flight, a streaming
+answer or the expanded reading view blocks a new drag.
 
 Stage connects Watch to the current Overlay host. Browser playback uses the
 local player session. Native playback takes the current cue and clock from

@@ -1,0 +1,334 @@
+{
+  "name": "windows",
+  "engine": "159.0.4402.55",
+  "binary": "429a38c3d46dafcce18c4b00780a1dc52a33215537de77c32d4de5ad1c9ad724",
+  "build": "2200a538c67d6b17226538a8d72da0686a691d72",
+  "checks": [
+    {
+      "label": "history-headings",
+      "headings": [
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ],
+      "chip": "0:00 · 원문",
+      "quote": "“저장된 어텐션 자막입니다.”"
+    },
+    {
+      "label": "detail-heading",
+      "heading": "저장된 설명의 주제",
+      "chip": "0:00 · 원문",
+      "quote": "“저장된 어텐션 자막입니다.” 0:00"
+    },
+    {
+      "label": "tabs-keep-stored-conversation"
+    },
+    {
+      "label": "stream-not-aborted",
+      "streamCalls": 1,
+      "titleMs": 1797497503751,
+      "liveBefore": "선택한 표현은",
+      "liveMid": "선택한 표현은",
+      "stillLive": 1
+    },
+    {
+      "label": "history-after-stream",
+      "headings": [
+        "어텐션의 가중합",
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ]
+    },
+    {
+      "label": "zoom",
+      "before": {
+        "stageRects": 1,
+        "windowWidth": 1920,
+        "railWidth": 610,
+        "columnWidth": 609,
+        "centered": 0.5,
+        "zoomLabel": "확대",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "zoomed": {
+        "stageRects": 0,
+        "windowWidth": 1920,
+        "railWidth": 1905,
+        "columnWidth": 920,
+        "centered": 0,
+        "zoomLabel": "축소",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "restored": {
+        "stageRects": 1,
+        "windowWidth": 1920,
+        "railWidth": 610,
+        "columnWidth": 609,
+        "centered": 0.5,
+        "zoomLabel": "확대",
+        "railToggle": false,
+        "closeButton": false,
+        "returnButton": false
+      },
+      "childrenBefore": [
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          961,
+          1040
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ]
+      ],
+      "childrenZoomed": [
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ]
+      ],
+      "childrenRestored": [
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          523,
+          513,
+          249,
+          35
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          17,
+          70,
+          1261,
+          708
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ],
+        [
+          0,
+          0,
+          1920,
+          1017
+        ]
+      ]
+    },
+    {
+      "label": "delete",
+      "confirmText": "이 설명을 지울까요?",
+      "deleted": "e27edce5f841ba6215ab297215e4c0bb",
+      "afterDelete": [
+        "저장된 설명의 주제",
+        "원래 시각을 유지합니다."
+      ],
+      "rows": {
+        "conversations": 2,
+        "turns": 0,
+        "artifacts": 0,
+        "states": 0,
+        "attempts": 3,
+        "retained": [
+          {
+            "conversation_id": null,
+            "error": "explanation_deleted",
+            "state": "succeeded",
+            "cost_krw": 2.5012499999999998
+          }
+        ]
+      },
+      "costBefore": 7.101249999999999,
+      "costAfter": 7.101249999999999
+    },
+    {
+      "label": "no-console-or-ipc-errors",
+      "consoleErrors": 0
+    },
+    {
+      "label": "app-log",
+      "lines": 2,
+      "errors": 0,
+      "sample": [
+        "[2026-12-17 8:51:35.9860315 +00:00:00] [vto] diagnostics initialized",
+        "[2026-12-17 8:51:38.6723081 +00:00:00] [vto] api key stored (…vvvv)"
+      ]
+    }
+  ],
+  "native": "2200a538c67d6b17226538a8d72da0686a691d72"
+}
