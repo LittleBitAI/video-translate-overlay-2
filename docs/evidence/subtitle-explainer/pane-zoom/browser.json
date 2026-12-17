@@ -1,8 +1,8 @@
 {
   "name": "browser",
   "engine": "149.0.7827.55",
-  "binary": "9dcfe8760b2bda986f806ce1e778d9fd98cbfae965d5910e73cb9b2a2147918a",
-  "build": "cdae836c28876914547800e4b181911694fe6c5f",
+  "binary": "7b57da8ab36abd43abd7f3843e4792d534b9eedf7664d99e9cdca1143fc6d388",
+  "build": "2200a538c67d6b17226538a8d72da0686a691d72",
   "checks": [
     {
       "label": "history-headings",
@@ -24,7 +24,7 @@
     },
     {
       "label": "stream-not-aborted",
-      "titleMs": 1797497034460,
+      "titleMs": 1797497490840,
       "liveBefore": "선택한 표현은",
       "liveMid": "선택한 표현은",
       "stillLive": 1
@@ -79,7 +79,7 @@
     {
       "label": "delete",
       "confirmText": "이 설명을 지울까요?",
-      "deleted": "545d0a0b0571945d9360249e2c95f9f0",
+      "deleted": "2e854ab6efb30d86cd4058dfd3ac04eb",
       "afterDelete": [
         "저장된 설명의 주제",
         "원래 시각을 유지합니다."
@@ -111,9 +111,9 @@
       "lines": 3,
       "errors": 0,
       "sample": [
-        "[2026-12-17 8:43:50.6524611 +00:00:00] [vto] diagnostics initialized",
-        "[2026-12-17 8:43:50.6554664 +00:00:00] [vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:15971",
-        "[2026-12-17 8:43:50.6955855 +00:00:00] [vto] serving http://127.0.0.1:18688/ from C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\dist"
+        "[2026-12-17 8:51:26.9196217 +00:00:00] [vto] diagnostics initialized",
+        "[2026-12-17 8:51:26.9220619 +00:00:00] [vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:52125",
+        "[2026-12-17 8:51:27.4287194 +00:00:00] [vto] serving http://127.0.0.1:18688/ from C:\\Users\\dasdk\\PycharmProjects\\video-translate-overlay-2\\dist"
       ]
     }
   ]
