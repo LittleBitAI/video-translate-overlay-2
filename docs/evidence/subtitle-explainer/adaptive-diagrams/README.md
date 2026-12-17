@@ -25,8 +25,10 @@ Both builds report their revision in `meta[name=wiki-build-head]`; the Windows
 host also reports `__WIKI_NATIVE_BUILD_HEAD__`. The after run asserted the
 served revision matches the commit; the before build ran with
 `src/ui/visual/diagram.ts` checked out from the commit before the change.
-Environment: Windows 11 10.0.26200, Node 24.18.0, npm 11.16.0, Playwright
-1.61.0, Vite 8.3.8, Svelte 5.57.3.
+Later commits on this branch change only the renderer test, this evidence and
+the capture script, so the application source of `efcd252` is the source under
+review. Environment: Windows 11 10.0.26200, Node 24.18.0, npm 11.16.0,
+Playwright 1.61.0, Vite 8.3.8, Svelte 5.57.3.
 
 ```powershell
 # before the change

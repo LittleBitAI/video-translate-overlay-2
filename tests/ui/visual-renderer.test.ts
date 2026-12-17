@@ -184,7 +184,7 @@ test('flow lays out left to right at a wide width and top to bottom at a narrow 
   expect(geometry.overlap).toBe(false);
 });
 
-test('branching flow with skip edges fits its card top to bottom and keeps side lanes off the boxes', async () => {
+test('branching flow with skip edges fits its card top to bottom and left to right without crossing boxes', async () => {
   open = mountAnswer([DIT]);
   const root = open.target;
   root.style.width = '400px';
@@ -208,16 +208,35 @@ test('branching flow with skip edges fits its card top to bottom and keeps side 
   expect(output.top).toBeGreaterThanOrEqual(unpatch.bottom - 1);
   expect(latent.top).toBeLessThan(patch.top);
   // No route crosses the inside of a node box; the two skip edges use the side lane.
-  const inner = geometry.boxes.map((b) => ({ left: b.left + 1, right: b.right - 1, top: b.top + 1, bottom: b.bottom - 1 }));
-  for (const path of $$(root, 'path') as unknown as SVGPathElement[]) {
-    const length = path.getTotalLength();
-    const matrix = path.getScreenCTM()!;
-    for (let d = 0; d <= length; d += 2) {
-      const at = path.getPointAtLength(d);
-      const point = new DOMPoint(at.x, at.y).matrixTransform(matrix);
-      expect(inner.some((r) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom)).toBe(false);
+  const routesOffBoxes = (boxes: typeof geometry.boxes) => {
+    const inner = boxes.map((b) => ({ left: b.left + 1, right: b.right - 1, top: b.top + 1, bottom: b.bottom - 1 }));
+    for (const path of $$(root, 'path') as unknown as SVGPathElement[]) {
+      const length = path.getTotalLength();
+      const matrix = path.getScreenCTM()!;
+      for (let d = 0; d <= length; d += 2) {
+        const at = path.getPointAtLength(d);
+        const point = new DOMPoint(at.x, at.y).matrixTransform(matrix);
+        expect(inner.some((r) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom)).toBe(false);
+      }
     }
-  }
+  };
+  routesOffBoxes(geometry.boxes);
+
+  // The same branches go left to right at a wide width, with 120 px boxes.
+  root.style.width = '900px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(868));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right - 1);
+    expect(Math.abs(boxes[2].left - boxes[1].left)).toBeLessThan(1);
+    expect(boxes[3].left).toBeGreaterThanOrEqual(boxes[2].right - 1);
+  });
+  const wide = diagramGeometry(root);
+  expect(wide.overflow).toBe(0);
+  expect(wide.clipped).toBe(false);
+  expect(wide.overlap).toBe(false);
+  for (const box of wide.boxes) expect(box.right - box.left).toBeGreaterThanOrEqual(119);
+  routesOffBoxes(wide.boxes);
 });
 
 test('flow keeps ASCII words whole when a label wraps', async () => {
