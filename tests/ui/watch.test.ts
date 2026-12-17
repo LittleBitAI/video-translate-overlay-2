@@ -83,6 +83,57 @@ test('empty: only the address bar and where the video will open', async () => {
   expect(button(s1, '설정').getAttribute('href')).toBe('/preferences');
 });
 
+const SETTINGS = { key_set: false, key_masked: null, translation_model: 'gemini-3.1-flash-lite' };
+
+test.each([[1280, 720], [384, 854]])('at %i × %i px Watch keeps the address field between the menu tabs and the PC gear', async (width, height) => {
+  await page.viewport(width, height);
+  api(c => {
+    if (c.path === '/settings') return [200, SETTINGS];
+    if (c.path === '/account') return [200, { generation: 0, state: 'unsupported', email: null, error: null, sync_ready: false }];
+    return [200, { url: null, job: null }];
+  });
+  const s1 = open('/');
+  await vi.waitFor(() => expect(text(s1)).toContain('영상 주소를 넣으면 여기에서 열립니다'));
+  const nav = $(s1, 'nav[aria-label="주 메뉴"]')!;
+  const field = $(s1, '#address')!.getBoundingClientRect();
+  if (width >= 768) {
+    const gear = $(s1, 'a[aria-label="설정"]')!.getBoundingClientRect();
+    expect($$(nav, 'a').filter(a => a.getBoundingClientRect().width > 0).map(a => [text(a), a.getAttribute('href')]))
+      .toEqual([['영상', '/'], ['보관함', '/library']]);
+    expect(field.left).toBeGreaterThanOrEqual(nav.getBoundingClientRect().right);
+    expect(field.right).toBeLessThanOrEqual(gear.left);
+    expect(gear.top).toBeGreaterThanOrEqual(0);
+    expect(gear.bottom).toBeLessThanOrEqual(52);
+  } else {
+    expect($$(nav, 'a').map(a => [text(a), a.getAttribute('href')]))
+      .toEqual([['영상', '/'], ['보관함', '/library'], ['설정', '/preferences']]);
+    expect(field.bottom).toBeLessThanOrEqual(nav.getBoundingClientRect().top);
+    expect($(s1, 'a[aria-label="설정"]')!.getBoundingClientRect().width).toBe(0);
+  }
+  (width >= 768 ? $(s1, 'a[aria-label="설정"]')! : button(s1, '설정')).click();
+  await vi.waitFor(() => expect(location.pathname).toBe('/preferences'));
+  await vi.waitFor(() => expect($(s1, '#api-key')).not.toBeNull());
+  expect(text($(s1, 'main h1')!)).toBe('설정');
+});
+
+test.each([[1280, 720], [384, 854]])('at %i × %i px vto-open-settings opens Settings and marks its control current', async (width, height) => {
+  await page.viewport(width, height);
+  api(c => {
+    if (c.path === '/settings') return [200, SETTINGS];
+    if (c.path === '/account') return [200, { generation: 0, state: 'unsupported', email: null, error: null, sync_ready: false }];
+    return [200, { url: null, job: null }];
+  });
+  const s1 = open('/');
+  window.dispatchEvent(new Event('vto-open-settings'));
+  await vi.waitFor(() => expect(location.pathname).toBe('/preferences'));
+  await vi.waitFor(() => expect($(s1, '#api-key')).not.toBeNull());
+  expect(document.body.dataset.vtoSettings).toBe('1');
+  const current = $$(s1, '[aria-current="page"]').filter(el => el.getBoundingClientRect().width > 0);
+  expect(current).toHaveLength(1);
+  if (width >= 768) expect(current[0].getAttribute('aria-label')).toBe('설정');
+  else expect(text(current[0])).toBe('설정');
+});
+
 test('loading: the overlay is sketched until P9 answers', async () => {
   api(() => 'hang');
   const s1 = open('/');

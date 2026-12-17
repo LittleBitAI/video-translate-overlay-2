@@ -1,5 +1,5 @@
 // S3 `/library` layout: the wide rail and grid, the phone playlist switcher, video cards, edit mode,
-// the add panel, and the shared 영상 / 보관함 / 설정 menu on all three screens.
+// the add panel, and the shared menu (two left tabs plus the PC Settings gear, three phone tabs).
 import { expect, test, vi } from 'vitest';
 import '../../src/ui/app.css';
 import { page, userEvent } from 'vitest/browser';
@@ -358,35 +358,64 @@ test.each(['/library', '/preferences'] as const)('phone %s leaves one 16 px gap 
   expect(Math.abs(gap - 16)).toBeLessThan(1);
 });
 
-test.each([[1024, 760], [959, 760], [960, 760], [1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at %i px the shared menu sits in the same place on every screen and marks the current one', async (width, height) => {
+test.each([[1024, 760], [959, 760], [960, 760], [1280, 720], [1920, 1080], [2560, 1440], [768, 720], [384, 854]])('at %i px the shared menu marks the current screen and puts Settings at the top right on PC', async (width, height) => {
   await page.viewport(width, height);
   everyScreen();
   const root = open('/');
+  const desktop = width >= 768;
+  const gear = () => $(root, 'a[aria-label="설정"]')!;
+  const tabs = () => $$(root, 'nav[aria-label="주 메뉴"] a').filter(a => a.getBoundingClientRect().width > 0);
   const seen: Record<string, object[]> = {};
   for (const [path, label] of [['/', '영상'], ['/library', '보관함'], ['/preferences', '설정']] as const) {
-    if (path !== '/') button(root, label).click();
-    await vi.waitFor(() => expect($(root, 'nav[aria-label="주 메뉴"] [aria-current="page"]')?.textContent?.trim()).toBe(label));
+    if (path === '/library') button(root, '보관함').click();
+    if (path === '/preferences') (desktop ? gear() : button(root, '설정')).click();
+    if (path === '/library') await vi.waitFor(() => expect(text(root)).toContain('아직 저장한 영상이 없습니다'));
+    if (path === '/preferences') await vi.waitFor(() => expect($(root, '#api-key')).not.toBeNull());
     const nav = $(root, 'nav[aria-label="주 메뉴"]')!;
-    const links = $$(nav, 'a');
-    expect(links.map(a => [text(a), a.getAttribute('href')])).toEqual([['영상', '/'], ['보관함', '/library'], ['설정', '/preferences']]);
-    const current = links.find(a => a.getAttribute('aria-current') === 'page')!;
-    const quiet = links.find(a => a !== current)!;
-    expect(getComputedStyle(current).fontWeight).not.toBe(getComputedStyle(quiet).fontWeight);
+    const links = tabs();
+    if (desktop) {
+      expect(links.map(a => [text(a), a.getAttribute('href')])).toEqual([['영상', '/'], ['보관함', '/library']]);
+      expect(links.find(a => a.getAttribute('aria-current') === 'page')?.textContent?.trim() ?? null).toBe(path === '/preferences' ? null : label);
+      expect(gear().getAttribute('aria-label')).toBe('설정');
+      expect(gear().getAttribute('href')).toBe('/preferences');
+      expect(gear().getAttribute('aria-current')).toBe(path === '/preferences' ? 'page' : null);
+      const box = gear().getBoundingClientRect();
+      expect([box.width, box.height]).toEqual([44, 44]);
+      expect(Math.abs(box.right - (document.body.getBoundingClientRect().right - 16))).toBeLessThanOrEqual(1);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(52);
+      expect(getComputedStyle(gear()).backgroundColor === 'rgba(0, 0, 0, 0)').toBe(path !== '/preferences');
+    } else {
+      expect(links.map(a => [text(a), a.getAttribute('href')])).toEqual([['영상', '/'], ['보관함', '/library'], ['설정', '/preferences']]);
+      expect(text(links.find(a => a.getAttribute('aria-current') === 'page')!)).toBe(label);
+      expect(gear().getBoundingClientRect().width).toBe(0);
+    }
+    const current = links.find(a => a.getAttribute('aria-current') === 'page');
+    if (current) {
+      const quiet = links.find(a => a !== current)!;
+      expect(getComputedStyle(current).fontWeight).not.toBe(getComputedStyle(quiet).fontWeight);
+    } else expect(desktop && path === '/preferences').toBe(true);
     for (const a of links) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    seen[path] = links.map(a => a.getBoundingClientRect().toJSON());
+    seen[path] = [...links.map(a => a.getBoundingClientRect().toJSON()), ...(desktop ? [gear().getBoundingClientRect().toJSON()] : [])];
     expect(!!$(root, '#address')).toBe(path === '/');
     for (const control of $$(root, 'button,input')) {
       if (control.offsetWidth) expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     }
+    const main = $(root, 'main')!;
     if (width < 768) {
       expect(getComputedStyle(nav).position).toBe('fixed');
       expect(nav.getBoundingClientRect().bottom).toBe(height);
       expect(nav.className).toContain('pb-[env(safe-area-inset-bottom)]');
+      expect(main.getBoundingClientRect().left).toBe(0);
     } else {
       expect(nav.getBoundingClientRect().top).toBe(0);
       expect(nav.getBoundingClientRect().left).toBe(16);
-      const main = $(root, 'main')!;
-      expect(main.getBoundingClientRect().left).toBe(0);
+      if (path === '/preferences') {
+        const shell = main.getBoundingClientRect();
+        const frame = document.body.getBoundingClientRect();
+        expect(shell.width).toBeLessThanOrEqual(680);
+        expect(Math.abs(shell.left + shell.width / 2 - (frame.left + frame.width / 2))).toBeLessThanOrEqual(1);
+      } else expect(main.getBoundingClientRect().left).toBe(0);
       if (path === '/') {
         await vi.waitFor(() => expect($(root, '.study-rail')).toBeTruthy());
         const stage = $(root, '.video-stage')!.getBoundingClientRect();
@@ -398,29 +427,28 @@ test.each([[1024, 760], [959, 760], [960, 760], [1280, 720], [1920, 1080], [2560
         expect(stage.bottom).toBeLessThanOrEqual(height);
         expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
       }
-      if (path === '/preferences') {
-        const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
-        const key = $(root, '#api-key')!.closest('section')!.getBoundingClientRect();
-        expect(key.left).toBe(nav.getBoundingClientRect().left);
-        expect(key.right).toBe(main.getBoundingClientRect().right - 16);
-        const session = $(root, '#sec-yt-login')!.getBoundingClientRect();
-        if (width >= 960) {
-          expect(account.top).toBe(session.top);
-          expect(account.right).toBe(main.getBoundingClientRect().right - 16);
-        } else {
-          expect(account.top).toBeGreaterThanOrEqual(session.bottom);
-        }
-        expect(session.top).toBeGreaterThan(key.bottom);
-      }
     }
     if (path === '/preferences') {
+      const shell = main.getBoundingClientRect();
+      const gemini = $(root, '#sec-gemini')!.getBoundingClientRect();
+      const session = $(root, '#sec-yt-login')!.getBoundingClientRect();
+      const account = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
+      const updates = $(root, '#sec-updates')!.getBoundingClientRect();
+      for (const section of [gemini, session, account, updates]) {
+        expect(Math.abs(section.left - (shell.left + 16))).toBeLessThan(1);
+        expect(Math.abs(section.right - (shell.right - 16))).toBeLessThan(1);
+      }
+      expect(session.top).toBeGreaterThanOrEqual(gemini.bottom);
+      expect(account.top).toBeGreaterThanOrEqual(session.bottom);
+      expect(updates.top).toBeGreaterThanOrEqual(account.bottom);
+      if (desktop) expect($(root, '#api-key')!.getBoundingClientRect().width).toBeLessThanOrEqual(560);
       expect($$(root, 'h2').map(text)).toEqual(['Gemini 개인키', '유튜브 로그인', 'Google 앱 계정', '앱 업데이트']);
       expect($(root, 'aside[aria-label="설정 항목"], .index-rail, .settings-card')).toBeNull();
-      expect(text($(root, 'main header')!)).toContain('개인키는 이 기기에만 보관됩니다.');
+      expect(text($(root, 'main header'))).toContain('개인키는 이 기기에만 보관됩니다.');
       expect($$(root, '.group-label').map(text)).toEqual(['API 키 관리', '계정 및 동기화', '앱 정보']);
       for (const group of $$(root, '.group-block')) expect(getComputedStyle(group).borderTopWidth).toBe('1px');
       const google = getComputedStyle($(root, '#sec-google')!);
-      expect([google.borderLeftWidth, google.borderTopWidth]).toEqual(width >= 960 ? ['1px', '0px'] : ['0px', '1px']);
+      expect([google.borderLeftWidth, google.borderTopWidth]).toEqual(['0px', '0px']);
       const footer = $(root, '#sec-updates footer')!;
       const update = button(root, '업데이트 확인').getBoundingClientRect();
       const privacy = footer.getBoundingClientRect();

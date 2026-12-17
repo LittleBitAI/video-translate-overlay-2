@@ -13,13 +13,15 @@
 
 The three screens share one menu, 영상 (`/`), 보관함 (`/library`) and 설정
 (`/preferences`), in the same place on each (`src/ui/Nav.svelte`). From a
-768 px window width it is a row of tabs at the left of the top bar; the current
-tab is semibold with a blue underline on the bar's edge. Below 768 px it is a
-bottom tab bar of three 44 px targets that pads itself by the safe-area inset,
-with a blue top bar on the current tab. The current tab carries
-`aria-current="page"`. The address field sits in the top bar on `/` only. The
-library no longer has its own 영상 열기 link and settings no longer has
-← 영상으로; on `/`, 영상 열기 still names the button in a ready notice.
+768 px window width the top bar holds 영상 and 보관함 as tabs at its left and a
+44 px 설정 gear link at its far right with `aria-label="설정"`; the current tab
+is semibold with a blue underline on the bar's edge, and the current gear is
+tinted blue. Below 768 px it is a bottom tab bar of three 44 px targets that
+pads itself by the safe-area inset, with a blue top bar on the current tab.
+The current control carries `aria-current="page"`. The address field sits in
+the middle of the top bar on `/` only. The library no longer has its own
+영상 열기 link and settings no longer has ← 영상으로; on `/`, 영상 열기 still
+names the button in a ready notice.
 
 ### Desktop and phone workbench
 
@@ -60,9 +62,9 @@ related playlist video, evidence quote, and a linked credential note or
 when the pane has room. 재생목록에 추가 saves the link for later
 translation and 숨기기 dismisses it on this device.
 
-Settings holds one key, the Gemini key, in a single full-width section of its
-first band: a password field with 저장, a masked saved value, and an inline
-confirmation for removal. Search discovery and judging use Gemini.
+Settings holds one key, the Gemini key, in the single section at the top of
+its centered column: a password field with 저장, a masked saved value, and an
+inline confirmation for removal. Search discovery and judging use Gemini.
 Verification reads YouTube's public InnerTube replies without a key, so
 Settings asks for no YouTube key and the panel never prompts for one. The
 cost display uses the $14 per 1,000 reported queries rate plus reported
@@ -172,18 +174,17 @@ reopens the video to use that response. It does not start a paid translation.
 
 ### S2 `/preferences` — 개인키를 넣거나 지우고 유튜브 로그아웃을 하는 설정 화면
 
-Place 설정 and 개인키는 이 기기에만 보관됩니다. above a flat page without
-an index rail or card frames. Use 1 px `--border` hairlines between API 키 관리,
-계정 및 동기화 and 앱 정보. At 960 px and wider a vertical hairline divides
-the paired key forms and the paired account sections into equal columns.
-Keep live key chips beside their headings. Show metadata and status as plain
-text. Below 960 px use a single stack with horizontal dividers. Below 768 px
-stack fields and actions. Confirm key removal and logout inline.
+Center a single column at most 680 px wide and place 설정 and
+개인키는 이 기기에만 보관됩니다. above a flat page without an index rail or
+card frames. Use 1 px `--border` hairlines between API 키 관리, 계정 및 동기화
+and 앱 정보. Keep live key chips beside their headings. Show metadata and
+status as plain text. The key field fills its column and never stretches
+across wide windows. Below 768 px stack fields and actions. Confirm key
+removal and logout inline.
 
 Keep update status, the prominent 업데이트 확인 action and the privacy footer
-in the final full-width band. At 1280×720 and larger, all five resting
-sections fit without scrolling in both empty and signed-in states with
-saved keys. Keep 44 px targets and allow errors and confirmations to expand.
+in the final section. Keep 44 px targets and allow errors and confirmations
+to expand.
 
 The development build's Google app account section is separate from Gemini
 credentials and YouTube sign-in. It shows account identity and native connection

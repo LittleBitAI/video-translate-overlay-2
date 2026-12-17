@@ -109,7 +109,7 @@ const keyBadges = (root: HTMLElement) => $$(root, '#sec-gemini .state-chip').map
 
 test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatMap(([width, height]) =>
   [false, true].map(saved => [width, height, saved] as const)
-))('flat Settings at %i × %i with a saved key and account %s', async (width, height, saved) => {
+))('centered single-column Settings at %i × %i with a saved key and account %s', async (width, height, saved) => {
   await page.viewport(width, height);
   const settings = saved ? { ...NONE, key_set: true, key_masked: '••••WXYZ' } : NONE;
   const account = { generation: 1, error: null, sync_ready: false, state: saved ? 'signed_in' : 'signed_out',
@@ -123,12 +123,19 @@ test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatM
     expect(button(root, saved ? 'Google 계정 로그아웃' : 'Google 계정으로 로그인')).toBeTruthy();
   });
   await document.fonts.ready;
+  const shell = $(root, 'main')!.getBoundingClientRect();
+  const frame = document.body.getBoundingClientRect();
+  expect(shell.width).toBeLessThanOrEqual(680);
+  expect(Math.abs(shell.left + shell.width / 2 - (frame.left + frame.width / 2))).toBeLessThanOrEqual(1);
   const gemini = $(root, '#sec-gemini')!.getBoundingClientRect();
-  const main = $(root, 'main')!.getBoundingClientRect();
-  expect(gemini.left).toBe(main.left + 16);
-  expect(gemini.right).toBe(main.right - 16);
-  const desktop = width >= 1280;
-  if (desktop) expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(innerHeight);
+  expect(Math.abs(gemini.left - (shell.left + 16))).toBeLessThan(1);
+  expect(Math.abs(gemini.right - (shell.right - 16))).toBeLessThan(1);
+  const session = $(root, '#sec-yt-login')!.getBoundingClientRect();
+  const google = $(root, 'section[aria-label="Google 앱 계정"]')!.getBoundingClientRect();
+  const updates = $(root, '#sec-updates')!.getBoundingClientRect();
+  expect(session.top).toBeGreaterThanOrEqual(gemini.bottom);
+  expect(google.top).toBeGreaterThanOrEqual(session.bottom);
+  expect(updates.top).toBeGreaterThanOrEqual(google.bottom);
   const sections = $$(root, 'main section, .meta-dl, .status-box');
   for (const el of [document.documentElement, document.body, $(root, 'main')!, ...sections]) {
     expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth);
@@ -144,13 +151,17 @@ test.each([[384, 854], [768, 760], [1024, 760], [1280, 720], [1920, 1080]].flatM
   for (const el of $$(root, 'main button, main input, main a')) {
     const box = el.getBoundingClientRect();
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-    if (desktop) expect(box.bottom).toBeLessThanOrEqual(innerHeight);
   }
   for (const form of $$(root, '.key-form')) {
     const field = $(form, 'input')!.getBoundingClientRect();
     const submit = $(form, 'button')!.getBoundingClientRect();
-    if (width < 768) expect(submit.top).toBeGreaterThanOrEqual(field.bottom);
-    else expect(submit.left).toBeGreaterThanOrEqual(field.right);
+    if (width < 768) {
+      expect(submit.top).toBeGreaterThanOrEqual(field.bottom);
+      expect(field.width).toBeCloseTo(shell.width - 32, 1);
+    } else {
+      expect(submit.left).toBeGreaterThanOrEqual(field.right);
+      expect(field.width).toBeLessThanOrEqual(560);
+    }
   }
 });
 
