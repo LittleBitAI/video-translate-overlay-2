@@ -4,7 +4,9 @@ This directory records the empirical check of the 설명 pane's `확대`/`축소
 rail tabs that keep a conversation and an answer still streaming, the
 DB-backed delete with its retained billing rows, and the generated
 `topic_title` with its quote chip. It ran at commit
-`648a26043b64d07e2e9a3a6f6433bc5662a61840` on two hosts: Chromium against
+`cdae836c28876914547800e4b181911694fe6c5f` (review round 1 repairs; the same
+script passed at `648a26043b64d07e2e9a3a6f6433bc5662a61840` with the same
+measurements) on two hosts: Chromium against
 `vto-web --stand-ins` (149.0.7827.55) and the packaged Windows app over
 WebView2 (159.0.4402.55). No paid call was made: the browser host streams an
 answer from vto-web's own stand-in, and the Windows host streams from a local
@@ -60,8 +62,8 @@ exactly one `:streamGenerateContent` call for the whole gesture.
 ## Limits
 
 The Windows host ran a debug build (`video-translate-overlay.exe`,
-`86fa53ab12769c811041304fd429e4629c01e8d60970957828af71a76e9d7b20`) and the
-browser host `vto-web.exe` (`04b99ea03a37fefca8ed169119f9a51c79b95ef539ab5ee0d063fc1060bce335`),
+`e0d88d3a7eb998f7c2e0ba19d49af1c2e6ff5e0ff0e237a444f6c1e87b76e494`) and the
+browser host `vto-web.exe` (`9dcfe8760b2bda986f806ce1e778d9fd98cbfae965d5910e73cb9b2a2147918a`),
 with the WebView2 child windows enumerated through `watch-stage.ps1`; the
 `stage_bounds` value itself is not readable from the page (Tauri's internals
 object is not writable), so the hidden and restored native children are the
