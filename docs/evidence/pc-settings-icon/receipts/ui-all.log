@@ -1,0 +1,195 @@
+
+> video-translate-overlay-2@0.1.11 test:ui
+> vitest run -c vitest.ui.config.ts
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오후 7:23:36 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on close
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external YouTube
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on close
+stage_bounds {
+  status: 404,
+ ✓ |chromium| tests/ui/recommendations.test.ts (30 tests) 7057ms
+}
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on account change
+stage_bounds {
+  status: 404,
+}
+   ✓ a running recommendation reopens, reports a failure, and can be retried and added as a link 1391ms
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external YouTube
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external file
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external file
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on account change
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on account change
+stage_bounds {
+  status: 404,
+}
+ ✓ |chromium| tests/ui/watch.test.ts (35 tests) 7848ms
+   ✓ a running job shows its stage, percent and cost each second, then its subtitles are ready 2071ms
+   ✓ the downloading stage names the speech model while it is fetched, then the audio download 1016ms
+   ✓ the script follows the lecture across gaps, seeks and ads without inventing a current cue 302ms
+stderr | tests/ui/explainer.test.ts > a saved demonstration only writes to its original native account on account change
+stage_bounds {
+  status: 404,
+}
+ ✓ |chromium| tests/ui/library-layout.test.ts (64 tests) 9205ms
+   ✓ desktop rail stays docked at 1280 px 306ms
+   ✓ the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag 430ms
+   ✓ 추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록 386ms
+stderr | tests/ui/visual-renderer.test.ts > diagrams wrap Korean, escape labels and restore bounded step overrides
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > flow arrows fit between layers and labels keep separate line boxes at a wide width
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > flow lays out left to right at a wide width and top to bottom at a narrow width
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > flow lays out left to right at a wide width and top to bottom at a narrow width
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > branching flow with skip edges fits its card top to bottom and left to right without crossing boxes
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > skip lanes stay inside the SVG in both orientations and label choices
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > skip lanes stay inside the SVG in both orientations and label choices
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > skip lanes stay inside the SVG in both orientations and label choices
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > skip lanes stay inside the SVG in both orientations and label choices
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > sequence stages run in a row at a wide width and stack top to bottom at a narrow width
+[Error: ResizeObserver loop completed with undelivered notifications.]
+stderr | tests/ui/visual-renderer.test.ts > sequence stages run in a row at a wide width and stack top to bottom at a narrow width
+[Error: ResizeObserver loop completed with undelivered notifications.]
+ ✓ |chromium| tests/ui/library.test.ts (15 tests) 4514ms
+   ✓ busy library applies deletion after rename returns 200 through native 357ms
+   ✓ busy library applies deletion after rename returns 400 through native 342ms
+   ✓ busy library applies deletion after rename returns 0 through native 320ms
+   ✓ busy library applies deletion after rename returns 200 through broadcast 379ms
+   ✓ busy library applies deletion after rename returns 400 through broadcast 405ms
+   ✓ busy library applies deletion after rename returns 0 through broadcast 367ms
+   ✓ busy library applies deletion after open returns 503 through broadcast 327ms
+   ✓ saved search, confirmed deletion, cancellation and retry use the named video 408ms
+   ✓ playlist controls wire link addition, removal and order without creating jobs 384ms
+ ✓ |chromium| tests/ui/subtitles.test.svelte.ts (28 tests) 11733ms
+   ✓ the 3:57 region stays inside the stage above the player controls for cue 50 320ms
+   ✓ the 3:57 region stays inside the stage above the player controls for cue 51 303ms
+   ✓ deleting another video preserves cues through a failed refresh: native ready 1013ms
+   ✓ deleting another video preserves cues through a failed refresh: native failed 1070ms
+   ✓ deleting another video preserves cues through a failed refresh: broadcast ready 1066ms
+   ✓ deleting another video preserves cues through a failed refresh: broadcast failed 1010ms
+   ✓ deletion before the first job response cannot revive that video: native 1162ms
+   ✓ deletion before the first job response cannot revive that video: broadcast 1184ms
+   ✓ failed jobs recover saved subtitles and keep the failure reason: poll, saved=true 1063ms
+   ✓ failed jobs recover saved subtitles and keep the failure reason: poll, saved=false 1065ms
+ ✓ |chromium| tests/ui/google-account.test.ts (14 tests) 4520ms
+   ✓ connection recovery updates automatically and an unrelated account event retires the displayed identity 563ms
+   ✓ native sign-in uses its captured account generation and observes immediate completion 512ms
+   ✓ cancel and a newer sign-in retire an older pending status response without blocking polling 1062ms
+   ✓ an unsolicited account generation requires explicit reload before adopting the other account 571ms
+   ✓ expired authentication and failed re-queries show recovery without claiming success 571ms
+ ✓ |chromium| tests/ui/visual-sandbox.test.ts (16 tests) 13792ms
+   ✓ generated code runs with no host capability beyond init and update 640ms
+   ✓ process, Softmax and gradient demonstrations share one runtime without topic branches 1098ms
+   ✓ control changes and restored state make no model or network request 575ms
+   ✓ an infinite initialization loop fails to the fallback while trusted controls stay responsive 2447ms
+   ✓ an update that never returns fails safely and leaves the screen usable 482ms
+   ✓ allocation exhaustion fails to the fallback 3584ms
+   ✓ excessive tree depth and node count are rejected at the sandbox boundary 381ms
+   ✓ oversized view output and interaction state fail safely 518ms
+   ✓ unsafe markup fails as a whole and no part of it reaches the DOM 674ms
+   ✓ a forged event on the root or a plain node never reaches the guest 357ms
+   ✓ resource-bearing style values are denied across every property that could carry one 1269ms
+   ✓ a replacement view resets edited text and checkbox state, not only attributes 302ms
+   ✓ every rapid button click reaches the program, in order 951ms
+ ✓ |chromium| tests/ui/companion-android.test.ts (4 tests) 1429ms
+   ✓ native reports drive one Watch reader and a guarded Return at 384 340ms
+   ✓ native reports drive one Watch reader and a guarded Return at 1280 365ms
+   ✓ native reports drive one Watch reader and a guarded Return at 1920 335ms
+   ✓ confirmed embedded player supplies the job, live cues and pending opener without polling the outer page 388ms
+ ✓ |chromium| tests/ui/updates.test.ts (9 tests) 2708ms
+   ✓ a later dismissal wins over a pending automatic check 486ms
+   ✓ a later dismissal wins over a pending manual check 462ms
+   ✓ a later dismissal wins over a pending queued manual check 505ms
+   ✓ a later dismissal wins over a pending manual failure check 472ms
+ ✓ |chromium| tests/ui/companion.test.ts (5 tests) 399ms
+ ✓ |chromium| tests/ui/fake.test.ts (1 test) 1ms
+ ✓ |chromium| tests/ui/stream-api.test.ts (3 tests) 54ms
+ ✓ |chromium| tests/ui/visual-renderer.test.ts (23 tests) 5420ms
+   ✓ initialized visuals keep sanitized static snapshots while one worker holds the slot 1079ms
+   ✓ controls work by keyboard and carry accessible names 313ms
+   ✓ a rejected visual shows its caption, fallback text and a trusted retry that still responds 314ms
+   ✓ an answer runs one visual at a time and restores state after switching 935ms
+   ✓ two answers share the one worker slot and hand it over in turn 422ms
+   ✓ valid visual ids that are inherited object property names start from their initial state 927ms
+ ✓ |chromium| tests/ui/preferences.test.ts (24 tests) 2983ms
+   ✓ saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked 409ms
+   ✓ deleting the key and signing out are each asked once more 362ms
+ ✓ |chromium| tests/ui/account-library.test.ts (7 tests) 1069ms
+ ✓ |chromium| tests/ui/summary.test.ts (23 tests) 20675ms
+   ✓ a ready video offers 요약; pressing it shows the loading state, then the rendered summary and its cost 302ms
+   ✓ a ready video: the overlay shows the video cost with the summary added 1036ms
+   ✓ a failed re-make, whose saved subtitles…: the overlay shows the video cost with the summary added 1025ms
+   ✓ reopened during a first summary: waits, then shows what the call did 1117ms
+   ✓ reopened during a first summary whose reply breaks a ru…: waits, then shows what the call did 1116ms
+   ✓ reopened during a re-summary: waits, then shows what the call did 1118ms
+   ✓ reopened during a re-summary whose reply breaks a rule: waits, then shows what the call did 1066ms
+   ✓ reopened during a call, a 503 on a poll while waiting: keeps waiting, then shows the summary 3128ms
+   ✓ reopened during a call, a 500 on a poll while waiting: keeps waiting, then shows the summary 3121ms
+   ✓ reopened during a call, an unreachable app on a poll while wait…: keeps waiting, then shows the summary 3132ms
+   ✓ reopened during a call, a 503 on the first read after reopening: keeps waiting, then shows the summary 2114ms
+   ✓ a phone without an open reader exposes the summary after the desktop 기록 tab 1031ms
+ ✓ |chromium| tests/ui/explainer.test.ts (59 tests) 21143ms
+   ✓ a right-drag selects the exact UTF-16 range, pauses, and sends one request 330ms
+   ✓ a streamed explanation shows prose, an inline diagram loader and the ready diagram before the stored turn 399ms
+   ✓ a streamed follow-up shows its question, prose and loader above the earlier turn 491ms
+   ✓ streamed prose blocks stay separate after a skipped slot and replace only their own block 466ms
+   ✓ a repeated delivery of one gesture sends one paid request 328ms
+   ✓ Escape leaves the player paused; a fresh selection may then resume only itself 344ms
+   ✓ a late token response cannot replace the reopened picker 336ms
+   ✓ a pending visual change belongs to the outgoing conversation when opening history 909ms
+   ✓ a pending visual change belongs to the outgoing conversation when opening another thread 899ms
+   ✓ a saved demonstration only writes to its original native account on close 1094ms
+   ✓ a saved demonstration only writes to its original native account on account change 882ms
+   ✓ a follow-up uses the stored conversation and keeps earlier answers when it fails 314ms
+   ✓ each turn keeps its own visual state under the same block id 867ms
+   ✓ YouTube selection captures the connected iframe after preview then history 307ms
+   ✓ YouTube selection captures the connected iframe after manual pause in history 308ms
+   ✓ switching to 요약 or 기록 leaves the expanded reading view and restores the split 517ms
+   ✓ 삭제 asks inline, calls DELETE for the conversation and clears it from 설명 and 기록 329ms
+   ✓ a failed delete keeps the conversation readable with its message and a retry 347ms
+   ✓ a failed delete banner stays with its conversation and does not follow another one 387ms
+   ✓ a confirmed delete drops a visual state save that was still queued 1034ms
+   ✓ Escape on 요약 leaves the preserved or streaming explanation alone 350ms
+   ✓ a desktop drag starts a new conversation while the previous one stays in 기록 (history) 335ms
+   ✓ a desktop drag starts a new conversation while the previous one stays in 기록 (saved conversation) 401ms
+   ✓ resuming playback releases the band and script but keeps the reader selection via embed 303ms
+   ✓ Return after history resumes only an uninterrupted pause (playing=true, answered=true, none) 340ms
+   ✓ Return after history resumes only an uninterrupted pause (playing=false, answered=true, play) 339ms
+   ✓ Return after history resumes only an uninterrupted pause (playing=true, answered=true, play then pause) 342ms
+
+ Test Files  17 passed (17)
+      Tests  360 passed (360)
+   Start at  19:23:37
+   Duration  24.44s (tests 87%, worker 7%, import 6%)
+

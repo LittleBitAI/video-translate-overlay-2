@@ -112,7 +112,7 @@ async function exercise(page, label, geometry) {
         if (!node?.offsetWidth) throw Error('Expected visible ' + selector);
         boxes[selector] = box(node);
       }
-      const controls = [...document.querySelectorAll('nav a, main button, main input, main a, main select, main [title="끌어서 옮기기"]')]
+      const controls = [...document.querySelectorAll('header a, main button, main input, main a, main select, main [title="끌어서 옮기기"]')]
         .filter(el => el.offsetWidth && (!el.closest('[aria-hidden=true]') || el.hasAttribute('title')));
       return {
         viewport: [innerWidth, innerHeight], boxes,
@@ -211,9 +211,13 @@ async function exercise(page, label, geometry) {
   async function settings(mode) {
     await page.locator('#api-key:enabled').waitFor();
     await top();
-    const { boxes, scrollHeight } = await capture(mode, ['h1', '#sec-gemini', '#api-key',
+    const { boxes } = await capture(mode, ['body', 'h1', '.settings-shell', '#sec-gemini', '#api-key',
       '#sec-yt-login', '#sec-google', '#sec-updates', '[data-feature=delete-api-key]', '[data-feature=youtube-logout]', 'main footer .privacy-link']);
-    check(label + ' settings inset', 16, boxes.h1.x);
+    const shell = boxes['.settings-shell'];
+    check(label + ' settings column capped', true, shell.width <= 680);
+    check(label + ' settings column centered', true,
+      Math.abs(shell.x + shell.width / 2 - (boxes.body.x + boxes.body.width / 2)) <= 1);
+    check(label + ' settings heading inset', 16, Math.round(boxes.h1.x - shell.x));
     check(label + ' no index or cards', 0, await page.locator('aside[aria-label="설정 항목"], .index-rail, .settings-card').count());
     check(label + ' flat sections and metadata', true, await page.locator('main section, .meta-dl, .status-box').evaluateAll(nodes =>
       nodes.every(node => {
@@ -221,15 +225,35 @@ async function exercise(page, label, geometry) {
         return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.borderRadius === '0px'
           && css.borderBottomWidth === '0px' && css.borderRightWidth === '0px';
       })));
-    check(label + ' Gemini key spans the band', [boxes['#sec-yt-login'].x, boxes['#sec-google'].x + boxes['#sec-google'].width],
-      [boxes['#sec-gemini'].x, boxes['#sec-gemini'].x + boxes['#sec-gemini'].width]);
-    for (const [left, right] of [['#sec-yt-login', '#sec-google']]) {
-      const a = boxes[left], b = boxes[right];
-      if (viewport[0] >= 960) check(label + ' paired ' + left, [a.y, a.height, a.x + a.width], [b.y, b.height, b.x]);
-      else check(label + ' stacked ' + left, true, b.y >= a.y + a.height);
+    const sections = ['#sec-gemini', '#sec-yt-login', '#sec-google', '#sec-updates'];
+    for (const selector of sections) {
+      const box = boxes[selector];
+      check(label + ' settings section aligned ' + selector, true,
+        Math.abs(box.x - (shell.x + 16)) <= 1 && Math.abs(box.x + box.width - (shell.x + shell.width - 16)) <= 1);
     }
-    if (viewport[0] >= 1280 && viewport[1] >= 720) {
-      check(label + ' ' + mode + ' fits', true, scrollHeight <= viewport[1]);
+    for (let i = 1; i < sections.length; i++) {
+      check(label + ' stacked ' + sections[i], true, boxes[sections[i]].y >= boxes[sections[i - 1]].y + boxes[sections[i - 1]].height);
+    }
+    check(label + ' key field not stretched', true, boxes['#api-key'].width <= 560);
+    const menu = await page.evaluate(() => {
+      const box = el => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; };
+      const gear = document.querySelector('a[aria-label="설정"]');
+      return {
+        gear: box(gear),
+        gearCurrent: gear.getAttribute('aria-current'),
+        gearShown: gear.getBoundingClientRect().width > 0,
+        tabs: [...document.querySelectorAll('nav a')].filter(a => a.getBoundingClientRect().width > 0)
+          .map(a => [a.textContent.trim(), a.getAttribute('href')]),
+      };
+    });
+    if (phone) {
+      check(label + ' phone keeps three bottom tabs', [['영상', '/'], ['보관함', '/library'], ['설정', '/preferences']], menu.tabs);
+      check(label + ' phone hides the gear', false, menu.gearShown);
+    } else {
+      check(label + ' PC keeps two left tabs', [['영상', '/'], ['보관함', '/library']], menu.tabs);
+      check(label + ' PC gear is current', ['page', true, 44, 44, 16],
+        [menu.gearCurrent, menu.gearShown, menu.gear.width, menu.gear.height,
+          Math.round(boxes.body.x + boxes.body.width - (menu.gear.x + menu.gear.width))]);
     }
   }
   await settings('settings');

@@ -138,6 +138,7 @@
 
 <Nav />
 
+<!-- The page is one centered column (680 px cap): the key form and every section share its edges. -->
 <main class="settings-shell">
   <header class="settings-header">
     <h1 class="page-title">설정</h1>
@@ -145,7 +146,7 @@
   </header>
 
   <div class="settings-main">
-    <!-- Group 1: the Gemini key across the band -->
+    <!-- Group 1: the Gemini key -->
     <div class="group-block">
       <p class="group-label">API 키 관리</p>
       <section id="sec-gemini" class="settings-section" aria-busy={screen === 'loading'}>
@@ -239,7 +240,7 @@
       </section>
     </div>
 
-    <!-- Group 2: Accounts side-by-side -->
+    <!-- Group 2: the two accounts, stacked in the column -->
     <div class="group-block">
       <p class="group-label">계정 및 동기화</p>
       <div class="section-grid">
@@ -276,7 +277,7 @@
       <p role="status" class="text-sm {failed ? 'text-accent' : 'text-[var(--ink-2)]'}">{failed || done}</p>
     {/if}
 
-    <!-- Group 3: Updates & Privacy full width -->
+    <!-- Group 3: updates and the privacy footer -->
     <div class="group-block">
       <p class="group-label">앱 정보</p>
       <section id="sec-updates" class="settings-section updates" aria-label="앱 업데이트">
@@ -302,14 +303,18 @@
 
 <style>
   .settings-shell {
-    padding: 0 16px 16px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 680px;
+    margin-inline: auto;
+    padding: 0 16px 24px;
   }
   .settings-header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 16px;
-    padding-block: 14px;
+    padding-block: 20px 12px;
     font-size: 14px;
     color: var(--ink-3);
   }
@@ -320,14 +325,17 @@
     color: var(--ink);
   }
   .group-block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     border-top: 1px solid var(--border);
-    padding-block: 12px;
+    padding-block: 20px;
   }
   .group-block:last-child {
-    padding-bottom: 0;
+    padding-bottom: 4px;
   }
   .group-label {
-    margin-bottom: 8px;
+    margin: 0;
     font-size: 13px;
     font-weight: 700;
     line-height: 1.4;
@@ -335,22 +343,16 @@
     letter-spacing: 0.04em;
   }
   .section-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .section-grid > :global(section:first-child) {
-    padding-inline-end: 24px;
-  }
-  .section-grid > :global(section + section) {
-    border-inline-start: 1px solid var(--border);
-    padding-inline-start: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
   }
   :global(.settings-section),
   :global(.settings-section .key-body) {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
   }
   :global(.settings-section .section-head) {
     display: flex;
@@ -416,13 +418,12 @@
   }
   :global(.settings-section .key-details) {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: flex-start;
-    justify-content: flex-end;
     gap: 12px;
   }
   :global(.settings-section .meta-dl) {
-    flex: 1;
+    width: 100%;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 4px 16px;
@@ -461,9 +462,6 @@
   .settings-section.updates {
     justify-content: space-between;
   }
-  .update-row {
-    gap: 20px;
-  }
   .privacy-link {
     display: inline-flex;
     align-items: center;
@@ -481,36 +479,6 @@
     color: var(--ink);
   }
 
-  @media (min-height: 900px) and (min-width: 960px) {
-    .settings-header {
-      padding-block: 24px;
-    }
-    .group-block {
-      padding-block: 28px;
-    }
-    .group-label {
-      margin-bottom: 16px;
-    }
-    :global(.settings-section),
-    :global(.settings-section .key-body) {
-      gap: 16px;
-    }
-  }
-  @media (max-width: 959px) {
-    .section-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .section-grid > :global(section:first-child) {
-      padding-inline-end: 0;
-      padding-bottom: 16px;
-    }
-    .section-grid > :global(section + section) {
-      padding-inline-start: 0;
-      padding-top: 16px;
-      border-inline-start: 0;
-      border-top: 1px solid var(--border);
-    }
-  }
   @media (max-width: 767px) {
     .settings-shell {
       padding-bottom: 0;

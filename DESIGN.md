@@ -42,10 +42,11 @@ metadata. Keep phone input text at 16 px. Allow Korean text to wrap and
 long addresses to fit without pushing controls off screen.
 
 영상, 보관함 and 설정 share the same navigation with `aria-current="page"`.
-The desktop top bar becomes fixed bottom tabs below 768 px. Reserve the
-safe area once, with 16 px between content and tabs at the end of the page.
-The address field belongs to Watch alone. Keep its left-aligned 16:9 stage
-within the width and height available below the menu.
+From 768 px the top bar holds 영상 and 보관함 as tabs at its left and a 44 px
+설정 gear link at its far right; below 768 px the bar becomes fixed bottom tabs
+with all three. Reserve the safe area once, with 16 px between content and tabs
+at the end of the page. The address field belongs to Watch alone. Keep its
+left-aligned 16:9 stage within the width and height available below the menu.
 
 ## Library
 
@@ -75,17 +76,15 @@ Stack the inspector and add forms below their companion content at narrow widths
 
 ## Settings
 
-Put 설정 and the device-only key note above three full-width bands on the
-canvas. Separate them with 1 px `--border` hairlines. Omit the index rail,
-card frames and inset boxes around metadata and account status.
-At 960 px and up, divide equal columns with a vertical hairline. Put the
-Gemini key alone across the first band, then pair the YouTube session and the
-Google app account. Keep a live status chip beside the key heading. Finish
-with update status, a prominent 업데이트 확인 button and the privacy footer in
-one band. Below 960 px stack sections with horizontal hairlines. Below 768 px
-stack fields and actions too. At 1280×720 and larger all four resting
-sections fit without scrolling, with or without a saved key and a signed-in
-account. Allow inline errors and confirmations to expand the page naturally.
+Center one column at most 680 px wide on the canvas, with 설정 and the
+device-only key note above it. Stack the Gemini key, the YouTube session, the
+Google app account and the update section with its privacy footer in that
+order, grouped under API 키 관리, 계정 및 동기화 and 앱 정보 with 1 px `--border`
+hairlines. Omit the index rail, card frames and inset boxes around metadata
+and account status. Keep a live status chip beside the key heading. Let the
+key field fill its column and never stretch across the window. Below 768 px
+stack fields and actions. Allow inline errors and confirmations to expand the
+page naturally.
 
 ## Ownership and recovery
 
