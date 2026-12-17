@@ -1,0 +1,10 @@
+[2026-12-17 10:24:08.8613263 +00:00:00] [vto] diagnostics initialized
+[2026-12-17 10:24:08.8639236 +00:00:00] [vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:14072
+[2026-12-17 10:24:09.0496453 +00:00:00] [vto] serving http://127.0.0.1:18635/ from C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\dist
+[2026-12-17 10:24:14.3971055 +00:00:00] [vto] summary f1cf83abf7ca74fb7a5e29c258ad7a0a106479ccc5819c38a590d1571835f983: input=748 output=129 cost_krw=0.5517 ok=true
+API assertions passed C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\layout\browser-tvxs8I
+1024x760 [ 1024, 760 ] 10 screens checked
+1280x720 [ 1280, 720 ] 10 screens checked
+1920x1080 [ 1920, 1080 ] 10 screens checked
+384x854 [ 384, 854 ] 18 screens checked
+PASS browser 21374d3a772364d5e1f99ed893d945e615412e5d 31 requests 610 assertions C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\artifacts\layout\browser-tvxs8I

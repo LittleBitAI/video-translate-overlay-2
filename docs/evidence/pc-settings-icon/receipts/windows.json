@@ -1,0 +1,489 @@
+{
+  "name": "windows",
+  "engine": "159.0.4402.55",
+  "binary": "4a3e7eb5fd07612e3d9d3a038fe5e2f2e2011dd3bb784c62eacf50c9737e84b7",
+  "build": "21374d3a772364d5e1f99ed893d945e615412e5d",
+  "environment": {
+    "node": "v24.18.0",
+    "os": "win32",
+    "head": "21374d3a772364d5e1f99ed893d945e615412e5d"
+  },
+  "sizes": [
+    {
+      "label": "windows-1280x720",
+      "watch": {
+        "viewport": [
+          1280,
+          720
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 720
+        },
+        "overflow": 0,
+        "shortest": 44,
+        "nav": {
+          "box": {
+            "x": 16,
+            "y": 0,
+            "width": 143.21875,
+            "height": 52
+          },
+          "position": "static"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ]
+        ],
+        "navCurrent": "영상",
+        "gear": {
+          "x": 1205,
+          "y": 4,
+          "width": 44,
+          "height": 44,
+          "shown": true,
+          "current": null,
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "shell": null,
+        "centered": null,
+        "sections": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "field": null,
+        "headings": [
+          "학습 패널"
+        ]
+      },
+      "settings": {
+        "viewport": [
+          1280,
+          720
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 911.6875
+        },
+        "overflow": 0,
+        "shortest": 44,
+        "nav": {
+          "box": {
+            "x": 16,
+            "y": 0,
+            "width": 143.21875,
+            "height": 52
+          },
+          "position": "static"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ]
+        ],
+        "navCurrent": null,
+        "gear": {
+          "x": 1205,
+          "y": 4,
+          "width": 44,
+          "height": 44,
+          "shown": true,
+          "current": "page",
+          "background": "rgba(79, 140, 255, 0.16)"
+        },
+        "shell": {
+          "x": 292.5,
+          "y": 53,
+          "width": 680,
+          "height": 858.6875
+        },
+        "centered": 0,
+        "sections": [
+          {
+            "x": 292.5,
+            "y": 53,
+            "width": 680,
+            "height": 858.6875
+          },
+          {
+            "x": 308.5,
+            "y": 168.28125,
+            "width": 648,
+            "height": 255.796875
+          },
+          {
+            "x": 308.5,
+            "y": 495.265625,
+            "width": 648,
+            "height": 83.796875
+          },
+          {
+            "x": 308.5,
+            "y": 603.0625,
+            "width": 648,
+            "height": 158.796875
+          },
+          {
+            "x": 308.5,
+            "y": 833.046875,
+            "width": 648,
+            "height": 50.640625
+          }
+        ],
+        "field": {
+          "x": 308.5,
+          "y": 233.078125,
+          "width": 512,
+          "height": 44
+        },
+        "headings": [
+          "Gemini 개인키",
+          "유튜브 로그인",
+          "Google 앱 계정",
+          "앱 업데이트"
+        ]
+      }
+    },
+    {
+      "label": "windows-1920x1080",
+      "watch": {
+        "viewport": [
+          1920,
+          1080
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1905,
+          "height": 1080
+        },
+        "overflow": 0,
+        "shortest": 44,
+        "nav": {
+          "box": {
+            "x": 16,
+            "y": 0,
+            "width": 143.21875,
+            "height": 52
+          },
+          "position": "static"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ]
+        ],
+        "navCurrent": "영상",
+        "gear": {
+          "x": 1845,
+          "y": 4,
+          "width": 44,
+          "height": 44,
+          "shown": true,
+          "current": null,
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "shell": null,
+        "centered": null,
+        "sections": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "field": null,
+        "headings": [
+          "학습 패널"
+        ]
+      },
+      "settings": {
+        "viewport": [
+          1920,
+          1080
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 1905,
+          "height": 1080
+        },
+        "overflow": 0,
+        "shortest": 44,
+        "nav": {
+          "box": {
+            "x": 16,
+            "y": 0,
+            "width": 143.21875,
+            "height": 52
+          },
+          "position": "static"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ]
+        ],
+        "navCurrent": null,
+        "gear": {
+          "x": 1845,
+          "y": 4,
+          "width": 44,
+          "height": 44,
+          "shown": true,
+          "current": "page",
+          "background": "rgba(79, 140, 255, 0.16)"
+        },
+        "shell": {
+          "x": 612.5,
+          "y": 53,
+          "width": 680,
+          "height": 858.6875
+        },
+        "centered": 0,
+        "sections": [
+          {
+            "x": 612.5,
+            "y": 53,
+            "width": 680,
+            "height": 858.6875
+          },
+          {
+            "x": 628.5,
+            "y": 168.28125,
+            "width": 648,
+            "height": 255.796875
+          },
+          {
+            "x": 628.5,
+            "y": 495.265625,
+            "width": 648,
+            "height": 83.796875
+          },
+          {
+            "x": 628.5,
+            "y": 603.0625,
+            "width": 648,
+            "height": 158.796875
+          },
+          {
+            "x": 628.5,
+            "y": 833.046875,
+            "width": 648,
+            "height": 50.640625
+          }
+        ],
+        "field": {
+          "x": 628.5,
+          "y": 233.078125,
+          "width": 512,
+          "height": 44
+        },
+        "headings": [
+          "Gemini 개인키",
+          "유튜브 로그인",
+          "Google 앱 계정",
+          "앱 업데이트"
+        ]
+      }
+    },
+    {
+      "label": "windows-384x854",
+      "watch": {
+        "viewport": [
+          384,
+          854
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 384,
+          "height": 854
+        },
+        "overflow": 0,
+        "shortest": 55,
+        "nav": {
+          "box": {
+            "x": 0,
+            "y": 798,
+            "width": 384,
+            "height": 56
+          },
+          "position": "fixed"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ],
+          [
+            "설정",
+            "/preferences"
+          ]
+        ],
+        "navCurrent": "영상",
+        "gear": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "shown": false,
+          "current": null,
+          "background": "rgba(0, 0, 0, 0)"
+        },
+        "shell": null,
+        "centered": null,
+        "sections": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "field": null,
+        "headings": [
+          "학습 패널"
+        ]
+      },
+      "settings": {
+        "viewport": [
+          384,
+          854
+        ],
+        "body": {
+          "x": 0,
+          "y": 0,
+          "width": 369,
+          "height": 1162.6875
+        },
+        "overflow": 0,
+        "shortest": 44,
+        "nav": {
+          "box": {
+            "x": 0,
+            "y": 798,
+            "width": 369,
+            "height": 56
+          },
+          "position": "fixed"
+        },
+        "header": "sticky",
+        "tabs": [
+          [
+            "영상",
+            "/"
+          ],
+          [
+            "보관함",
+            "/library"
+          ],
+          [
+            "설정",
+            "/preferences"
+          ]
+        ],
+        "navCurrent": "설정",
+        "gear": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "shown": false,
+          "current": "page",
+          "background": "rgba(79, 140, 255, 0.16)"
+        },
+        "shell": {
+          "x": 0,
+          "y": 0,
+          "width": 369,
+          "height": 1090.6875
+        },
+        "centered": 0,
+        "sections": [
+          {
+            "x": 0,
+            "y": 0,
+            "width": 369,
+            "height": 1090.6875
+          },
+          {
+            "x": 16,
+            "y": 115.28125,
+            "width": 337,
+            "height": 328.796875
+          },
+          {
+            "x": 16,
+            "y": 515.265625,
+            "width": 337,
+            "height": 137.796875
+          },
+          {
+            "x": 16,
+            "y": 677.0625,
+            "width": 337,
+            "height": 179.796875
+          },
+          {
+            "x": 16,
+            "y": 928.046875,
+            "width": 337,
+            "height": 158.640625
+          }
+        ],
+        "field": {
+          "x": 16,
+          "y": 201.078125,
+          "width": 337,
+          "height": 44
+        },
+        "headings": [
+          "Gemini 개인키",
+          "유튜브 로그인",
+          "Google 앱 계정",
+          "앱 업데이트"
+        ]
+      }
+    }
+  ],
+  "native": "21374d3a772364d5e1f99ed893d945e615412e5d",
+  "consoleErrors": 0,
+  "logLines": 1
+}

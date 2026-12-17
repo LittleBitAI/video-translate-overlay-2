@@ -1,0 +1,38 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite.config" without a file extension (vitest.ui.config.ts:6:17). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+오후 7:23:23 [vite-plugin-svelte] no Svelte config found at C:/Users/dasdk/PycharmProjects/video-translate-overlay-2 - using default configuration.
+
+ RUN  v5.1.0 C:/Users/dasdk/PycharmProjects/video-translate-overlay-2
+
+ ✓ |chromium| tests/ui/preferences.test.ts (24 tests) 2987ms
+   ✓ saving: "확인하는 중" while Gemini checks; a refused or unchecked key keeps the value; a good one is masked 400ms
+   ✓ deleting the key and signing out are each asked once more 397ms
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external YouTube
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external YouTube
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external file
+stage_bounds {
+  status: 404,
+}
+stderr | tests/ui/watch.test.ts > the script and reader respect playback ownership for external file
+stage_bounds {
+  status: 404,
+}
+ ✓ |chromium| tests/ui/watch.test.ts (35 tests) 7575ms
+   ✓ a running job shows its stage, percent and cost each second, then its subtitles are ready 2028ms
+   ✓ the downloading stage names the speech model while it is fetched, then the audio download 1023ms
+ ✓ |chromium| tests/ui/library-layout.test.ts (64 tests) 8573ms
+   ✓ the default playlist view has search, 추가, 편집 and 추천; edit mode holds every management control and reorders by buttons, keyboard and drag 417ms
+   ✓ 추가 offers saved videos with thumbnails, a link with an optional name and the cost note, and + 새 재생목록 385ms
+
+ Test Files  3 passed (3)
+      Tests  123 passed (123)
+   Start at  19:23:23
+   Duration  10.09s (tests 84%, worker 9%, import 7%)
+
