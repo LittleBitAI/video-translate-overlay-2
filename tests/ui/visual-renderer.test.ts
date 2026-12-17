@@ -239,6 +239,45 @@ test('branching flow with skip edges fits its card top to bottom and left to rig
   routesOffBoxes(wide.boxes);
 });
 
+test('skip lanes stay inside the SVG in both orientations and label choices', async () => {
+  const blocks: DiagramBlock[] = [
+    {
+      kind: 'diagram', id: 'skip-a', caption: '건너뛰기', layout: 'flow',
+      nodes: ['a', 'b', 'c'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const })),
+      edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'a', to: 'c' }],
+    },
+    {
+      kind: 'diagram', id: 'skip-b', caption: '건너뛰기 둘', layout: 'flow',
+      nodes: ['a', 'b', 'c', 'd'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const })),
+      edges: [
+        { from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' },
+        { from: 'a', to: 'c', label: '건너뛰기' }, { from: 'a', to: 'd' },
+      ],
+    },
+  ];
+  for (const block of blocks) {
+    open = mountAnswer([block]);
+    const root = open.target;
+    for (const width of [900, 360]) {
+      root.style.width = `${width}px`;
+      await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(width - 32));
+      const svg = $(root, 'svg')!;
+      const sceneW = Number(svg.getAttribute('width'));
+      const sceneH = Number(svg.getAttribute('height'));
+      expect($$(root, 'g')).toHaveLength('nodes' in block ? block.nodes.length : 0);
+      for (const path of $$(root, 'path') as unknown as SVGPathElement[]) {
+        const b = path.getBBox();
+        expect(b.x).toBeGreaterThanOrEqual(-0.01);
+        expect(b.y).toBeGreaterThanOrEqual(-0.01);
+        expect(b.x + b.width).toBeLessThanOrEqual(sceneW + 0.01);
+        expect(b.y + b.height).toBeLessThanOrEqual(sceneH + 0.01);
+      }
+    }
+    open.close();
+    open = null;
+  }
+});
+
 test('flow keeps ASCII words whole when a label wraps', async () => {
   const block: DiagramBlock = {
     kind: 'diagram', id: 'tokens', caption: '정규화', layout: 'flow',
@@ -293,6 +332,11 @@ test('sequence stages run in a row at a wide width and stack top to bottom at a 
   expect(geometry.overflow).toBe(0);
   expect(geometry.clipped).toBe(false);
   expect(geometry.overlap).toBe(false);
+  const scene = $(root, 'svg')!.getBoundingClientRect();
+  const last = geometry.boxes[geometry.boxes.length - 1];
+  expect(geometry.boxes[0].left - scene.left).toBeGreaterThanOrEqual(11);
+  expect(scene.right - last.right).toBeGreaterThanOrEqual(11);
+  expect(Math.abs((geometry.boxes[0].left - scene.left) - (scene.right - last.right))).toBeLessThan(1.5);
 
   root.style.width = '360px';
   await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(328));

@@ -268,6 +268,9 @@ function flowHorizontal(
   for (const e of skips) {
     const laneY = laneCursor;
     skipLaneY.set(e, laneY);
+    // The lane itself is part of the drawing even when it has no label, so the
+    // height below has to cover its stroke.
+    maxBottom = Math.max(maxBottom, laneY + 2);
     if (!e.label) {
       laneCursor = laneY + 18;
       continue;
@@ -472,6 +475,8 @@ function sequenceHorizontal(block: Extract<DiagramBlock, { layout: 'sequence' }>
     boxW = MAX_SEQUENCE_BOX;
     gap = n > 1 ? Math.min(160, (inner - n * boxW) / (n - 1)) : 0;
   }
+  // contentW spans the boxes and gaps only; the row is centred in the available
+  // width so both outer margins hold a stroke box inside the viewBox.
   const contentW = n * boxW + (n - 1) * gap;
   const offsetX = Math.max(0, (available - contentW) / 2);
   const itemData = block.nodes.map((node, i) => {
@@ -484,7 +489,7 @@ function sequenceHorizontal(block: Extract<DiagramBlock, { layout: 'sequence' }>
   const contentH = Math.max(...itemData.map((d) => d.h));
   const height = Math.ceil(2 * MARGIN + contentH);
   const positions = itemData.map((d, i) => ({
-    x: offsetX + MARGIN + i * (boxW + gap), y: MARGIN + (contentH - d.h) / 2, w: boxW, h: d.h,
+    x: offsetX + i * (boxW + gap), y: MARGIN + (contentH - d.h) / 2, w: boxW, h: d.h,
   }));
   const groups = block.nodes.map((_, i) =>
     nodeGroup(itemData[i].lines, itemData[i].values, itemData[i].active, itemData[i].color,
