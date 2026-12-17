@@ -1,0 +1,3 @@
+[2026-12-17 8:08:34.5552506 +00:00:00] [vto] diagnostics initialized
+[2026-12-17 8:08:34.5585967 +00:00:00] [vto] stand-ins: Gemini, YouTube's audio and the model are fakes at http://127.0.0.1:21532
+[2026-12-17 8:08:34.634442 +00:00:00] [vto] serving http://127.0.0.1:18688/ from C:\Users\dasdk\PycharmProjects\video-translate-overlay-2\dist
