@@ -1061,6 +1061,49 @@ test('a failed delete keeps the conversation readable with its message and a ret
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
+test('a failed delete banner stays with its conversation and does not follow another one', async () => {
+  const first = view();
+  const second = view({
+    conversation: { ...first.conversation, id: 'b'.repeat(32), selected_text: '다른 선택' },
+    turns: [{ ...first.turns[0], blocks: { version: 1, blocks: [{ kind: 'prose', text: '다른 대화의 답변입니다.' }] } }],
+  });
+  const deletes: string[] = [];
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') {
+      return [200, { conversations: [
+        { ...first.conversation, turns: 1, cost_krw: 3.4 },
+        { ...second.conversation, turns: 1, cost_krw: 1.2 },
+      ] }];
+    }
+    if (c.method === 'GET' && c.path === '/explanations/' + first.conversation.id) return [200, first];
+    if (c.method === 'GET' && c.path === '/explanations/' + second.conversation.id) return [200, second];
+    if (c.method === 'DELETE') {
+      deletes.push(c.path);
+      return [500, { error: 'internal', message: '설명을 삭제하지 못했습니다.' }];
+    }
+    return [404, {}];
+  });
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($$(root, '[data-feature="explanation-history-entry"]')).toHaveLength(2));
+  $$(root, '[data-feature="explanation-history-entry"]')[0].click();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  // The delete of the first conversation fails; its banner stays with it.
+  button(root, '삭제').click();
+  flushSync();
+  $(root, '[data-feature="explanation-delete-confirm"]')!.click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-delete-error"]')).not.toBeNull());
+  expect(deletes).toEqual(['/explanations/' + first.conversation.id]);
+  // Opening another conversation from 기록 leaves that banner and its retry behind.
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($$(root, '[data-feature="explanation-history-entry"]')).toHaveLength(2));
+  $$(root, '[data-feature="explanation-history-entry"]')[1].click();
+  await vi.waitFor(() => expect(text(root)).toContain('다른 대화의 답변입니다.'));
+  expect($(root, '[data-feature="explanation-delete-error"]')).toBeNull();
+  expect($$(root, 'button').some(b => text(b) === '다시 시도')).toBe(false);
+  expect(deletes).toEqual(['/explanations/' + first.conversation.id]);
+});
+
 test('a follow-up withdraws the delete question, and delete waits while an answer is out', async () => {
   const saved = view();
   let deleted = 0;

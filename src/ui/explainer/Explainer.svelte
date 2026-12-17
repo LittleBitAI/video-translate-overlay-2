@@ -63,8 +63,9 @@
   let busy = $state(false);
   let deleting = $state(false);
   let confirmingDelete = $state(false);
-  /** Why the last confirmed delete failed; the conversation stays on screen with a retry. */
-  let deleteError = $state<string | null>(null);
+  /** Why the last confirmed delete failed, naming the conversation it belongs to: the
+   *  conversation stays on screen with a retry, and another one never inherits it. */
+  let deleteError = $state<{ id: string; text: string } | null>(null);
   let error = $state<{ text: string; retry?: 'create' | 'turn'; settings?: boolean; stale?: boolean } | null>(null);
   let follow = $state('');
   let sending = $state(false);
@@ -552,6 +553,7 @@
     sending = false;
     error = null;
     followError = null;
+    deleteError = null;
     quoteOpen = false;
     confirmingDelete = false;
     visualStates = body.visual_state && typeof body.visual_state === 'object' && !Array.isArray(body.visual_state)
@@ -583,6 +585,7 @@
     busy = true;
     sending = false;
     error = null;
+    deleteError = null;
     listError = null;
     const r = await host.request('GET', `/explanations/${id}`);
     if (mine !== generation || retired) return;
@@ -603,10 +606,12 @@
 
   /** Deletes the conversation shown on its inline confirmation. The list is
    *  re-read so it never shows the deleted entry again. A failure keeps the
-   *  conversation on screen with its message and a retry. */
-  async function remove(): Promise<void> {
+   *  conversation on screen with its message and a retry.
+   *  `target` is the conversation a retry named: it only runs while that one is
+   *  still on screen, so a stale retry can never delete another conversation. */
+  async function remove(target?: string): Promise<void> {
     const id = view?.conversation.id;
-    if (!id || deleting || busy || sending) return;
+    if (!id || (target && target !== id) || deleting || busy || sending) return;
     const mine = ++generation;
     deleting = true;
     confirmingDelete = false;
@@ -625,7 +630,7 @@
       return;
     }
     if (handleReply(r)) return;
-    deleteError = r.body?.message ?? '설명을 삭제하지 못했습니다. 다시 시도해 주세요.';
+    deleteError = { id, text: r.body?.message ?? '설명을 삭제하지 못했습니다. 다시 시도해 주세요.' };
   }
 
   function toggleQuote(id: string): void {
@@ -874,7 +879,7 @@
         <div class="vto-head-actions">
           {#if confirmingDelete}
             <span class="vto-confirm-text">이 설명을 지울까요?</span>
-            <button type="button" class="vto-head-btn danger" data-feature="explanation-delete-confirm" disabled={busy || sending || deleting} onclick={remove}>{deleting ? '지우는 중' : '삭제'}</button>
+            <button type="button" class="vto-head-btn danger" data-feature="explanation-delete-confirm" disabled={busy || sending || deleting} onclick={() => remove()}>{deleting ? '지우는 중' : '삭제'}</button>
             <button type="button" class="vto-head-btn" onclick={() => (confirmingDelete = false)}>취소</button>
           {:else}
             <button type="button" class="vto-head-btn" data-feature="explanation-zoom" aria-pressed={zoomed} onclick={() => (zoomed = !zoomed)}>{zoomed ? '축소' : '확대'}</button>
@@ -1015,10 +1020,10 @@
           </div>
         </div>
       {:else if view}
-        {#if deleteError}
+        {#if deleteError && deleteError.id === view.conversation.id}
           <div role="alert" class="vto-error" data-feature="explanation-delete-error">
-            <p>{deleteError}</p>
-            <button type="button" class="vto-action" disabled={busy || sending || deleting} onclick={remove}>다시 시도</button>
+            <p>{deleteError.text}</p>
+            <button type="button" class="vto-action" disabled={busy || sending || deleting} onclick={() => remove(deleteError?.id)}>다시 시도</button>
             <button type="button" class="vto-action" onclick={() => (deleteError = null)}>닫기</button>
           </div>
         {/if}
