@@ -144,7 +144,7 @@ async function check(name, exe) {
       await page.goto(origin);
     }
     page.setDefaultTimeout(20000);
-    page.on('console', (message) => logs.push({ type: message.type(), text: message.text() }));
+    page.on('console', (message) => logs.push({ type: message.type(), text: message.text(), url: message.location().url }));
     page.on('pageerror', (error) => logs.push({ type: 'pageerror', text: String(error) }));
 
     const receipt = {
@@ -249,10 +249,14 @@ async function check(name, exe) {
     await replay('dit', '확산 변환기 구조', DIT.caption, 2);
 
     receipt.logs = logs;
-    const errors = logs.filter((entry) => entry.type === 'error' || entry.type === 'pageerror');
-    if (!baseline) assert.deepEqual(errors, [], 'runtime console errors');
+    // The browser host reads the absent stored summary over HTTP; the API's
+    // documented "no summary yet" reply is a 404 the screen expects.
+    const expected = (entry) => entry.type === 'error' && /\/summary$/.test(entry.url ?? '');
+    const errors = logs.filter((entry) => (entry.type === 'error' || entry.type === 'pageerror') && !expected(entry));
+    receipt.unexpectedLogs = errors;
     writeFileSync(join(out, name + (baseline ? '-baseline' : '') + '.json'), JSON.stringify(receipt, null, 2) + '\n');
-    console.log('PASS', name, receipt.build, `${logs.length} log lines, ${errors.length} errors`);
+    if (!baseline) assert.deepEqual(errors, [], 'runtime console errors: ' + JSON.stringify(errors));
+    console.log('PASS', name, receipt.build, `${logs.length} log lines, ${errors.length} unexpected errors`);
   } catch (error) {
     if (page) console.log((await page.locator('body').innerText()).slice(-800));
     throw error;
