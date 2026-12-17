@@ -630,13 +630,19 @@ fn visual_block(block: &Value) -> Result<Value, String> {
 
 /// A concise Korean topic title: trimmed, nonblank, at most
 /// [`MAX_TOPIC_TITLE_CHARS`] characters and free of control characters. A
-/// missing or unusable title is dropped; it never rejects the answer.
-fn topic_title(value: &Value) -> Option<String> {
-    let title = value.as_str()?.trim();
+/// missing or unusable title is dropped; it never rejects the answer. The
+/// stream parser keeps the same rule, so a title it reports is one the stored
+/// envelope keeps as well.
+fn clean_topic_title(raw: &str) -> Option<String> {
+    let title = raw.trim();
     if title.is_empty() || title.chars().count() > MAX_TOPIC_TITLE_CHARS || title.chars().any(char::is_control) {
         return None;
     }
     Some(title.to_string())
+}
+
+fn topic_title(value: &Value) -> Option<String> {
+    value.as_str().and_then(clean_topic_title)
 }
 
 /// The version-1 answer envelope, normalized to the fields the reader knows.
@@ -1114,10 +1120,13 @@ impl StreamParser {
                             let Some(end) = raw_string_end(value_part, 0) else { return Ok(true) };
                             let raw: String = serde_json::from_str(&value_part[..end]).map_err(|e| format!("invalid topic_title: {e}"))?;
                             self.buffer.drain(..consumed + end);
-                            let title = raw.trim().to_string();
-                            if !title.is_empty() && self.topic_title.as_deref() != Some(title.as_str()) {
-                                self.topic_title = Some(title.clone());
-                                out.push(Step::Title(title));
+                            // An unusable title is dropped here exactly as check_envelope
+                            // drops it, so the reader is never shown a heading that goes away.
+                            if let Some(title) = clean_topic_title(&raw) {
+                                if self.topic_title.as_deref() != Some(title.as_str()) {
+                                    self.topic_title = Some(title.clone());
+                                    out.push(Step::Title(title));
+                                }
                             }
                         }
                         _ => {
@@ -1244,6 +1253,9 @@ struct StreamState<'a> {
     passage: &'a Passage,
     rates: Rates,
     stream: Option<StreamSink<'a>>,
+    /// The first answer of a conversation, whose envelope may carry a topic
+    /// title. A follow-up names no title, so one it writes is ignored.
+    initial: bool,
     parser: StreamParser,
     meter: Meter,
     blocks: Vec<Value>,
@@ -1262,9 +1274,9 @@ struct StreamState<'a> {
 }
 
 impl<'a> StreamState<'a> {
-    fn new(base: &'a str, api_key: &'a str, title: &'a str, passage: &'a Passage, rates: Rates, stream: Option<StreamSink<'a>>) -> Self {
+    fn new(base: &'a str, api_key: &'a str, title: &'a str, passage: &'a Passage, rates: Rates, stream: Option<StreamSink<'a>>, initial: bool) -> Self {
         StreamState {
-            base, api_key, title, passage, rates, stream,
+            base, api_key, title, passage, rates, stream, initial,
             parser: StreamParser::new(),
             meter: Meter::default(),
             blocks: Vec::new(),
@@ -1330,8 +1342,12 @@ impl<'a> StreamState<'a> {
             for step in steps.drain(..) {
                 match step {
                     Step::Title(title) => {
-                        self.topic_title = Some(title.clone());
-                        self.emit(json!({"type":"title","title":title}));
+                        // Only the first answer names the conversation; a follow-up that
+                        // writes a title neither streams it nor stores it.
+                        if self.initial {
+                            self.topic_title = Some(title.clone());
+                            self.emit(json!({"type":"title","title":title}));
+                        }
                     }
                     Step::ProseDelta(text) => {
                         self.open_prose();
@@ -1534,7 +1550,8 @@ fn run_stream(
     rates: Rates,
     stream: Option<StreamSink<'_>>,
 ) -> StreamResult {
-    let mut state = StreamState::new(base, api_key, title, passage, rates, stream);
+    let initial = order["task"] == "explain";
+    let mut state = StreamState::new(base, api_key, title, passage, rates, stream, initial);
     let outcome = (|| -> Result<Value, StreamFail> {
         let url = crate::gemini::model_url(base, MODEL, ":streamGenerateContent?alt=sse");
         let body = json!({

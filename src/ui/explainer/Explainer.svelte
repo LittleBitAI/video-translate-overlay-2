@@ -36,7 +36,7 @@
     /** Asks the rail to show another tab, as opening a history entry does. */
     ontab?: (tab: 'explain' | 'history') => void;
     onclosed?: () => void;
-    onstate?: (state: { open: boolean; mode: Mode; expanded: boolean; zoomed: boolean }) => void;
+    onstate?: (state: { open: boolean; mode: Mode; expanded: boolean; zoomed: boolean; hasContent: boolean }) => void;
   } = $props();
 
   let open = $state(false);
@@ -63,6 +63,8 @@
   let busy = $state(false);
   let deleting = $state(false);
   let confirmingDelete = $state(false);
+  /** Why the last confirmed delete failed; the conversation stays on screen with a retry. */
+  let deleteError = $state<string | null>(null);
   let error = $state<{ text: string; retry?: 'create' | 'turn'; settings?: boolean; stale?: boolean } | null>(null);
   let follow = $state('');
   let sending = $state(false);
@@ -144,8 +146,12 @@
   /** What the reader shows now: the 설명 step or the 기록 list. */
   const screen = $derived<'explain' | 'history'>(dock === 'rail' ? (tab === 'history' ? 'history' : 'explain') : localScreen);
   const mode = $derived<Mode>(screen === 'history' ? 'history' : content);
+  /** The rail keeps the reader mounted on 요약 but hides it: not the reader's own screen. */
+  const hidden = $derived(dock === 'rail' && tab === 'summary');
   /** The conversation's follow-up form is on screen. */
   const showingConversation = $derived(screen === 'explain' && content === 'conversation' && !!view);
+  /** The 설명 step holds something of its own: a conversation, a selection step, a request or an error. */
+  const hasContent = $derived(!!view || !!selection || !!keyboardCue || !!live || !!error || busy || sending);
   /** A gesture in flight, a paid answer streaming or the full-width view blocks a
    *  new drag; a finished conversation left open on the desktop does not. */
   const blocking = $derived(pressed || busy || sending || deleting || zoomed || (open && (dock === 'overlay' || !wide)));
@@ -161,7 +167,7 @@
   });
 
   $effect(() => {
-    onstate({ open, mode, expanded: sheetExpanded, zoomed });
+    onstate({ open, mode, expanded: sheetExpanded, zoomed, hasContent });
   });
 
   const conversationCostText = $derived.by(() => {
@@ -191,14 +197,12 @@
     return cue ? { text: cue.text_ko, time: timestamp(cue.start_ms) } : null;
   });
 
-  /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
-  export function press(cue: Cue): boolean {
+  /** Captures the player for a gesture or the explicit selection action, and
+   *  pauses it on the version the person is looking at. */
+  function capture(): boolean {
     const key = host.videoKey();
     const digest = host.digest();
-    if (retired || !key || !digest || pressed) return false;
-    if (busy || sending || deleting || zoomed) return false;
-    // Only the desktop rail lets a new gesture start while a reader is shown.
-    if (open && (dock === 'overlay' || !wide)) return false;
+    if (retired || !key || !digest) return false;
     const next = host.begin();
     if (!next) return false;
     session?.retire();
@@ -206,6 +210,16 @@
     session = next;
     pressedIdentity = { key, digest };
     if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return true;
+  }
+
+  /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
+  export function press(cue: Cue): boolean {
+    if (retired || pressed) return false;
+    if (busy || sending || deleting || zoomed) return false;
+    // Only the desktop rail lets a new gesture start while a reader is shown.
+    if (open && (dock === 'overlay' || !wide)) return false;
+    if (!capture()) return false;
     dragCue = cue;
     selection = null;
     resetPhrase();
@@ -235,6 +249,7 @@
     live = null;
     liveTitle = null;
     error = null;
+    deleteError = null;
     followError = null;
     follow = '';
     selection = null;
@@ -249,12 +264,25 @@
     confirmingDelete = false;
   }
 
+  /** An open reader that holds nothing but the 기록 list parks, so the rail's own
+   *  guide stands in instead of an empty selection step. */
+  function parkIfEmpty(): void {
+    if (!open || view || selection || keyboardCue || live || error || busy || sending) return;
+    clearReader();
+    host.expanded(false, null);
+  }
+
   /** The keyboard, + 새 대화 or open_select action: the current cue, selectable
    *  inside the reader. The earlier conversation stays in 기록. */
   export function selectCurrent(): boolean {
-    if (retired || pressed || busy || sending || deleting || zoomed) return false;
+    if (retired || pressed || busy || sending || deleting) return false;
     const cue = host.currentCue();
-    if (!cue) return false;
+    if (!cue) {
+      parkIfEmpty();
+      return false;
+    }
+    // The explicit action leaves the expanded reading view, whose video stage is hidden.
+    if (zoomed) zoomed = false;
     // Only an uninterrupted pause can carry its original Return behavior through history.
     if (session && (!session.alive() || session.playing())) {
       session.retire();
@@ -263,7 +291,10 @@
     }
     if (session) {
       if (!pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
-    } else if (!press(cue)) return false;
+    } else if (!capture()) {
+      parkIfEmpty();
+      return false;
+    }
     if (!open) openShell();
     flushVisual();
     clearStep();
@@ -336,6 +367,10 @@
     deleting = false;
     zoomed = false;
     openedQuotes = {};
+    // A queued visual save names a conversation that is closing or being deleted.
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = undefined;
+    pendingVisual = null;
     clearStep();
     sheetExpanded = true;
   }
@@ -567,19 +602,21 @@
   }
 
   /** Deletes the conversation shown on its inline confirmation. The list is
-   *  re-read so it never shows the deleted entry again. */
+   *  re-read so it never shows the deleted entry again. A failure keeps the
+   *  conversation on screen with its message and a retry. */
   async function remove(): Promise<void> {
     const id = view?.conversation.id;
-    if (!id || deleting) return;
+    if (!id || deleting || busy || sending) return;
     const mine = ++generation;
     deleting = true;
+    confirmingDelete = false;
+    deleteError = null;
     const r = await host.request('DELETE', `/explanations/${id}`);
     if (mine !== generation || retired) {
       deleting = false;
       return;
     }
     deleting = false;
-    confirmingDelete = false;
     if (r.status === 200 || r.status === 404) {
       const wasOpen = open;
       clearReader();
@@ -588,7 +625,7 @@
       return;
     }
     if (handleReply(r)) return;
-    error = { text: r.body?.message ?? '설명을 삭제하지 못했습니다. 다시 시도해 주세요.' };
+    deleteError = r.body?.message ?? '설명을 삭제하지 못했습니다. 다시 시도해 주세요.';
   }
 
   function toggleQuote(id: string): void {
@@ -601,6 +638,9 @@
     const id = view.conversation.id;
     const mine = ++generation;
     sending = true;
+    // A pending delete question does not survive a follow-up: the turn comes first.
+    confirmingDelete = false;
+    deleteError = null;
     error = null;
     followError = null;
     const r = await streamInto(mine, 'POST', `/explanations/${id}/turns`, { message: text, submission_id: submissionId() }, text);
@@ -735,7 +775,8 @@
   }
 
   function escape(e: KeyboardEvent): void {
-    if (!open || e.key !== 'Escape') return;
+    // On 요약 the rail keeps the reader mounted but hidden: Escape there is not the reader's.
+    if (!open || hidden || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
     close(false);
@@ -833,7 +874,7 @@
         <div class="vto-head-actions">
           {#if confirmingDelete}
             <span class="vto-confirm-text">이 설명을 지울까요?</span>
-            <button type="button" class="vto-head-btn danger" data-feature="explanation-delete-confirm" disabled={busy || deleting} onclick={remove}>{deleting ? '지우는 중' : '삭제'}</button>
+            <button type="button" class="vto-head-btn danger" data-feature="explanation-delete-confirm" disabled={busy || sending || deleting} onclick={remove}>{deleting ? '지우는 중' : '삭제'}</button>
             <button type="button" class="vto-head-btn" onclick={() => (confirmingDelete = false)}>취소</button>
           {:else}
             <button type="button" class="vto-head-btn" data-feature="explanation-zoom" aria-pressed={zoomed} onclick={() => (zoomed = !zoomed)}>{zoomed ? '축소' : '확대'}</button>
@@ -974,6 +1015,13 @@
           </div>
         </div>
       {:else if view}
+        {#if deleteError}
+          <div role="alert" class="vto-error" data-feature="explanation-delete-error">
+            <p>{deleteError}</p>
+            <button type="button" class="vto-action" disabled={busy || sending || deleting} onclick={remove}>다시 시도</button>
+            <button type="button" class="vto-action" onclick={() => (deleteError = null)}>닫기</button>
+          </div>
+        {/if}
         <ol class="vto-turns">
           {#each view.turns as turn (turn.seq)}
             <li class="vto-turn">
@@ -1053,7 +1101,7 @@
   {/if}
 {/snippet}
 
-{#if open && !(dock === 'rail' && tab === 'summary')}
+{#if open && !hidden}
   {#if dock === 'rail'}
     <div
       class="vto-rail-shell"

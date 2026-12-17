@@ -711,7 +711,7 @@ fn a_prose_replace_keeps_earlier_blocks_and_corrects_only_its_own() {
     let sink = move |event: Value| log.lock().unwrap().push(event);
     let passage = Passage { selected_text: "선택".into(), source_sentence: "문장".into(), before: vec![], after: vec![], terms: vec![] };
     let rates = rates_now();
-    let mut state = StreamState::new("http://127.0.0.1:9", "key", "제목", &passage, rates, Some(&sink));
+    let mut state = StreamState::new("http://127.0.0.1:9", "key", "제목", &passage, rates, Some(&sink), true);
     let prose = |text: &str| json!({"kind": "prose", "text": text});
     state
         .apply(vec![
@@ -822,14 +822,14 @@ fn a_streamed_answer_reports_its_topic_title_and_stores_it_for_list_and_detail()
 }
 
 #[test]
-fn a_follow_up_that_names_a_title_does_not_rename_the_conversation() {
+fn a_follow_up_that_names_a_title_neither_streams_nor_stores_or_renames_it() {
     let harness = Harness::start(|call| {
         if call.path.contains(":streamGenerateContent") {
             let order = call.order.clone().unwrap_or(Value::Null);
             let text = if order["question"].is_string() {
-                json!({"version":1,"topic_title":"나중 제목","blocks":[{"kind":"prose","text":"이어서 답합니다."}]}).to_string()
+                r#"{"version":1,"topic_title":"나중 제목","blocks":[{"kind":"prose","text":"이어서 답합니다."}]}"#.to_string()
             } else {
-                json!({"version":1,"topic_title":"처음 제목","blocks":[{"kind":"prose","text":"처음 답합니다."}]}).to_string()
+                r#"{"version":1,"topic_title":"처음 제목","blocks":[{"kind":"prose","text":"처음 답합니다."}]}"#.to_string()
             };
             return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
         }
@@ -838,31 +838,48 @@ fn a_follow_up_that_names_a_title_does_not_rename_the_conversation() {
     in_library(&harness.core, |s| ready(s, "first"));
     let digest = digest_of(&harness.core);
     let at = generation(&harness.core);
-    let first = library_request(&harness.core, Some(at), "video_explanations", &create_body(&digest, "title-initial")).unwrap();
-    let id = first["conversation"]["id"].as_str().unwrap().to_string();
+    let (first, events) = stream_events(&harness.core, "video_explanations", &create_body(&digest, "title-initial"));
+    let first = first.expect("the first answer failed");
+    assert_eq!(kinds(&events).iter().filter(|k| **k == "title").count(), 1, "{:?}", kinds(&events));
     assert_eq!(first["conversation"]["topic_title"], "처음 제목");
-    let follow = library_request(&harness.core, Some(at), "create_explanation_turn", &json!({"conversation_id":id,"message":"이어서.","submission_id":"title-follow"})).unwrap();
+    let id = first["conversation"]["id"].as_str().unwrap().to_string();
+    let (follow, events) = stream_events(
+        &harness.core,
+        "create_explanation_turn",
+        &json!({"conversation_id":id,"message":"이어서.","submission_id":"title-follow"}),
+    );
+    let follow = follow.expect("the follow-up failed");
+    assert!(!kinds(&events).contains(&"title"), "a follow-up streamed a title: {:?}", kinds(&events));
     assert_eq!(follow["conversation"]["topic_title"], "처음 제목", "a follow-up renamed the conversation");
+    assert!(follow["turns"][1]["blocks"].get("topic_title").is_none(), "a follow-up stored a title: {}", follow["turns"][1]);
+    let read = library_request(&harness.core, Some(at), "get_explanation", &json!({"conversation_id":id})).unwrap();
+    assert_eq!(read["conversation"]["topic_title"], "처음 제목");
+    assert!(read["turns"][1]["blocks"].get("topic_title").is_none(), "{}", read["turns"][1]);
     let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
     assert_eq!(list["conversations"][0]["topic_title"], "처음 제목");
 }
 
 #[test]
-fn a_conversation_whose_answer_had_no_usable_title_keeps_none_in_list_and_detail() {
-    let harness = Harness::start(|call| {
-        if call.path.contains(":streamGenerateContent") {
-            let text = json!({"version":1,"topic_title":"가".repeat(80),"blocks":[{"kind":"prose","text":"제목 없이 답합니다."}]}).to_string();
-            return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
-        }
-        standard_reply(&call)
-    });
-    in_library(&harness.core, |s| ready(s, "first"));
-    let digest = digest_of(&harness.core);
-    let at = generation(&harness.core);
-    let view = library_request(&harness.core, Some(at), "video_explanations", &create_body(&digest, "title-too-long")).unwrap();
-    assert!(view["conversation"]["topic_title"].is_null(), "{view}");
-    let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
-    assert!(list["conversations"][0]["topic_title"].is_null(), "{list}");
+fn an_answer_whose_title_is_unusable_streams_no_title_and_keeps_none() {
+    for (label, title) in [("over-long", "가".repeat(MAX_TOPIC_TITLE_CHARS + 20)), ("control", "제\t목".to_string())] {
+        let harness = Harness::start(move |call| {
+            if call.path.contains(":streamGenerateContent") {
+                let text = json!({"version":1,"topic_title":title,"blocks":[{"kind":"prose","text":"제목 없이 답합니다."}]}).to_string();
+                return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
+            }
+            standard_reply(&call)
+        });
+        in_library(&harness.core, |s| ready(s, "first"));
+        let digest = digest_of(&harness.core);
+        let at = generation(&harness.core);
+        let (view, events) = stream_events(&harness.core, "video_explanations", &create_body(&digest, "title-unusable"));
+        let view = view.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        assert!(!kinds(&events).contains(&"title"), "{label} streamed a title: {:?}", kinds(&events));
+        assert!(view["conversation"]["topic_title"].is_null(), "{label}: {view}");
+        assert!(view["turns"][0]["blocks"].get("topic_title").is_none(), "{label}: {}", view["turns"][0]);
+        let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
+        assert!(list["conversations"][0]["topic_title"].is_null(), "{label}: {list}");
+    }
 }
 
 #[test]

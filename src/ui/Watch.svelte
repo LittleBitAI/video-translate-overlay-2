@@ -35,8 +35,8 @@
   let overlayState = $state<OverlayState | null>(null);
   let railExplainer = $state<ExplainerRef | null>(null);
   let railTab = $state<'summary' | 'explain' | 'history'>('summary');
-  let readerState = $state<{ open: boolean; mode: 'select' | 'history' | 'conversation'; expanded: boolean; zoomed: boolean }>({
-    open: false, mode: 'select', expanded: true, zoomed: false,
+  let readerState = $state<{ open: boolean; mode: 'select' | 'history' | 'conversation'; expanded: boolean; zoomed: boolean; hasContent: boolean }>({
+    open: false, mode: 'select', expanded: true, zoomed: false, hasContent: false,
   });
   /** The rail shows the reader rather than its summary or its guide placeholders. */
   const readerShown = $derived(readerState.open && railTab !== 'summary');
@@ -90,7 +90,7 @@
   function resetStudy(reason?: 'account') {
     railExplainer?.dismiss(reason);
     railTab = 'summary';
-    readerState = { open: false, mode: 'select', expanded: true, zoomed: false };
+    readerState = { open: false, mode: 'select', expanded: true, zoomed: false, hasContent: false };
     overlayState = null;
     stageJob = null;
     playing = false;
@@ -103,8 +103,10 @@
     if (tab === railTab) return;
     railTab = tab;
     if (tab === 'explain') {
-      // Nothing explained yet: open the current cue's selection step when there is one.
-      if (!readerState.open) railExplainer?.selectCurrent();
+      // Nothing to show yet — no session, or a reader that only held the 기록 list:
+      // open the current cue's selection step; the reader parks itself to the rail's
+      // guide when there is no cue or player to capture.
+      if (!readerState.open || !readerState.hasContent) railExplainer?.selectCurrent();
       return;
     }
     // History waits for the lecture's subtitles; the effect below opens it then.

@@ -938,6 +938,54 @@ test('switching to 요약 or 기록 leaves the expanded reading view and restore
   expect(button(root, '확대')).toBeTruthy();
 });
 
+test('opening 기록 first and then 설명 opens the current cue picker, not an empty selection step', async () => {
+  const { root } = await ready((c) => (c.method === 'GET' && c.path === '/videos/vk/explanations' ? [200, { conversations: [] }] : [404, {}]), 1280, 720, [CUE, NEXT]);
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect(text(root)).toContain('이 영상에서 설명한 자막이 아직 없습니다'));
+  button(tabs, '설명').click();
+  // The picker shows the cue under the player, with usable word chips and explain actions.
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')?.textContent).toBe('어텐션'));
+  button(root, '있으면').click();
+  await vi.waitFor(() => expect(text($(root, '.vto-selection-preview')!)).toContain('“있으면”'));
+  expect((button(root, '선택한 부분 설명') as HTMLButtonElement).disabled).toBe(false);
+  expect(text(root)).toContain('자막 전체 설명');
+  expect(creates()).toHaveLength(0);
+});
+
+test('switching from 기록 to 설명 with no cue under the player leaves the rail guide, not an empty picker', async () => {
+  const { root, video } = await ready((c) => (c.method === 'GET' && c.path === '/videos/vk/explanations' ? [200, { conversations: [] }] : [404, {}]), 1280, 720, [CUE, NEXT]);
+  // The player leaves every cue: there is nothing to select.
+  video.currentTime = 40;
+  video.dispatchEvent(new Event('timeupdate'));
+  await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')).toBeNull());
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect(text(root)).toContain('이 영상에서 설명한 자막이 아직 없습니다'));
+  button(tabs, '설명').click();
+  flushSync();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  expect(button(tabs, '설명').getAttribute('aria-selected')).toBe('true');
+  expect(text(root)).toContain('설명 탭을 누르거나 자막을 끌어 모르는 표현을 선택하면');
+  expect(creates()).toHaveLength(0);
+});
+
+test('+ 새 대화 while 확대 leaves the expanded view and opens the picker for the current cue', async () => {
+  const { root } = await ready((c) => (c.method === 'POST' ? [200, view()] : [200, { conversations: [] }]), 1280, 720, [CUE, NEXT]);
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  button(root, '확대').click();
+  flushSync();
+  expect(button(root, '축소')).toBeTruthy();
+  button(root, '+ 새 대화').click();
+  // The picker opens for the cue under the player and the split view is back.
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')?.textContent).toBe('어텐션'));
+  await vi.waitFor(() => expect($(root, '.stage-pane')!.getClientRects().length).toBe(1));
+  expect(button(root, '확대')).toBeTruthy();
+  expect(text($(root, '.vto-selection-preview')!)).toContain('낱말을 선택하거나');
+  expect(creates()).toHaveLength(1);
+});
+
 test('삭제 asks inline, calls DELETE for the conversation and clears it from 설명 and 기록', async () => {
   const saved = view();
   let deleted: string | null = null;
@@ -977,6 +1025,117 @@ test('삭제 asks inline, calls DELETE for the conversation and clears it from �
   expect(calls.filter(c => c.method === 'DELETE')).toHaveLength(1);
   button(tabs, '기록').click();
   await vi.waitFor(() => expect(text(root)).toContain('이 영상에서 설명한 자막이 아직 없습니다'));
+});
+
+test('a failed delete keeps the conversation readable with its message and a retry', async () => {
+  const saved = view();
+  let attempts = 0;
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: 3.4 }] }];
+    if (c.method === 'DELETE' && c.path === '/explanations/' + saved.conversation.id) {
+      attempts++;
+      return attempts === 1
+        ? [500, { error: 'internal', message: '설명을 삭제하지 못했습니다. 잠시 뒤에 다시 시도해 주세요.' }]
+        : [200, { conversation_id: saved.conversation.id, deleted: true }];
+    }
+    return [404, {}];
+  });
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  $(root, '[data-feature="explanation-history-entry"]')!.click();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  button(root, '삭제').click();
+  flushSync();
+  $(root, '[data-feature="explanation-delete-confirm"]')!.click();
+  // The failure shows beside the answer, which stays on screen with its follow-up form.
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-delete-error"]')).not.toBeNull());
+  expect(text($(root, '[data-feature="explanation-delete-error"]')!)).toContain('설명을 삭제하지 못했습니다');
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+  expect($(root, '#vto-follow-up')).not.toBeNull();
+  expect(attempts).toBe(1);
+  // 다시 시도 repeats the delete; the success then clears the reader.
+  button($(root, '[data-feature="explanation-delete-error"]')!, '다시 시도').click();
+  await vi.waitFor(() => expect(attempts).toBe(2));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+});
+
+test('a follow-up withdraws the delete question, and delete waits while an answer is out', async () => {
+  const saved = view();
+  let deleted = 0;
+  let release!: () => void;
+  const answered = view({
+    turns: [...saved.turns, { ...saved.turns[0], seq: 1, question: '더 설명해 주세요.', attempt_id: 'reader-2' }],
+  });
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: 3.4 }] }];
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, saved];
+    if (c.method === 'POST' && c.path === '/explanations/' + saved.conversation.id + '/turns') {
+      return new Promise((resolve) => { release = () => resolve([200, answered]); });
+    }
+    if (c.method === 'DELETE' && c.path === '/explanations/' + saved.conversation.id) {
+      deleted++;
+      return [200, { conversation_id: saved.conversation.id, deleted: true }];
+    }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  button(root, '삭제').click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-delete-confirm"]')).not.toBeNull();
+  // Sending a follow-up withdraws the pending delete question.
+  typeInto($(root, '#vto-follow-up'), '더 설명해 주세요.');
+  flushSync();
+  button(root, '보내기').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-delete-confirm"]')).toBeNull());
+  // The delete control is disabled while the answer is out, so nothing is removed mid-turn.
+  expect((button(root, '삭제') as HTMLButtonElement).disabled).toBe(true);
+  button(root, '삭제').click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-delete-confirm"]')).toBeNull();
+  expect(deleted).toBe(0);
+  release();
+  await vi.waitFor(() => expect(text(root)).toContain('더 설명해 주세요.'));
+  expect(deleted).toBe(0);
+});
+
+test('a confirmed delete drops a visual state save that was still queued', async () => {
+  const block = { kind: 'visual', id: 'v1', caption: '단계', fallback: '그림을 그리지 못했습니다.', program: PROCESS, initial_state: { step: 0 } };
+  const saved = view({
+    turns: [{ seq: 0, question: null, blocks: { version: 1, blocks: [{ kind: 'prose', text: '답변입니다.' }, block] }, attempt_id: 'reader-1', created_at: '2026-12-04T00:00:00Z' }],
+  });
+  const puts: string[] = [];
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: 3.4 }] }];
+    if (c.method === 'PUT' && c.path === '/explanations/' + saved.conversation.id + '/visual-state') {
+      puts.push(c.path);
+      return [200, { conversation_id: saved.conversation.id, visual_state: c.body.state }];
+    }
+    if (c.method === 'DELETE' && c.path === '/explanations/' + saved.conversation.id) return [200, { conversation_id: saved.conversation.id, deleted: true }];
+    return [404, {}];
+  });
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  $(root, '[data-feature="explanation-history-entry"]')!.click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-answer"]')).not.toBeNull());
+  const answer = () => $(root, '[data-feature="explanation-answer"]')!;
+  const visualButton = (label: string) => [...answer().querySelectorAll('button')].find(b => text(b) === label);
+  await vi.waitFor(() => expect(visualButton('그림 보기') ?? visualButton('다음')).toBeTruthy(), { timeout: 10_000 });
+  visualButton('그림 보기')?.click();
+  await vi.waitFor(() => expect(visualButton('다음')).toBeTruthy(), { timeout: 10_000 });
+  visualButton('다음')!.click();
+  // Confirm the delete inside the 500 ms save debounce window.
+  button(root, '삭제').click();
+  flushSync();
+  $(root, '[data-feature="explanation-delete-confirm"]')!.click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(puts).toEqual([]);
 });
 
 test('the companion is told the reader blocks only while a gesture, a stream or 확대 does', async () => {
@@ -1062,6 +1221,35 @@ test('switching tabs mid-stream keeps the streamed answer, its title and the rea
   expect(text($(root, '[data-feature="explanation-title"]')!)).toBe('어텐션의 가중합');
   expect(text($(root, '[data-feature="explanation-original"]')!)).toBe('0:12 · 원문');
   expect(creates()).toHaveLength(1);
+});
+
+test('Escape on 요약 leaves the preserved or streaming explanation alone', async () => {
+  const answer = sseAnswer();
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return answer.response;
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [] }];
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  answer.send({ type: 'prose_delta', block: 0, text: '요약 탭에서도 살아 있어야 합니다.' });
+  await vi.waitFor(() => expect(text(root)).toContain('요약 탭에서도 살아 있어야 합니다.'));
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '요약').click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+  // Escape there belongs to the video, not to the reader hidden behind the tab.
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  answer.send({ type: 'prose_delta', block: 0, text: ' 이어서 도착한 문장입니다.' });
+  button(tabs, '설명').click();
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-stream"]')!)).toContain('요약 탭에서도 살아 있어야 합니다. 이어서 도착한 문장입니다.'));
+  answer.send({ type: 'result', status: 200, body: view() });
+  answer.close();
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  // On 설명 itself Escape still closes the reader.
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
 test.each(['history', 'saved conversation'])('a desktop drag starts a new conversation while the previous one stays in 기록 (%s)', async mode => {

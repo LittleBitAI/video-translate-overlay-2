@@ -419,6 +419,7 @@
   "docs/evidence/subtitle-explainer-reader/README.md",
   "docs/evidence/subtitle-explainer/adaptive-diagrams/README.md",
   "docs/evidence/subtitle-explainer/diagrams/README.md",
+  "docs/evidence/subtitle-explainer/pane-zoom/README.md",
   "docs/evidence/subtitle-explainer/streaming-diagrams/README.md",
   "docs/evidence/subtitle-explainer/typography-selection/README.md",
   "docs/evidence/visual-runtime/README.md",
@@ -437,10 +438,10 @@
   "docs/verification/library-settings/README.md"
  ],
  "counts": {
-  "docs": 69,
+  "docs": 70,
   "linked": 36,
   "read": 3,
-  "orphans": 30,
+  "orphans": 31,
   "pages": 7,
   "decisions": 32,
   "injectable_decisions": 6

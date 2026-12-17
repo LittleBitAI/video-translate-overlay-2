@@ -232,6 +232,16 @@ fn the_stream_parser_reports_the_topic_title_once_its_string_closes() {
     assert!(!steps.iter().any(|s| matches!(s, Step::Title(_))), "a partial title was reported");
     parser.push(r#"나","blocks":[{"kind":"prose","text":"답"}]}"#, &mut steps).unwrap();
     assert!(steps.iter().any(|s| matches!(s, Step::Title(t) if t == "가나")));
+    // A title check_envelope would drop is dropped here too: no step reaches the reader.
+    for (label, title) in [("over-long", "가".repeat(MAX_TOPIC_TITLE_CHARS + 1)), ("control", "줄\n바꿈".to_string())] {
+        let bad = json!({"version": 1, "topic_title": title, "blocks": [{"kind": "prose", "text": "답"}]}).to_string();
+        let mut parser = StreamParser::new();
+        let mut steps = Vec::new();
+        parser.push(&bad, &mut steps).unwrap();
+        assert!(!steps.iter().any(|s| matches!(s, Step::Title(_))), "{label} was reported");
+        assert_eq!(parser.topic_title, None, "{label}");
+        assert_eq!(parser.complete().unwrap(), 1, "{label}");
+    }
 }
 
 #[test]
