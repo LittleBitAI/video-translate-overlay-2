@@ -234,7 +234,7 @@ pub(crate) fn standard_reply(call: &Call) -> Reply {
                 {"kind":"diagram_slot","id":"d2","caption":"비교 그림","concept":"비교","sentence":"두 방식을 비교합니다."},
                 {"kind":"prose","text":"비교 뒤의 설명입니다."}
             ]}).to_string(),
-            None => json!({"version":1,"blocks":[
+            None => json!({"version":1,"topic_title":"어텐션 가중합의 원리","blocks":[
                 {"kind":"prose","text":format!("선택한 표현은 {selected}이며, 강의의 문장 안에서 그 원인과 결과를 설명합니다.")},
                 {"kind":"diagram_slot","id":"d1","caption":"단계 그림","concept":"단계 흐름","sentence":"입력이 단계를 지나 출력이 됩니다."},
                 {"kind":"prose","text":"그림 뒤의 설명입니다."}
@@ -776,4 +776,161 @@ fn an_account_change_mid_stream_stores_the_answer_only_in_the_library_that_paid(
     let view = library_request(&harness.core, Some(back), "get_explanation", &json!({"conversation_id":conversations[0]["id"]})).unwrap();
     assert_eq!(view["turns"].as_array().unwrap().len(), 1, "{view}");
     assert_eq!(view["attempts"][0]["state"], "succeeded");
+}
+
+#[test]
+fn a_streamed_answer_reports_its_topic_title_and_stores_it_for_list_and_detail() {
+    // The envelope is written in the order TRANSPORT asks for: title first, then blocks.
+    let harness = Harness::start(|call| {
+        if call.path.contains(":streamGenerateContent") {
+            let order = call.order.clone().unwrap_or(Value::Null);
+            let text = if order["question"].is_string() {
+                r#"{"version":1,"blocks":[{"kind":"prose","text":"이어지는 질문에 답합니다."}]}"#.to_string()
+            } else {
+                r#"{"version":1,"topic_title":"어텐션 가중합의 원리","blocks":[{"kind":"prose","text":"선택한 표현은 어텐션입니다."},{"kind":"diagram_slot","id":"d1","caption":"단계 그림","concept":"단계 흐름","sentence":"입력이 단계를 지나 출력이 됩니다."},{"kind":"prose","text":"그림 뒤의 설명입니다."}]}"#.to_string()
+            };
+            return Reply::sse(sse_from_text(&text, 24, Some((1200, 200, 20))));
+        }
+        standard_reply(&call)
+    });
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let at = generation(&harness.core);
+    let (result, events) = stream_events(&harness.core, "video_explanations", &create_body(&digest, "stream-title"));
+    let view = result.expect("the streamed explanation failed");
+    let names = kinds(&events);
+    let title_at = names.iter().position(|k| *k == "title").expect("title event");
+    let delta_at = names.iter().position(|k| *k == "prose_delta").expect("prose_delta");
+    assert!(title_at < delta_at, "the title streams before the prose: {names:?}");
+    assert_eq!(events[title_at]["title"], "어텐션 가중합의 원리");
+    assert_eq!(view["conversation"]["topic_title"], "어텐션 가중합의 원리");
+    assert_eq!(view["conversation"]["title"], TITLE, "the video title stays in its own field");
+    let id = view["conversation"]["id"].as_str().unwrap().to_string();
+
+    let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
+    assert_eq!(list["conversations"][0]["topic_title"], "어텐션 가중합의 원리", "{list}");
+    assert_eq!(list["conversations"][0]["selected_text"], view["conversation"]["selected_text"]);
+
+    // A follow-up keeps the conversation's title and stores an envelope without one.
+    let (follow, events) = stream_events(&harness.core, "create_explanation_turn", &json!({"conversation_id":id,"message":"더 설명해 주세요.","submission_id":"stream-title-follow"}));
+    let follow = follow.expect("the follow-up failed");
+    assert!(!kinds(&events).contains(&"title"), "a follow-up streams no title: {:?}", kinds(&events));
+    assert_eq!(follow["conversation"]["topic_title"], "어텐션 가중합의 원리");
+    assert!(follow["turns"][1]["blocks"].get("topic_title").is_none(), "{}", follow["turns"][1]);
+    let read = library_request(&harness.core, Some(at), "get_explanation", &json!({"conversation_id":id})).unwrap();
+    assert_eq!(read["conversation"]["topic_title"], "어텐션 가중합의 원리");
+}
+
+#[test]
+fn a_follow_up_that_names_a_title_does_not_rename_the_conversation() {
+    let harness = Harness::start(|call| {
+        if call.path.contains(":streamGenerateContent") {
+            let order = call.order.clone().unwrap_or(Value::Null);
+            let text = if order["question"].is_string() {
+                json!({"version":1,"topic_title":"나중 제목","blocks":[{"kind":"prose","text":"이어서 답합니다."}]}).to_string()
+            } else {
+                json!({"version":1,"topic_title":"처음 제목","blocks":[{"kind":"prose","text":"처음 답합니다."}]}).to_string()
+            };
+            return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
+        }
+        standard_reply(&call)
+    });
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let at = generation(&harness.core);
+    let first = library_request(&harness.core, Some(at), "video_explanations", &create_body(&digest, "title-initial")).unwrap();
+    let id = first["conversation"]["id"].as_str().unwrap().to_string();
+    assert_eq!(first["conversation"]["topic_title"], "처음 제목");
+    let follow = library_request(&harness.core, Some(at), "create_explanation_turn", &json!({"conversation_id":id,"message":"이어서.","submission_id":"title-follow"})).unwrap();
+    assert_eq!(follow["conversation"]["topic_title"], "처음 제목", "a follow-up renamed the conversation");
+    let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
+    assert_eq!(list["conversations"][0]["topic_title"], "처음 제목");
+}
+
+#[test]
+fn a_conversation_whose_answer_had_no_usable_title_keeps_none_in_list_and_detail() {
+    let harness = Harness::start(|call| {
+        if call.path.contains(":streamGenerateContent") {
+            let text = json!({"version":1,"topic_title":"가".repeat(80),"blocks":[{"kind":"prose","text":"제목 없이 답합니다."}]}).to_string();
+            return Reply::sse(sse_from_text(&text, 8, Some((1200, 200, 20))));
+        }
+        standard_reply(&call)
+    });
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let at = generation(&harness.core);
+    let view = library_request(&harness.core, Some(at), "video_explanations", &create_body(&digest, "title-too-long")).unwrap();
+    assert!(view["conversation"]["topic_title"].is_null(), "{view}");
+    let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
+    assert!(list["conversations"][0]["topic_title"].is_null(), "{list}");
+}
+
+#[test]
+fn deleting_a_conversation_removes_its_content_and_keeps_the_billing_attempts() {
+    let harness = Harness::start(|call| {
+        if call.path.contains(":streamGenerateContent") {
+            let text = json!({"version":1,"topic_title":"조작 그림","blocks":[
+                {"kind":"prose","text":"온도를 바꾸면 분포가 달라집니다."},
+                {"kind":"diagram_slot","id":"v1","caption":"온도 조절 그림","concept":"조작 시각","sentence":"슬라이더로 온도를 바꿉니다."},
+                {"kind":"prose","text":"슬라이더를 움직여 보세요."}
+            ]}).to_string();
+            return Reply::sse(sse_from_text(&text, 12, Some((1200, 200, 20))));
+        }
+        standard_reply(&call)
+    });
+    in_library(&harness.core, |s| ready(s, "first"));
+    let digest = digest_of(&harness.core);
+    let at = generation(&harness.core);
+    let view = library_request(&harness.core, Some(at), "video_explanations", &create_body(&digest, "delete-me")).unwrap();
+    let id = view["conversation"]["id"].as_str().unwrap().to_string();
+    let cost = view["cost_krw"].as_f64().unwrap();
+    assert!(cost > 0.0);
+    let saved = library_request(&harness.core, Some(at), "save_explanation_visual_state", &json!({"conversation_id":id,"state":{"0:v1":{"step":2}}})).unwrap();
+    assert_eq!(saved["visual_state"]["0:v1"]["step"], 2);
+
+    // Another account's ticket may not delete it, and the conversation stays.
+    let stranger = library_request(&harness.core, Some(at + 1), "delete_explanation", &json!({"conversation_id":id})).map_err(|e| e.error);
+    assert_eq!(stranger.unwrap_err(), "account_changed");
+    assert!(library_request(&harness.core, Some(at), "get_explanation", &json!({"conversation_id":id})).is_ok());
+
+    // An unknown or malformed id answers no_conversation.
+    for bad in ["ffffffffffffffffffffffffffffffff".to_string(), "not-an-id".to_string()] {
+        let missing = library_request(&harness.core, Some(at), "delete_explanation", &json!({"conversation_id":bad})).map_err(|e| e.error);
+        assert_eq!(missing.unwrap_err(), "no_conversation", "{bad}");
+    }
+
+    let deleted = library_request(&harness.core, Some(at), "delete_explanation", &json!({"conversation_id":id})).unwrap();
+    assert_eq!(deleted["conversation_id"], id);
+    assert_eq!(deleted["deleted"], true);
+    assert_eq!(deleted["account_generation"], at);
+    assert_eq!(
+        library_request(&harness.core, Some(at), "get_explanation", &json!({"conversation_id":id})).map_err(|e| e.error).unwrap_err(),
+        "no_conversation",
+    );
+    let list = library_request(&harness.core, Some(at), "video_explanations", &json!({"video_key":key(),"explanation_action":"get"})).unwrap();
+    assert_eq!(list["conversations"], json!([]));
+    let again = library_request(&harness.core, Some(at), "delete_explanation", &json!({"conversation_id":id})).map_err(|e| e.error);
+    assert_eq!(again.unwrap_err(), "no_conversation");
+
+    // No conversation, turn, artifact or state row is left; the paid attempt stays as a billing row.
+    let counts = in_library(&harness.core, |s| {
+        s.explanation_write(|db| {
+            let count = |table: &str| -> Result<i64, String> {
+                Ok(db.query_one(&format!("SELECT COUNT(*) FROM {table}"), &[])?.unwrap()[0].int())
+            };
+            Ok((count("explanation_conversation")?, count("explanation_turn")?, count("explanation_artifact")?, count("explanation_state")?, count("explanation_attempt")?))
+        })
+    })
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0, 0, 1), "content rows must be gone and the attempt kept");
+    let attempt = in_library(&harness.core, |s| s.explanation_attempt("delete-me").unwrap()).expect("the attempt row was dropped");
+    assert_eq!(attempt.conversation_id, None);
+    assert_eq!(attempt.message, None);
+    assert_eq!(attempt.error.as_deref(), Some("explanation_deleted"));
+    assert_eq!(attempt.state, "succeeded");
+    assert_eq!(attempt.cost_krw, Some(cost));
+    assert!(attempt.input.is_some() && attempt.output.is_some(), "usage stays on the billing row");
+    let job = library_request(&harness.core, Some(at), "get_job", &json!({"page_url": PAGE})).unwrap();
+    assert_eq!(job["explanation_cost_krw"], cost, "the video's billed cost keeps the deleted conversation's attempts");
+    assert_eq!(job["explanation_cost_unknown"], false);
 }

@@ -67,6 +67,10 @@ export type ExplainerHost = {
   begin(): PlayerSession | null;
   /** Watch pins the selected cue only for the lifetime of its pause. */
   expanded(open: boolean, selected: { cue: Cue; session: PlayerSession } | null): void;
+  /** Whether the reader now blocks a new subtitle drag: a gesture in flight, a
+   *  paid answer streaming or the full-width reading view. A conversation left
+   *  open on the desktop does not block one. */
+  blockNewDrags(block: boolean): void;
   /** Opens the app's settings screen where it lives, without unloading the reader. */
   openSettings(): void;
   /** The cue start for a stored conversation; null when that version is gone. */
@@ -81,6 +85,8 @@ export type ConversationSummary = {
   start_utf16: number;
   end_utf16: number;
   selected_text: string;
+  /** The first answer's generated heading; null for conversations without one. */
+  topic_title?: string | null;
   created_at: string;
   updated_at: string;
   turns: number;
@@ -111,6 +117,9 @@ export type ConversationView = {
     start_utf16: number;
     end_utf16: number;
     selected_text: string;
+    /** The first answer's generated heading; null for conversations without one. */
+    topic_title?: string | null;
+    /** The saved video's own title. */
     title: string;
     source_sentence: string;
     before: string[];

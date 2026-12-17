@@ -108,3 +108,19 @@ test('native library transport captures its generation and rejects a reply compl
   expect(result.body.error).toBe('account_changed');
   expect(JSON.stringify(result)).not.toContain('Retired private video');
 });
+
+test('deleting an explanation reaches the account-scoped native command', async () => {
+  window.dispatchEvent(new Event('vto-account-changed'));
+  const seen: { command: string; args: any }[] = [];
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (command: string, args: any) => {
+    seen.push({ command, args });
+    if (command === 'get_google_account') return { generation: 41 };
+    if (command === 'delete_explanation') return { conversation_id: 'a'.repeat(32), deleted: true, account_generation: 41 };
+    throw { status: 404 };
+  } });
+  const id = 'a'.repeat(32);
+  const result = await request('DELETE', `/explanations/${id}`);
+  expect(result).toEqual({ status: 200, body: { conversation_id: id, deleted: true, account_generation: 41 } });
+  // The ticket is taken and passed, so the deletion lands in the library it was shown.
+  expect(seen.at(-1)).toEqual({ command: 'delete_explanation', args: { conversation_id: id, account_generation: 41 } });
+});

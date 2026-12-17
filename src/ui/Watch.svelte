@@ -35,9 +35,11 @@
   let overlayState = $state<OverlayState | null>(null);
   let railExplainer = $state<ExplainerRef | null>(null);
   let railTab = $state<'summary' | 'explain' | 'history'>('summary');
-  let readerState = $state<{ open: boolean; mode: 'select' | 'history' | 'conversation'; expanded: boolean }>({
-    open: false, mode: 'select', expanded: true,
+  let readerState = $state<{ open: boolean; mode: 'select' | 'history' | 'conversation'; expanded: boolean; zoomed: boolean }>({
+    open: false, mode: 'select', expanded: true, zoomed: false,
   });
+  /** The rail shows the reader rather than its summary or its guide placeholders. */
+  const readerShown = $derived(readerState.open && railTab !== 'summary');
 
   function fitStage(node: HTMLElement) {
     let frame = 0;
@@ -60,11 +62,6 @@
     } catch {
       return null;
     }
-  });
-
-  const activeTab = $derived.by(() => {
-    if (readerState.open) return readerState.mode === 'history' ? 'history' : 'explain';
-    return railTab;
   });
 
   /** Up to 3 subtitle cues around the current playback position for the desktop script dock. */
@@ -93,28 +90,25 @@
   function resetStudy(reason?: 'account') {
     railExplainer?.dismiss(reason);
     railTab = 'summary';
-    readerState = { open: false, mode: 'select', expanded: true };
+    readerState = { open: false, mode: 'select', expanded: true, zoomed: false };
     overlayState = null;
     stageJob = null;
     playing = false;
     stageMeta = { title: '', durationMs: 0 };
   }
 
+  /** A tab switch never discards the open explanation: the reader keeps its
+   *  conversation, visual states and any streamed answer in flight. */
   function switchTab(tab: 'summary' | 'explain' | 'history') {
-    if (tab === 'summary') {
-      if (readerState.open) railExplainer?.closePanel();
-      railTab = 'summary';
-      return;
-    }
+    if (tab === railTab) return;
+    railTab = tab;
     if (tab === 'explain') {
-      if (readerState.open && readerState.mode !== 'history') return;
-      const selected = overlayState?.ready && overlayState.videoKey && railExplainer?.selectCurrent();
-      if (!selected && readerState.open) railExplainer?.closePanel();
-      railTab = 'explain';
+      // Nothing explained yet: open the current cue's selection step when there is one.
+      if (!readerState.open) railExplainer?.selectCurrent();
       return;
     }
-    if (readerState.open) railExplainer?.history();
-    else railTab = 'history';
+    // History waits for the lecture's subtitles; the effect below opens it then.
+    if (tab === 'history' && (readerState.open || (overlayState?.ready && overlayState.videoKey))) railExplainer?.history();
   }
 
   /** P9; `quiet` keeps what is shown until it answers. */
@@ -222,7 +216,7 @@
     </button>
   </div>
 {/if}
-<main class="workbench">
+<main class="workbench" class:zoomed={readerState.zoomed}>
   {#if screen === 'loading'}
     <section class="stage-pane" aria-label="영상 재생">
       <div aria-busy="true" aria-label="불러오는 중" class="video-stage relative mx-auto aspect-video w-full overflow-hidden rounded-[14px] bg-ink/10 max-md:rounded-none">
@@ -286,8 +280,8 @@
               </span>
             </div>
             <span class="text-sm text-[var(--ink-3)]">
-              {#if readerState.open}
-                {readerState.mode === 'history' ? '저장된 설명 기록 확인 중' : overlayState?.frozenCue ? '일시정지된 자막에서 표현을 고르는 중' : '자막 설명 보는 중'}
+              {#if readerShown}
+                {railTab === 'history' ? '저장된 설명 기록 확인 중' : overlayState?.frozenCue ? '일시정지된 자막에서 표현을 고르는 중' : '자막 설명 보는 중'}
               {:else if dockCues.length && overlayState?.canSeek}
                 자막을 누르면 해당 구간을 확인합니다
               {:else if !overlayState?.ready}
@@ -326,14 +320,14 @@
 
       <aside
         class="study-rail"
-        class:drawer-open={readerState.open}
-        class:collapsed={readerState.open && !readerState.expanded}
+        class:drawer-open={readerShown}
+        class:collapsed={readerShown && !readerState.expanded}
         aria-label="학습 패널"
       >
         <div class="rail-tabs" role="tablist" aria-label="학습 도구">
-          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'summary'} onclick={() => switchTab('summary')}>요약</button>
-          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'explain'} onclick={() => switchTab('explain')}>설명</button>
-          <button type="button" class="rail-tab" role="tab" aria-selected={activeTab === 'history'} onclick={() => switchTab('history')}>기록</button>
+          <button type="button" class="rail-tab" role="tab" aria-selected={railTab === 'summary'} onclick={() => switchTab('summary')}>요약</button>
+          <button type="button" class="rail-tab" role="tab" aria-selected={railTab === 'explain'} onclick={() => switchTab('explain')}>설명</button>
+          <button type="button" class="rail-tab" role="tab" aria-selected={railTab === 'history'} onclick={() => switchTab('history')}>기록</button>
         </div>
 
         {#if overlayState}
@@ -342,14 +336,16 @@
               bind:this={railExplainer}
               host={overlayState.host}
               dock="rail"
+              tab={railTab}
+              ontab={(t) => (railTab = t)}
               onclosed={() => (railTab = 'summary')}
               onstate={(s) => (readerState = s)}
             />
           {/key}
         {/if}
 
-        <div class="rail-body" class:hidden={readerState.open}>
-          <div class={activeTab !== 'summary' ? 'hidden' : ''}>
+        <div class="rail-body" class:hidden={readerShown}>
+          <div class={railTab !== 'summary' ? 'hidden' : ''}>
             {#if stageJob && (stageJob.stage === 'ready' || playing)}
               {#key stageJob.video_key}
                 <Summary videoKey={stageJob.video_key} />
@@ -374,14 +370,14 @@
             {/if}
           </div>
 
-          <div class:hidden={activeTab !== 'explain'}>
+          <div class:hidden={railTab !== 'explain'}>
             <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">자막 설명</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">{inApp() ? '영상 창에서 현재 자막을 선택해 설명을 확인하세요.' : '설명 탭을 누르거나 자막을 끌어 모르는 표현을 선택하면 이 자리에서 바로 설명을 볼 수 있습니다.'}</p>
             </div>
           </div>
 
-          <div class:hidden={activeTab !== 'history'}>
+          <div class:hidden={railTab !== 'history'}>
             <div class="flex flex-col gap-2">
               <h2 class="text-[20px] font-bold leading-[1.35]">설명 기록</h2>
               <p class="text-[16px] leading-[1.72] tracking-[0.02em] text-[var(--ink-2)]">자막이 준비되면 이 영상의 설명 기록을 불러옵니다.</p>
@@ -419,6 +415,21 @@
       height: calc(100dvh - 53px);
       min-height: 540px;
     }
+  }
+  /* 확대: the 설명 reading view takes the whole width and the video stage is
+     hidden (Stage stops publishing bounds, which hides the native child WebView). */
+  .workbench.zoomed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench.zoomed .stage-pane {
+    display: none;
+  }
+  .workbench.zoomed .study-rail {
+    border-left: 0;
+  }
+  .workbench.zoomed .rail-tabs {
+    width: min(100%, 920px);
+    margin-inline: auto;
   }
   .stage-pane {
     padding: 16px;

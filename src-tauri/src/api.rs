@@ -606,6 +606,7 @@ pub fn library_request_stream(
             _ => Err(err(400, "bad_explanation", "지원하지 않는 설명 요청입니다.")),
         },
         "get_explanation" => crate::explanation::get(&library, s("conversation_id")),
+        "delete_explanation" => crate::explanation::delete(&library, s("conversation_id")),
         "create_explanation_turn" => crate::explanation::turn(&library, s("conversation_id"), args, stream),
         "save_explanation_visual_state" => crate::explanation::visual_state(&library, s("conversation_id"), args),
         _ => Err(err(404, "no_route", "지원하지 않는 보관함 요청입니다.")),

@@ -45,6 +45,9 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 pub const MAX_INITIAL_STATE_BYTES: usize = 65_536;
 pub const MAX_VISUAL_STATE_BYTES: usize = 16 * 1024;
 pub const MAX_MESSAGE_CHARS: usize = 16_384;
+/// A conversation's topic title: one concise Korean heading, the same length as
+/// a diagram caption.
+pub const MAX_TOPIC_TITLE_CHARS: usize = 60;
 const MAX_ENVELOPE_BYTES: usize = 1_048_576;
 const MAX_ATTEMPT_WAIT: Duration = Duration::from_secs(200);
 
@@ -64,8 +67,8 @@ The work order for a follow-up has this shape:
 conversation is the ordered history; never ignore or compress it. A visual block in history carries its program only when the question names that visual's id. Every stored diagram is in the history as a diagram block.
 
 Answer with JSON only, no Markdown fence, in exactly this envelope:
-{"version":1,"blocks":[...]}
-version is the number 1. blocks is an ordered list of 1 to 64 blocks. Write "kind" first in every block:
+{"version":1,"topic_title":"...","blocks":[...]}
+version is the number 1. On a first explanation (task "explain") topic_title is a concise Korean heading of at most 60 characters, written before blocks, that names what this explanation explains, as in "어텐션의 가중합". A follow-up (task "explain_followup") answers the stored conversation, so it omits topic_title. blocks is an ordered list of 1 to 64 blocks. Write "kind" first in every block:
 - {"kind":"prose","text":"..."} carries explanation. text may use Markdown under the Format rules above.
 - {"kind":"code","language":"python","text":"..."} is a real code example.
 - {"kind":"equation","text":"..."} is an equation or formula.
@@ -86,7 +89,7 @@ function init(input) { return {state: ..., view: ...}; }
 function update(state, event) { return {state: ..., view: ...}; }
 init receives the initial_state value. update receives the current state and a named control event. Both return an object with state and view. A view is {"tag":"div","attrs":{...},"style":{...},"children":[...],"text":"..."} where tag is required and attrs, style, children and text are optional; attrs and style map strings to strings; children is a list of views; text is plain text. A view may carry "on":{"click":"event-name"} to emit a named control event to update. The program must be self-contained, deterministic and bounded: no network, timers, storage, DOM, eval, imports or access outside its input, state and events. The app runs it in a sandbox; a program that does not run shows fallback.
 
-Limits: at least one prose block is required; every text is non-empty; prose, code and equation text is at most 100000 characters each; a diagram is at most 16384 UTF-8 bytes of normalized JSON; a visual program is at most 65536 bytes; initial_state is any JSON value; up to 6 diagrams and visuals in all per answer. Do not add fields or wrap the envelope in Markdown."##;
+Limits: at least one prose block is required; every text is non-empty; topic_title is at most 60 characters; prose, code and equation text is at most 100000 characters each; a diagram is at most 16384 UTF-8 bytes of normalized JSON; a visual program is at most 65536 bytes; initial_state is any JSON value; up to 6 diagrams and visuals in all per answer. Do not add other fields or wrap the envelope in Markdown."##;
 
 /// The diagram sub-call's output ceiling; the block is at most 16 KiB of JSON.
 pub const MAX_DIAGRAM_OUTPUT_TOKENS: i64 = 8_192;
@@ -625,6 +628,17 @@ fn visual_block(block: &Value) -> Result<Value, String> {
     }))
 }
 
+/// A concise Korean topic title: trimmed, nonblank, at most
+/// [`MAX_TOPIC_TITLE_CHARS`] characters and free of control characters. A
+/// missing or unusable title is dropped; it never rejects the answer.
+fn topic_title(value: &Value) -> Option<String> {
+    let title = value.as_str()?.trim();
+    if title.is_empty() || title.chars().count() > MAX_TOPIC_TITLE_CHARS || title.chars().any(char::is_control) {
+        return None;
+    }
+    Some(title.to_string())
+}
+
 /// The version-1 answer envelope, normalized to the fields the reader knows.
 /// A reply that breaks the envelope is not stored and is still metered.
 pub fn check_envelope(reply: &Value) -> Result<Value, String> {
@@ -684,7 +698,10 @@ pub fn check_envelope(reply: &Value) -> Result<Value, String> {
     if !prose {
         return Err(envelope_error("no prose block"));
     }
-    let envelope = json!({"version": 1, "blocks": out});
+    let mut envelope = json!({"version": 1, "blocks": out});
+    if let Some(title) = reply.get("topic_title").and_then(topic_title) {
+        envelope["topic_title"] = json!(title);
+    }
     if serde_json::to_vec(&envelope).map_or(true, |b| b.len() > MAX_ENVELOPE_BYTES) {
         return Err(envelope_error("envelope is too large"));
     }
@@ -975,6 +992,8 @@ fn partial_prose_text(raw: &str) -> Option<String> {
 
 #[derive(Debug)]
 enum Step {
+    /// The conversation's topic title, once its whole JSON string has arrived.
+    Title(String),
     ProseDelta(String),
     ProseReplace(String),
     Block(Value),
@@ -997,12 +1016,14 @@ struct StreamParser {
     buffer: String,
     stage: Stage,
     version: Option<i64>,
+    /// The top-level `topic_title`, once its string value closed.
+    topic_title: Option<String>,
     emitted: String,
 }
 
 impl StreamParser {
     fn new() -> Self {
-        StreamParser { buffer: String::new(), stage: Stage::Start, version: None, emitted: String::new() }
+        StreamParser { buffer: String::new(), stage: Stage::Start, version: None, topic_title: None, emitted: String::new() }
     }
 
     fn push(&mut self, piece: &str, out: &mut Vec<Step>) -> Result<bool, String> {
@@ -1088,6 +1109,16 @@ impl StreamParser {
                             let number: i64 = value_part[..j].parse().map_err(|_| "version is not an integer".to_string())?;
                             self.version = Some(number);
                             self.buffer.drain(..consumed + j);
+                        }
+                        "topic_title" if value_part.starts_with('"') => {
+                            let Some(end) = raw_string_end(value_part, 0) else { return Ok(true) };
+                            let raw: String = serde_json::from_str(&value_part[..end]).map_err(|e| format!("invalid topic_title: {e}"))?;
+                            self.buffer.drain(..consumed + end);
+                            let title = raw.trim().to_string();
+                            if !title.is_empty() && self.topic_title.as_deref() != Some(title.as_str()) {
+                                self.topic_title = Some(title.clone());
+                                out.push(Step::Title(title));
+                            }
                         }
                         _ => {
                             let skip = match value_part.as_bytes()[0] {
@@ -1216,6 +1247,8 @@ struct StreamState<'a> {
     parser: StreamParser,
     meter: Meter,
     blocks: Vec<Value>,
+    /// The first answer's topic title, streamed once it is parsed.
+    topic_title: Option<String>,
     slots: usize,
     slot_ids: Vec<String>,
     prose: String,
@@ -1235,6 +1268,7 @@ impl<'a> StreamState<'a> {
             parser: StreamParser::new(),
             meter: Meter::default(),
             blocks: Vec::new(),
+            topic_title: None,
             slots: 0,
             slot_ids: Vec::new(),
             prose: String::new(),
@@ -1295,6 +1329,10 @@ impl<'a> StreamState<'a> {
             let mut slot = None;
             for step in steps.drain(..) {
                 match step {
+                    Step::Title(title) => {
+                        self.topic_title = Some(title.clone());
+                        self.emit(json!({"type":"title","title":title}));
+                    }
                     Step::ProseDelta(text) => {
                         self.open_prose();
                         self.prose.push_str(&text);
@@ -1575,7 +1613,7 @@ fn run_stream(
             handle_line("", &mut data, &mut state)?;
         }
         let version = state.parser.complete().map_err(StreamFail::Invalid)?;
-        check_envelope(&json!({"version": version, "blocks": state.blocks})).map_err(StreamFail::Invalid)
+        check_envelope(&json!({"version": version, "blocks": state.blocks, "topic_title": state.topic_title})).map_err(StreamFail::Invalid)
     })();
     state.meter.explanation(state.main_usage, rates);
     let (usage, cost) = state.meter.result();
@@ -1697,6 +1735,7 @@ fn summary_json(c: &ConversationSummary) -> Value {
         "start_utf16": c.start_utf16,
         "end_utf16": c.end_utf16,
         "selected_text": &c.selected_text,
+        "topic_title": &c.topic_title,
         "created_at": &c.created_at,
         "updated_at": &c.updated_at,
         "turns": c.turns,
@@ -1738,6 +1777,7 @@ fn view_json(v: &ConversationView, reused: bool) -> Value {
             "start_utf16": c.start_utf16,
             "end_utf16": c.end_utf16,
             "selected_text": &c.selected_text,
+            "topic_title": &c.topic_title,
             "title": &c.title,
             "source_sentence": &c.source_sentence,
             "before": &c.before,
@@ -2152,6 +2192,18 @@ pub(crate) fn get(library: &Library<'_>, id: &str) -> ApiResult {
     let view = library.run(|store| Ok(store.explanation_view(id, lease())?))?;
     let Some(view) = view else { return Err(no_conversation()) };
     Ok(view_json(&view, false))
+}
+
+/// `DELETE /explanations/{conversation_id}`. Deletes the conversation with its
+/// turns, artifacts and visual state; its paid attempts stay as minimal billing
+/// rows. Local screens only: the overlay and the companion have no permission.
+pub(crate) fn delete(library: &Library<'_>, id: &str) -> ApiResult {
+    conversation_id(id)?;
+    let deleted = library.run(|store| Ok(store.delete_explanation(id)?))?;
+    if !deleted {
+        return Err(no_conversation());
+    }
+    Ok(json!({"conversation_id": id, "deleted": true}))
 }
 
 /// `POST /explanations/{conversation_id}/turns`. The conversation lock is

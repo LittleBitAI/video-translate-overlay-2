@@ -51,6 +51,7 @@
     toggleSheet(): void;
   };
 
+
   export type OverlayState = {
     host: import('./explainer/types').ExplainerHost;
     readerKey: number;
@@ -196,7 +197,10 @@
   const frozenCue = $derived(pin?.session && !pin.session.alive() ? null : pin?.cue ?? null);
   const scriptIndex = $derived(ready && !ad && (!remote || !!nativeReport)
     ? cueIndexAtOrBefore(cues, frozenCue?.start_ms ?? timeMs) : -1);
-  let readerOpen = $state(false);
+  /** The reader currently blocks a new subtitle drag: a gesture in flight, a
+   *  paid answer streaming or the full-width reading view. A finished
+   *  conversation left open on the desktop keeps the band usable. */
+  let readerBlocking = $state(false);
   /** A fresh reader for the account now in use; a retired one never revives. */
   let readerKey = $state(0);
   let localExplainer = $state<ExplainerRef | null>(null);
@@ -276,7 +280,7 @@
   }
   function announce() {
     retryMode = false;
-    if (nativeReport) sendStudy(nativeReport, 'mode', { seq: ++studySequence, panel: false, pressed: false, reader_open: readerOpen });
+    if (nativeReport) sendStudy(nativeReport, 'mode', { seq: ++studySequence, panel: false, pressed: false, reader_open: readerBlocking });
   }
   export function seekNative(ms: number) {
     if (!nativeReport || ad) return;
@@ -315,7 +319,7 @@
         transferredReading = r.reading;
         // A band release can win the turn while a History mode update
         // is still in flight. Its trusted selection owns the pause.
-        if (readerOpen) dismissReader();
+        if (readerBlocking) dismissReader();
         handoff = r;
         if (activeExplainer?.press(selected)) activeExplainer.explain(selected, r.start_utf16, r.end_utf16);
         handoff = null;
@@ -328,7 +332,7 @@
       acknowledge?.(r);
       onclock?.(r.position_ms ?? r.cue_start_ms, r.duration_ms ?? mainMs, r.title);
       if (changed || retryMode) announce();
-      if (r.action === 'open_select' && !readerOpen && cue) activeExplainer?.selectCurrent();
+      if (r.action === 'open_select' && !readerBlocking && cue) activeExplainer?.selectCurrent();
     }
 
     // The native host has already resolved the player and the library job.
@@ -406,13 +410,24 @@
     currentCue: () => (cue ?? null),
     cueStart: (seq) => cues.find((c) => c.seq === seq)?.start_ms ?? null,
     begin: beginSession,
-    expanded(open, selected) {
-      readerOpen = open;
-      if (remote) announce();
+    expanded(_open, selected) {
       pin = preview ? null : selected;
+    },
+    blockNewDrags(block) {
+      readerBlocking = block;
     },
     openSettings: () => go('/preferences'),
   };
+
+  /** Tell the Windows companion and the site when the reader starts or stops blocking drags. */
+  let announcedBlocking: boolean | null = null;
+  $effect(() => {
+    const block = readerBlocking;
+    if (!remote || !nativeReport) return;
+    if (announcedBlocking === block) return;
+    announcedBlocking = block;
+    announce();
+  });
 
   $effect(() => {
     onoverlay?.({
@@ -426,7 +441,7 @@
       ready,
       videoKey,
       active,
-      readerOpen,
+      readerOpen: readerBlocking,
       detect,
     });
   });
@@ -434,7 +449,7 @@
   function dismissReader(reason?: 'account') {
     activeExplainer?.dismiss(reason);
     pin = null;
-    readerOpen = false;
+    readerBlocking = false;
   }
 
   /** An empty or cancelled drag: no reader, and the band follows the live cue again. */
@@ -669,7 +684,7 @@
         <button
           type="button"
           data-feature="detect-video"
-          class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerOpen ? 'max-md:hidden' : ''} {ready
+          class="pointer-events-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[8px] px-3 text-[13px] font-semibold transition-colors max-md:px-2 max-md:text-[12px] disabled:opacity-50 {readerBlocking ? 'max-md:hidden' : ''} {ready
             ? 'border border-transparent bg-transparent text-ink hover:bg-ink/12'
             : 'bg-primary text-[var(--primary-ink)] font-bold shadow'}"
           disabled={accountRetired || starting || look === 'checking' || active || subs === 'loading'}
@@ -685,7 +700,6 @@
       textClass="{line} text-ink {areaWidth < 480 ? '!px-2 !py-0.5' : ''}"
       textStyle="font-size:{SUBTITLE_SIZE};{SUBTITLE_TEXT}"
       onfreeze={(c) => {
-        if (readerOpen) return false;
         const ok = activeExplainer?.press(c) ?? false;
         if (ok) pin = { cue: c };
         return ok;

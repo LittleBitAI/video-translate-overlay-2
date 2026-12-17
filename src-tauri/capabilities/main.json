@@ -29,6 +29,7 @@
     "allow-tokenize-subtitle",
     "allow-video-explanations",
     "allow-get-explanation",
+    "allow-delete-explanation",
     "allow-create-explanation-turn",
     "allow-save-explanation-visual-state"
   ]

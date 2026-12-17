@@ -25,6 +25,8 @@ pub(crate) struct Conversation {
     pub before: Vec<String>,
     pub after: Vec<String>,
     pub terms: Vec<Value>,
+    /// The first answer's topic title; `None` for conversations made before it existed or without one.
+    pub topic_title: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -77,6 +79,7 @@ pub(crate) struct ConversationSummary {
     pub start_utf16: i64,
     pub end_utf16: i64,
     pub selected_text: String,
+    pub topic_title: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub turns: i64,
@@ -213,25 +216,30 @@ fn conversation(r: &Row) -> R<Conversation> {
         updated_at: r[14].text(),
         requested_start_utf16: r[15].int(),
         requested_end_utf16: r[16].int(),
+        topic_title: r[17].opt_text(),
     })
 }
 
 const CONVERSATION_COLS: &str = "id,video_key,video_entry,subtitle_version_digest,cue_seq,start_utf16,end_utf16,selected_text,title,\
     source_sentence,before_json,after_json,terms_json,created_at,updated_at,\
-    COALESCE(requested_start_utf16,start_utf16),COALESCE(requested_end_utf16,end_utf16)";
+    COALESCE(requested_start_utf16,start_utf16),COALESCE(requested_end_utf16,end_utf16),topic_title";
 
 #[test]
 fn legacy_explanation_ranges_remain_the_requested_identity() {
     let db = Db::open(Path::new(":memory:")).unwrap();
     db.exec(SCHEMA).unwrap();
+    // A file written before the requested range and topic title columns existed.
     db.exec("ALTER TABLE explanation_conversation DROP COLUMN requested_start_utf16;
              ALTER TABLE explanation_conversation DROP COLUMN requested_end_utf16;
+             ALTER TABLE explanation_conversation DROP COLUMN topic_title;
              INSERT INTO explanation_conversation VALUES ('old','v','entry','digest',1,3,7,'어텐션만','title','source','[]','[]','[]','then','then')").unwrap();
     add_columns(&db).unwrap();
     let row = db.query_one(&format!("SELECT {CONVERSATION_COLS} FROM explanation_conversation"), &[]).unwrap().unwrap();
     let c = conversation(&row).unwrap();
     assert_eq!((c.requested_start_utf16, c.requested_end_utf16), (3, 7));
     assert_eq!(c.selected_text, "어텐션만");
+    assert_eq!(c.title, "title", "the video title stays in its own column");
+    assert_eq!(c.topic_title, None, "an older conversation has no topic title");
 }
 
 fn live_entry(db: &Db, key: &str, entry: &str) -> R<bool> {
@@ -255,17 +263,19 @@ fn turn(r: &Row) -> R<Turn> {
 
 /// The conversation's artifacts, turns, state and attempts go; an attempt keeps
 /// its id, usage, cost, model and applied rates as a minimal billing record.
-fn purge_conversation(db: &Db, id: &str) -> R<()> {
+/// `error` names why the content went: the video was deleted or replaced, or
+/// the reader deleted the conversation.
+fn purge_conversation(db: &Db, id: &str, error: &str) -> R<()> {
     db.execute("DELETE FROM explanation_artifact WHERE conversation_id=?", p![id])?;
     db.execute("DELETE FROM explanation_turn WHERE conversation_id=?", p![id])?;
     db.execute("DELETE FROM explanation_state WHERE conversation_id=?", p![id])?;
     db.execute("DELETE FROM explanation_conversation WHERE id=?", p![id])?;
     db.execute(
         &format!(
-            "UPDATE explanation_attempt SET conversation_id=NULL, message=NULL, status=410, error='video_deleted', error_message=NULL,
+            "UPDATE explanation_attempt SET conversation_id=NULL, message=NULL, status=410, error=?, error_message=NULL,
              state=CASE WHEN state IN ('pending','running') THEN 'invalidated' ELSE state END, updated_at={NOW} WHERE conversation_id=?"
         ),
-        p![id],
+        p![error, id],
     )?;
     Ok(())
 }
@@ -452,7 +462,7 @@ impl Store {
                     let seq = db.query_one("SELECT COALESCE(MAX(seq),-1)+1 FROM explanation_turn WHERE conversation_id=?", p![&conversation])?.unwrap()[0].int();
                     db.execute(
                         &format!("INSERT INTO explanation_turn (conversation_id,seq,question,blocks,attempt_id,created_at) VALUES (?,?,?,?,?,{NOW})"),
-                        p![&conversation, seq, a.message, blocks.to_string(), f.id],
+                        p![&conversation, seq, a.message.as_deref(), blocks.to_string(), f.id],
                     )?;
                     for (index, block) in blocks["blocks"].as_array().into_iter().flatten().enumerate() {
                         if block["kind"] == "visual" {
@@ -463,7 +473,15 @@ impl Store {
                             )?;
                         }
                     }
-                    db.execute(&format!("UPDATE explanation_conversation SET updated_at={NOW} WHERE id=?"), p![&conversation])?;
+                    // The first answer names the conversation; a follow-up never renames it.
+                    if a.message.is_none() {
+                        db.execute(
+                            &format!("UPDATE explanation_conversation SET updated_at={NOW}, topic_title=COALESCE(topic_title,?) WHERE id=?"),
+                            p![blocks.get("topic_title").and_then(Value::as_str), &conversation],
+                        )?;
+                    } else {
+                        db.execute(&format!("UPDATE explanation_conversation SET updated_at={NOW} WHERE id=?"), p![&conversation])?;
+                    }
                     db.execute(
                         &format!("UPDATE explanation_attempt SET state='succeeded', status=NULL, error=NULL, error_message=NULL, input_amount=?, output_amount=?, cost_krw=?, updated_at={NOW} WHERE id=?"),
                         p![input, output, f.cost_krw, f.id],
@@ -495,7 +513,7 @@ impl Store {
             };
             let c = conversation(&row)?;
             if !live_entry(db, &c.video_key, &c.video_entry)? {
-                purge_conversation(db, id)?;
+                purge_conversation(db, id, "video_deleted")?;
                 return Ok(None);
             }
             interrupt(db, Some(id), None)?;
@@ -521,12 +539,13 @@ impl Store {
     pub(crate) fn explanation_conversations(&self, key: &str, entry: &str) -> R<Vec<ConversationSummary>> {
         self.explanation_write(|db| {
             for stale in db.query("SELECT id FROM explanation_conversation WHERE video_key=? AND video_entry<>?", p![key, entry])? {
-                purge_conversation(db, &stale[0].text())?;
+                purge_conversation(db, &stale[0].text(), "video_deleted")?;
             }
             let rows = db.query(
                 "SELECT c.id,c.subtitle_version_digest,c.cue_seq,c.start_utf16,c.end_utf16,c.selected_text,c.created_at,c.updated_at,
                   (SELECT COUNT(*) FROM explanation_turn t WHERE t.conversation_id=c.id),
-                  (SELECT COALESCE(SUM(a.cost_krw),0) FROM explanation_attempt a WHERE a.conversation_id=c.id AND a.cost_krw IS NOT NULL)
+                  (SELECT COALESCE(SUM(a.cost_krw),0) FROM explanation_attempt a WHERE a.conversation_id=c.id AND a.cost_krw IS NOT NULL),
+                  c.topic_title
                  FROM explanation_conversation c WHERE c.video_key=? AND c.video_entry=? ORDER BY c.created_at DESC, c.rowid DESC LIMIT 200",
                 p![key, entry],
             )?;
@@ -543,6 +562,7 @@ impl Store {
                     updated_at: r[7].text(),
                     turns: r[8].int(),
                     cost_krw: r[9].real(),
+                    topic_title: r[10].opt_text(),
                 })
                 .collect())
         })
@@ -555,6 +575,19 @@ impl Store {
             .iter()
             .map(turn)
             .collect()
+    }
+
+    /// Deletes one conversation — its turns, artifacts and visual state with it.
+    /// Its attempts stay as minimal billing records without the conversation or
+    /// message content. `false` when the conversation does not exist.
+    pub(crate) fn delete_explanation(&self, id: &str) -> R<bool> {
+        self.explanation_write(|db| {
+            if db.query_one("SELECT 1 FROM explanation_conversation WHERE id=?", p![id])?.is_none() {
+                return Ok(false);
+            }
+            purge_conversation(db, id, "explanation_deleted")?;
+            Ok(true)
+        })
     }
 
     /// Stores the bounded reader/visual interaction state. `None` clears it.

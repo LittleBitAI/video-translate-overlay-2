@@ -98,7 +98,7 @@ const creates = () => calls.filter((c) => c.method === 'POST' && c.path === '/vi
 
 test('a right-drag selects the exact UTF-16 range, pauses, and sends one request', async () => {
   const { root, video } = await ready((c) => (c.method === 'POST' && c.path === '/videos/vk/explanations' ? [200, view()] : [404, {}]));
-  const { pause, play } = playback(video);
+  const { pause, play, setPlaying } = playback(video);
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
   await vi.waitFor(() => expect(creates()).toHaveLength(1));
   expect(pause).toHaveBeenCalled();
@@ -106,15 +106,31 @@ test('a right-drag selects the exact UTF-16 range, pauses, and sends one request
     subtitle_version_digest: DIGEST, cue_seq: 0, start_utf16: 2, end_utf16: 6, submission_id: expect.stringMatching(/^reader-[A-Za-z0-9_-]{1,100}$/),
   });
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
+  // The heading falls back to the selected wording for a conversation without a topic title.
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-title"]')!)).toBe(SELECTED));
+  // The compact chip names the cue time and reveals the exact quote on click.
+  const chip = $(root, '[data-feature="explanation-original"]')!;
+  expect(text(chip)).toBe('0:12 · 원문');
+  expect($(root, '[data-feature="explanation-selection"]')).toBeNull();
+  chip.click();
+  flushSync();
   expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain(SELECTED);
-  expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('0:12');
+  chip.click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-selection"]')).toBeNull();
   await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
   expect(text($(root, '[data-feature="explanation-cost"]')!)).toBe('든 비용 3.4원');
-  // Return is the only action that resumes the captured player.
+  // The desktop rail has no Return control: the player sits beside the reader.
+  expect(text(root)).not.toContain('영상으로 돌아가기');
+  expect(text(root)).not.toContain('닫기');
   expect(play).not.toHaveBeenCalled();
-  button(root, '영상으로 돌아가기').click();
-  expect(play).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  // Playing from the player itself releases the frozen band; the conversation stays.
+  setPlaying(true);
+  video.dispatchEvent(new Event('play'));
+  expect(play).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(text($(root, '.cue-card.active')!)).toContain('현재 자막'));
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+  expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull();
 });
 
 test('an ordinary right-click or a cancelled drag sends nothing, unfreezes the cue and resumes the player', async () => {
@@ -303,7 +319,7 @@ test('a repeated delivery of one gesture sends one paid request', async () => {
   expect(creates()).toHaveLength(1);
 });
 
-test('Close and Escape leave the player paused; a fresh selection may then resume only itself', async () => {
+test('Escape leaves the player paused; a fresh selection may then resume only itself', async () => {
   const { root, video } = await ready(() => [200, view()]);
   const player = playback(video);
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
@@ -312,10 +328,10 @@ test('Close and Escape leave the player paused; a fresh selection may then resum
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(player.play).not.toHaveBeenCalled();
   // The player was left paused; the next selection captures that state, so its
-  // Return does not start it either.
+  // pause restored nothing on Return either.
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
-  button(root, '닫기').click();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   expect(player.play).not.toHaveBeenCalled();
 });
@@ -374,7 +390,8 @@ test('a late token response cannot replace the reopened picker', async () => {
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(NEXT.text_ko));
   button(root, '설명').click();
   await vi.waitFor(() => expect(finish).toBeDefined());
-  button(root, '닫기').click();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
   video.currentTime = 12.5;
   video.dispatchEvent(new Event('timeupdate'));
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(CUE.text_ko));
@@ -390,7 +407,7 @@ test('reselecting the explanation tab preserves a pending answer, draft and play
   let finish!: () => void;
   const { root, video } = await ready(c => c.method === 'POST'
     ? new Promise(resolve => { finish = () => resolve([200, view()]); }) : [404, {}]);
-  const { pause, play } = playback(video);
+  const { pause, play, setPlaying } = playback(video);
   const tab = button($(root, '[role="tablist"]')!, '설명');
   tab.click();
   await vi.waitFor(() => expect(button(root, '자막 전체 설명')).toBeTruthy());
@@ -405,9 +422,13 @@ test('reselecting the explanation tab preserves a pending answer, draft and play
     expect($(root, '[data-feature="explanation-answer"]')).toBeTruthy();
     expect(($(root, '#vto-follow-up') as HTMLTextAreaElement).value).toBe('More detail');
   });
-  button(root, '영상으로 돌아가기').click();
   expect(pause).toHaveBeenCalledTimes(1);
-  expect(play).toHaveBeenCalledTimes(1);
+  // The captured pause is still pinned to the selected cue; a manual play from
+  // the player releases it and nothing else starts playback.
+  expect(text($(root, '.cue-card.active')!)).toContain('선택된 자막');
+  setPlaying(true);
+  video.dispatchEvent(new Event('play'));
+  expect(play).not.toHaveBeenCalled();
   expect(creates()).toHaveLength(1);
 });
 
@@ -430,7 +451,7 @@ test.each(['history', 'another thread'])('a pending visual change belongs to the
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
   if (destination === 'another thread') {
     $(root, '[data-feature="explanation-history-entry"]')!.click();
-    await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain('Other'));
+    await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-title"]')!)).toBe('Other'));
   }
   await new Promise(resolve => setTimeout(resolve, 550));
   const saves = calls.filter(c => c.method === 'PUT');
@@ -438,7 +459,8 @@ test.each(['history', 'another thread'])('a pending visual change belongs to the
   expect(saves[0]).toMatchObject({ path: '/explanations/' + first.conversation.id + '/visual-state', body: { state: { '0:v1': { step: 1 } } } });
   failSave();
   await new Promise(resolve => setTimeout(resolve, 0));
-  expect(text(root)).not.toContain('그림 상태를 저장하지 못했습니다.');
+  // The reader keeps the conversation it showed: a stored history list is not shown in its place.
+  expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull();
 });
 
 function demonstration() {
@@ -472,7 +494,7 @@ test.each(['close', 'account change'])('a saved demonstration only writes to its
   button(root, '다음').click();
   await vi.waitFor(() => expect(text(root)).toContain('현재 단계: 2'), { interval: 10 });
   expect(saves).toHaveLength(0);
-  if (transition === 'close') button(root, '닫기').click();
+  if (transition === 'close') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   else {
     account++;
     window.dispatchEvent(new Event('vto-account-changed'));
@@ -498,7 +520,12 @@ test('history reads a stored conversation and its visual state with no model cal
   const before = calls.length;
   button(root, '기록').click();
   await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-history-entry"]')!)).toContain(SELECTED));
-  expect(text($(root, '[data-feature="explanation-history-entry"]')!)).toContain('0:12');
+  // The row's chip shows the cue time and reveals the original quote on click.
+  expect(text($(root, '[data-feature="explanation-history-original"]')!)).toBe('0:12 · 원문');
+  expect($(root, '[data-feature="explanation-history-quote"]')).toBeNull();
+  $(root, '[data-feature="explanation-history-original"]')!.click();
+  flushSync();
+  expect(text($(root, '[data-feature="explanation-history-quote"]')!)).toContain(SELECTED);
   $(root, '[data-feature="explanation-history-entry"]')!.click();
   await vi.waitFor(() => expect(text(root)).toContain('그래프를 봅니다.'));
   await vi.waitFor(() => expect(text(root)).toContain('값 7'), { timeout: 10_000 });
@@ -634,7 +661,7 @@ test('an advertisement that ends before Return still invalidates the pending res
   rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull());
   // The ad's length appears, then the lecture's returns: a transition happened,
-  // so the player that was playing before selection is no longer resumable.
+  // so the player that was playing before selection is no longer the captured one.
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 30, set: () => {} });
   video.dispatchEvent(new Event('durationchange'));
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')).toBeNull());
@@ -642,8 +669,10 @@ test('an advertisement that ends before Return still invalidates the pending res
   Object.defineProperty(video, 'duration', { configurable: true, get: () => 60, set: () => {} });
   video.dispatchEvent(new Event('durationchange'));
   await vi.waitFor(() => expect($(root, '[data-feature="watch-subtitles"]')?.textContent).toBe(NEXT.text_ko));
-  button(root, '영상으로 돌아가기').click();
+  // The lecture's own cue is live again rather than the captured one pinned.
+  await vi.waitFor(() => expect(text($(root, '.cue-card.active')!)).toContain('현재 자막'));
   expect(player.play).not.toHaveBeenCalled();
+  expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
 });
 
 test('an account change closes the reader and leaves the player paused', async () => {
@@ -656,12 +685,12 @@ test('an account change closes the reader and leaves the player paused', async (
   expect(player.play).not.toHaveBeenCalled();
 });
 
-async function readyEmbed(preview: boolean) {
+async function readyEmbed(preview: boolean, mobile = preview) {
   const YT = 'https://www.youtube.com/watch?v=kCc8FmEb1nY';
   const job = { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null };
   const opening = { seq: 0, start_ms: 0, end_ms: 4_000, text_ko: '첫 자막' };
   const cues = preview ? [opening, { ...CUE, seq: 1 }] : [CUE, NEXT];
-  await page.viewport(preview ? 375 : 1280, preview ? 812 : 720);
+  await page.viewport(mobile ? 375 : 1280, mobile ? 812 : 720);
   // Keep the frame local so we can observe commands without loading YouTube.
   const attrs = vi.spyOn(HTMLIFrameElement.prototype, 'setAttribute').mockImplementation(function (this: HTMLIFrameElement, name, value) {
     Element.prototype.setAttribute.call(this, name, name === 'src' ? 'about:blank' : value);
@@ -716,7 +745,7 @@ async function readyEmbed(preview: boolean) {
 
 test.each(['drag', 'preview then history', 'manual pause in history'])('YouTube selection captures the connected iframe after %s', async path => {
   const preview = path === 'preview then history';
-  const { root, stage, selected, report, commands } = await readyEmbed(preview);
+  const { root, selected, report, commands } = await readyEmbed(preview);
   const manuallyPaused = path === 'manual pause in history';
   if (manuallyPaused) {
     button(root, '설명').click();
@@ -731,17 +760,44 @@ test.each(['drag', 'preview then history', 'manual pause in history'])('YouTube 
       report(2);
     }
     button(root, '설명').click();
-    await vi.waitFor(() => expect(selected()).toBe(CUE.text_ko));
+    // The selection step keeps the cue it captured through the tab switch.
+    await vi.waitFor(() => expect(selected()).toBe(preview ? '첫 자막' : CUE.text_ko));
     expect(creates()).toHaveLength(0);
   } else {
     rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
     await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
     await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
   }
-  const pauses = manuallyPaused ? ['pauseVideo', 'pauseVideo'] : ['pauseVideo'];
-  expect(commands).toEqual(pauses);
+  // The pause reached the connected embed; the desktop reader stays open beside it.
+  // The preview has no player yet, so nothing is paused there.
+  expect(commands).toEqual(preview ? [] : ['pauseVideo']);
+  expect($(root, '[data-feature="explanation-reader"]')).not.toBeNull();
+});
+
+test('Return resumes the captured embed player only after an uninterrupted pause', async () => {
+  const { root, report, commands } = await readyEmbed(false, true);
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
+  expect(commands).toEqual(['pauseVideo']);
+  // On the phone sheet the full-width Return resumes the embed it paused.
   button(root, '영상으로 돌아가기').click();
-  expect(commands).toEqual(manuallyPaused ? pauses : [...pauses, 'playVideo']);
+  expect(commands).toEqual(['pauseVideo', 'playVideo']);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+});
+
+test('a play restarted in the embed leaves Return unable to resume the old pause', async () => {
+  const { root, report, commands } = await readyEmbed(false, true);
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1), { timeout: 5_000 });
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'), { timeout: 5_000, interval: 20 });
+  // The embed reports the pause, then the person plays and pauses it again: a new capture would be needed.
+  report(2);
+  report(1);
+  report(2);
+  flushSync();
+  button(root, '영상으로 돌아가기').click();
+  expect(commands).toEqual(['pauseVideo']);
   await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
 });
 
@@ -759,94 +815,335 @@ test('a narrow portrait window uses an expandable reader drawer', async () => {
 
 test.each([
   { mode: 'selection', width: 1280, height: 720 },
-  { mode: 'selection', width: 1920, height: 1080 },
-  { mode: 'history', width: 1920, height: 1080 },
   { mode: 'conversation', width: 1920, height: 1080 },
-])('the desktop player collapses and restores $mode without resetting the reader at $width', async ({ mode, width, height }) => {
-  const { root } = await ready(c => c.method === 'POST' ? [200, view()] : [200, {
-    conversations: [{ ...view().conversation, turns: 1, cost_krw: 3.4 }],
-  }], width, height);
-  button(root, mode === 'history' ? '기록' : '설명').click();
-  flushSync();
+])('확대 hides the video stage and centers the 설명 column at $width ($mode)', async ({ mode, width, height }) => {
+  await page.viewport(width, height);
+  const bounds: (number[] | null)[] = [];
+  let created = 0;
+  const job = { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null };
+  const account = 3;
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (command: string, args: any) => {
+    if (command === 'get_google_account') return { generation: account };
+    if (command === 'get_browser') return { url: FILE, job, account_generation: account };
+    if (command === 'get_job') return job;
+    if (command === 'get_subtitles') return { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] };
+    if (command === 'tokenize_subtitle') return { tokens: TOKENS };
+    if (command === 'video_explanations') {
+      if (args.explanation_action !== 'create') return { conversations: [] };
+      created++;
+      return view();
+    }
+    if (command === 'stage_bounds') { bounds.push(args.bounds); return {}; }
+    if (command === 'companion_action') return {};
+    throw { status: 404 };
+  } });
+  const root = open('/');
+  const ownership = { stage: FILE, account, document: 1, session: 0 };
+  const report = (extra = {}) => window.dispatchEvent(new CustomEvent('vto-study', { detail: {
+    active: true, ownership, video_key: 'vk', subtitle_version_digest: DIGEST, player: 'one', navigation: 0,
+    playing: false, position_ms: 12_500, duration_ms: 60_000, clock: 4, cue_seq: 0, ...extra,
+  } }));
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeInstanceOf(Array), { timeout: 5_000 });
+  report({ action: 'open_select' });
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')?.textContent).toBe('어텐션'));
   if (mode === 'conversation') {
     button(root, '자막 전체 설명').click();
     await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
     typeInto($(root, '#vto-follow-up'), 'More detail');
-  } else if (mode === 'selection') {
-    await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')).toBeTruthy());
-    button(root, '있으면').click();
   } else {
-    await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
+    button(root, '있으면').click();
   }
-  flushSync();
   const reader = $(root, '[data-feature="explanation-reader"]')!;
-  expect($(root, '.video-stage [aria-expanded]')).toBeNull();
-  const toggle = $(root, '.study-rail [aria-label="설명 접기"]')!;
-  expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  const rect = toggle.getBoundingClientRect();
-  expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
-  expect(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button')).toBe(toggle);
-  const bodyAndDock = () => $$(reader, '.vto-reader-body, .vto-reader-dock').filter(el => el.getClientRects().length);
-  expect(bodyAndDock()).toHaveLength(2);
-  toggle.click();
+  const stage = $(root, '.stage-pane')!;
+  // The desktop rail drops the old collapse toggle and 닫기; 확대 takes their place.
+  expect($(root, '.study-rail [aria-label="설명 접기"]')).toBeNull();
+  expect(text(reader)).not.toContain('닫기');
+  expect(text(root)).not.toContain('영상으로 돌아가기');
+  const zoom = button(reader, '확대');
+  expect(Math.min(zoom.getBoundingClientRect().width, zoom.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  zoom.click();
   flushSync();
-  expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(bodyAndDock()).toHaveLength(0);
-  $(root, '[aria-label="설명 펼치기"]')!.click();
-  flushSync();
-  expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(bodyAndDock()).toHaveLength(2);
-  if (mode === 'selection') expect(text($(reader, '.vto-selection-preview')!)).toContain('“있으면”');
-  if (mode === 'history') expect(text($(reader, '.vto-history-item')!)).toContain(SELECTED);
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeNull());
+  expect(stage.getClientRects()).toHaveLength(0);
+  const rail = $(root, '.study-rail')!.getBoundingClientRect();
+  const column = $(reader, '.vto-reader-body')!.getBoundingClientRect();
+  expect(rail.width).toBeGreaterThan(width * 0.95);
+  expect(column.width).toBeLessThanOrEqual(920);
+  expect(column.width).toBeGreaterThan(680);
+  expect(Math.abs((column.left + column.right) / 2 - (rail.left + rail.right) / 2)).toBeLessThan(4);
+  // The reader keeps its step through the zoom.
   if (mode === 'conversation') expect(reader.querySelector<HTMLTextAreaElement>('#vto-follow-up')?.value).toBe('More detail');
-  expect(creates()).toHaveLength(mode === 'conversation' ? 1 : 0);
+  else expect(text($(reader, '.vto-selection-preview')!)).toContain('“있으면”');
+  button(reader, '축소').click();
+  flushSync();
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeInstanceOf(Array));
+  expect(stage.getClientRects()).toHaveLength(1);
+  expect(button(reader, '확대')).toBeTruthy();
+  expect(created).toBe(mode === 'conversation' ? 1 : 0);
 });
 
-test.each(['collapsed history', 'expanded history', 'saved conversation'])('a subtitle drag leaves playback and the live script untouched in %s', async mode => {
+test('switching to 요약 or 기록 leaves the expanded reading view and restores the split', async () => {
+  await page.viewport(1280, 720);
+  const bounds: (number[] | null)[] = [];
+  const job = { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null };
+  const account = 3;
+  const saved = view({ conversation: { ...view().conversation, topic_title: '어텐션 가중합' } });
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (command: string, args: any) => {
+    if (command === 'get_google_account') return { generation: account };
+    if (command === 'get_browser') return { url: FILE, job, account_generation: account };
+    if (command === 'get_job') return job;
+    if (command === 'get_subtitles') return { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] };
+    if (command === 'tokenize_subtitle') return { tokens: TOKENS };
+    if (command === 'video_explanations') return args.explanation_action === 'create' ? saved : { conversations: [{ ...saved.conversation, turns: 1, cost_krw: 3.4 }] };
+    if (command === 'get_explanation') return saved;
+    if (command === 'stage_bounds') { bounds.push(args.bounds); return {}; }
+    if (command === 'companion_action') return {};
+    throw { status: 404 };
+  } });
+  const root = open('/');
+  const ownership = { stage: FILE, account, document: 1, session: 0 };
+  const report = (extra = {}) => window.dispatchEvent(new CustomEvent('vto-study', { detail: {
+    active: true, ownership, video_key: 'vk', subtitle_version_digest: DIGEST, player: 'one', navigation: 0,
+    playing: false, position_ms: 12_500, duration_ms: 60_000, clock: 4, cue_seq: 0, ...extra,
+  } }));
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeInstanceOf(Array), { timeout: 5_000 });
+  report({ action: 'open_select' });
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')?.textContent).toBe('어텐션'));
+  button(root, '자막 전체 설명').click();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  const tabs = $(root, '[role="tablist"]')!;
+  button(root, '확대').click();
+  flushSync();
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeNull());
+  // 요약 shows the summary rail again and restores the split.
+  button(tabs, '요약').click();
+  flushSync();
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeInstanceOf(Array));
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+  // 설명 shows the same conversation, unzoomed.
+  button(tabs, '설명').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-title"]')?.textContent).toBe('어텐션 가중합'));
+  expect(button(root, '확대')).toBeTruthy();
+  // 기록 also restores the split, and 설명 brings the conversation back untouched.
+  button(root, '확대').click();
+  flushSync();
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeNull());
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  await vi.waitFor(() => expect(bounds.at(-1)).toBeInstanceOf(Array));
+  // 확대 belongs to 설명 alone: 기록 shows no zoom control.
+  expect($$(root, 'button').some(b => text(b) === '확대' || text(b) === '축소')).toBe(false);
+  button(tabs, '설명').click();
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  expect(button(root, '확대')).toBeTruthy();
+});
+
+test('삭제 asks inline, calls DELETE for the conversation and clears it from 설명 and 기록', async () => {
   const saved = view();
+  let deleted: string | null = null;
+  let conversations = [{ ...saved.conversation, turns: 1, cost_krw: 3.4 }];
+  const { root } = await ready((c) => {
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations }];
+    if (c.method === 'DELETE' && c.path === '/explanations/' + saved.conversation.id) {
+      deleted = saved.conversation.id;
+      conversations = [];
+      return [200, { conversation_id: saved.conversation.id, deleted: true }];
+    }
+    if (c.method === 'GET' && c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    return [404, {}];
+  });
+  const tabs = $(root, '[role="tablist"]')!;
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')).toBeTruthy());
+  $(root, '[data-feature="explanation-history-entry"]')!.click();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  // First click only asks; nothing is deleted yet.
+  button(root, '삭제').click();
+  flushSync();
+  expect(deleted).toBeNull();
+  expect(text($(root, '.vto-confirm-text')!)).toBe('이 설명을 지울까요?');
+  // 취소 keeps the conversation and does not call the backend.
+  button(root, '취소').click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-delete-confirm"]')).toBeNull();
+  expect($(root, '#vto-follow-up')).toBeTruthy();
+  expect(deleted).toBeNull();
+  // Confirming sends DELETE once, closes the reader and reloads 기록 without the entry.
+  button(root, '삭제').click();
+  flushSync();
+  $(root, '[data-feature="explanation-delete-confirm"]')!.click();
+  await vi.waitFor(() => expect(deleted).toBe(saved.conversation.id));
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-reader"]')).toBeNull());
+  expect(calls.filter(c => c.method === 'DELETE')).toHaveLength(1);
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect(text(root)).toContain('이 영상에서 설명한 자막이 아직 없습니다'));
+});
+
+test('the companion is told the reader blocks only while a gesture, a stream or 확대 does', async () => {
+  await page.viewport(1280, 720);
+  const modes: boolean[] = [];
+  let finish: (() => void) | undefined;
+  const job = { job_id: 'j', video_key: 'vk', stage: 'ready', percent: 100, cost_krw: 0.4, failure_reason: null };
+  const account = 3;
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke: async (command: string, args: any) => {
+    if (command === 'get_google_account') return { generation: account };
+    if (command === 'get_browser') return { url: FILE, job, account_generation: account };
+    if (command === 'get_job') return job;
+    if (command === 'get_subtitles') return { video_key: 'vk', duration_ms: 60_000, subtitle_version_digest: DIGEST, cues: [CUE] };
+    if (command === 'tokenize_subtitle') return { tokens: TOKENS };
+    if (command === 'video_explanations') {
+      if (args.explanation_action !== 'create') return { conversations: [] };
+      return new Promise((resolve) => { finish = () => resolve(view()); });
+    }
+    if (command === 'stage_bounds') { bounds.push(args.bounds); return {}; }
+    if (command === 'companion_action') {
+      if (args.action?.action === 'mode') modes.push(!!args.action.reader_open);
+      return {};
+    }
+    throw { status: 404 };
+  } });
+  const bounds: (number[] | null)[] = [];
+  const root = open('/');
+  const ownership = { stage: FILE, account, document: 1, session: 0 };
+  const report = (extra = {}) => window.dispatchEvent(new CustomEvent('vto-study', { detail: {
+    active: true, ownership, video_key: 'vk', subtitle_version_digest: DIGEST, player: 'one', navigation: 0,
+    playing: true, position_ms: 12_500, duration_ms: 60_000, clock: 4, cue_seq: 0, ...extra,
+  } }));
+  // Bounds published means the stage and its Overlay are mounted and listening for reports.
+  await vi.waitFor(() => expect(bounds.length).toBeGreaterThan(0), { timeout: 5_000 });
+  report({ playing: false });
+  await vi.waitFor(() => expect(modes.length).toBeGreaterThan(0), { timeout: 3_000 });
+  report({ action: 'open_select', playing: false });
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue button')?.textContent).toBe('어텐션'));
+  // An idle reader in the rail does not block the companion's band.
+  await vi.waitFor(() => expect(modes.at(-1)).toBe(false));
+  button(root, '자막 전체 설명').click();
+  // While the paid answer streams the companion cannot start a new selection.
+  await vi.waitFor(() => expect(modes.at(-1)).toBe(true), { timeout: 5_000 });
+  finish!();
+  await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
+  // The finished conversation leaves the band usable again.
+  await vi.waitFor(() => expect(modes.at(-1)).toBe(false));
+  expect(modes).toContain(true);
+});
+
+test('switching tabs mid-stream keeps the streamed answer, its title and the reader state', async () => {
+  const answer = sseAnswer();
+  let listReads = 0;
+  const { root } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return answer.response;
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') { listReads++; return [200, { conversations: [] }]; }
+    return [404, {}];
+  });
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  answer.send({ type: 'title', title: '어텐션의 가중합' });
+  answer.send({ type: 'prose_delta', block: 0, text: '먼저 선택한 표현을 풀어 봅니다.' });
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-title"]')!)).toBe('어텐션의 가중합'));
+  const tabs = $(root, '[role="tablist"]')!;
+  // 요약 hides the reader without dropping the answer in flight.
+  button(tabs, '요약').click();
+  flushSync();
+  expect($(root, '[data-feature="explanation-reader"]')).toBeNull();
+  answer.send({ type: 'prose_delta', block: 0, text: ' 이어지는 문장입니다.' });
+  // 기록 loads its list and keeps the stream too.
+  button(tabs, '기록').click();
+  await vi.waitFor(() => expect(listReads).toBe(1));
+  await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
+  // 설명 shows everything streamed so far, under the streamed title.
+  button(tabs, '설명').click();
+  await vi.waitFor(() => expect(text($(root, '[data-feature="explanation-stream"]')!)).toContain('먼저 선택한 표현을 풀어 봅니다. 이어지는 문장입니다.'));
+  expect(text($(root, '[data-feature="explanation-title"]')!)).toBe('어텐션의 가중합');
+  expect(creates()).toHaveLength(1);
+  answer.send({ type: 'result', status: 200, body: view({ conversation: { ...view().conversation, topic_title: '어텐션의 가중합' } }) });
+  answer.close();
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  expect($(root, '[data-feature="explanation-stream"]')).toBeNull();
+  expect(text($(root, '[data-feature="explanation-title"]')!)).toBe('어텐션의 가중합');
+  expect(text($(root, '[data-feature="explanation-original"]')!)).toBe('0:12 · 원문');
+  expect(creates()).toHaveLength(1);
+});
+
+test.each(['history', 'saved conversation'])('a desktop drag starts a new conversation while the previous one stays in 기록 (%s)', async mode => {
+  const saved = view();
+  const fresh = view({
+    conversation: { ...saved.conversation, id: 'b'.repeat(32), selected_text: '다음 선택' },
+    turns: [{ ...saved.turns[0], blocks: { version: 1, blocks: [{ kind: 'prose', text: '새 설명입니다.' }] } }],
+  });
   const { root, video } = await ready(c => {
-    if (c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: saved.cost_krw }] }];
-    if (c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    if (c.method === 'GET' && c.path === '/videos/vk/explanations') return [200, { conversations: [{ ...saved.conversation, turns: 1, cost_krw: saved.cost_krw }] }];
+    if (c.method === 'GET' && c.path === '/explanations/' + saved.conversation.id) return [200, saved];
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return [200, fresh];
     return [404, {}];
   }, 1920, 1080, [CUE, NEXT]);
-  const { pause, setPlaying } = playback(video);
-  const tools = $(root, '.study-rail')!;
+  const { pause, play } = playback(video);
+  const tools = $(root, '[role="tablist"]')!;
   button(tools, '기록').click();
   await vi.waitFor(() => expect($(root, '.vto-history-item')).toBeTruthy());
   if (mode === 'saved conversation') {
     $(root, '.vto-history-item')!.click();
     await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
-  } else if (mode === 'collapsed history') {
-    $(tools, '[aria-label="설명 접기"]')!.click();
-    flushSync();
-    expect($(tools, '[aria-label="설명 펼치기"]')).toBeTruthy();
   }
-
-  const band = () => $(root, '[data-feature="watch-subtitles"]');
-  rightDrag(band()!, 2, 6);
-  setPlaying(true);
-  video.dispatchEvent(new Event('play'));
-  video.currentTime = 18.5;
-  video.dispatchEvent(new Event('timeupdate'));
-  await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
-  expect(text($(root, '.cue-card.active .cue-card-text')!)).toBe(NEXT.text_ko);
-  video.currentTime = 24;
-  video.dispatchEvent(new Event('timeupdate'));
-  await vi.waitFor(() => expect(band()).toBeNull());
-  expect($(root, '.cue-card.active')).toBeNull();
-  expect(pause).not.toHaveBeenCalled();
-  expect(creates()).toHaveLength(0);
-  if (mode === 'collapsed history') {
-    video.currentTime = 18.5;
-    video.dispatchEvent(new Event('timeupdate'));
-    await vi.waitFor(() => expect(band()?.textContent).toBe(NEXT.text_ko));
-    button(tools, '설명').click();
-    await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(NEXT.text_ko));
-    expect(pause).toHaveBeenCalledTimes(1);
-  }
+  // The band stays usable while the finished conversation is on screen.
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  expect(pause).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-title"]')?.textContent).toBe('다음 선택'));
+  expect(text(root)).toContain('새 설명입니다.');
+  // The earlier conversation is still the video's history entry.
+  button(tools, '기록').click();
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-history-entry"]')!.textContent).toContain(SELECTED));
+  button(tools, '설명').click();
+  await vi.waitFor(() => expect(text(root)).toContain('새 설명입니다.'));
+  expect(play).not.toHaveBeenCalled();
 });
 
-test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and script but keeps the collapsed reader selection via %s', async source => {
+test('an answer in flight or an expanded reading view refuses a new drag', async () => {
+  const answer = sseAnswer();
+  const { root, video } = await ready((c) => {
+    if (c.method === 'POST' && c.path === '/videos/vk/explanations') return answer.response;
+    return [200, { conversations: [] }];
+  }, 1920, 1080, [CUE, NEXT]);
+  const { pause } = playback(video);
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  await vi.waitFor(() => expect(creates()).toHaveLength(1));
+  answer.send({ type: 'prose_delta', block: 0, text: '답을 만드는 중입니다.' });
+  await vi.waitFor(() => expect($(root, '[data-feature="explanation-stream"]')).not.toBeNull());
+  // While the paid answer streams a new gesture neither pauses nor submits.
+  const line = $(root, '[data-feature="watch-subtitles"]')!;
+  const at = pointAt(line, 2, 'start');
+  window.dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: at.x, clientY: at.y, pointerId: 21, bubbles: true }));
+  window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: at.x, clientY: at.y, pointerId: 21, bubbles: true }));
+  flushSync();
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(creates()).toHaveLength(1);
+  answer.send({ type: 'result', status: 200, body: view() });
+  answer.close();
+  await vi.waitFor(() => expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.'));
+  // A gesture already in flight takes one release: a second press is refused.
+  const second = pointAt(line, 2, 'start');
+  const third = pointAt(line, 5, 'end');
+  window.dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: second.x, clientY: second.y, pointerId: 22, bubbles: true }));
+  window.dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: third.x, clientY: third.y, pointerId: 22, bubbles: true }));
+  window.dispatchEvent(new PointerEvent('pointermove', { button: 2, buttons: 2, clientX: third.x, clientY: third.y, pointerId: 22, bubbles: true }));
+  window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: third.x, clientY: third.y, pointerId: 22, bubbles: true }));
+  await vi.waitFor(() => expect(creates()).toHaveLength(2));
+  expect(pause).toHaveBeenCalledTimes(2);
+});
+
+test('a phone reader blocks a drag while its drawer is open', async () => {
+  const { root, video } = await ready(() => [200, view()], 384, 854, [CUE, NEXT]);
+  const { pause } = playback(video);
+  button(root, '설명').click();
+  await vi.waitFor(() => expect($(root, '#vto-keyboard-cue')).toBeTruthy());
+  rightDrag($(root, '[data-feature="watch-subtitles"]')!, 2, 6);
+  flushSync();
+  // The drawer covers the stage on a phone: the gesture neither pauses nor submits.
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(creates()).toHaveLength(0);
+});
+
+test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and script but keeps the reader selection via %s', async source => {
   const fixture = source === 'embed' ? await readyEmbed(false) : await ready(() => [200, view()], 1920, 1080, [CUE, NEXT]);
   const { root } = fixture;
   const player = 'video' in fixture ? playback(fixture.video) : null;
@@ -860,9 +1157,6 @@ test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and sc
     button(root, '있으면').click();
   }
   if ('report' in fixture) fixture.report(2);
-  $(root, '[aria-label="설명 접기"]')!.click();
-  flushSync();
-  expect($(root, '[aria-label="설명 펼치기"]')).toBeTruthy();
   expect(text($(root, '.cue-card.active')!)).toContain('선택된 자막');
 
   if ('video' in fixture) {
@@ -882,28 +1176,27 @@ test.each(['rail', 'drag', 'embed'])('resuming playback releases the band and sc
   await vi.waitFor(() => expect(band()).toBeNull());
   expect($(root, '.cue-card.active')).toBeNull();
   expect(text($(root, '.cue-card-text')!)).toBe(NEXT.text_ko);
-  $(root, '[aria-label="설명 펼치기"]')!.click();
-  flushSync();
-  if (source === 'drag') expect(text($(root, '[data-feature="explanation-selection"]')!)).toContain(SELECTED);
-  else {
+  // The reader keeps the selection it holds after playback resumed.
+  if (source === 'drag') {
+    expect(text($(root, '[data-feature="explanation-title"]')!)).toBe(SELECTED);
+    expect(text(root)).toContain('선택한 표현은 어텐션의 동작을 가리킵니다.');
+  } else {
     expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(CUE.text_ko);
     expect(text($(root, '.vto-selection-preview')!)).toContain('“있으면”');
   }
   expect(creates()).toHaveLength(source === 'drag' ? 1 : 0);
 });
 
-test('after a script seek the band, script, selector and request agree on the new cue', async () => {
+test('after a script seek, 새 대화 opens the picker on the new cue and its request agrees', async () => {
   const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }], 1920, 1080, [CUE, NEXT]);
-  const { pause, play } = playback(video);
+  const { pause } = playback(video);
   const band = () => $(root, '[data-feature="watch-subtitles"]')!;
   rightDrag(band(), 2, 6);
   await vi.waitFor(() => expect($(root, '#vto-follow-up')).toBeTruthy());
   $$(root, 'button.cue-card').find(card => text(card).includes(NEXT.text_ko))!.click();
   expect(video.currentTime).toBe(18);
-  const tools = $(root, '[role="tablist"]')!;
-  button(tools, '기록').click();
-  flushSync();
-  button(tools, '설명').click();
+  // + 새 대화 starts the selection step at the cue under the player now.
+  button(root, '+ 새 대화').click();
   await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(NEXT.text_ko));
   // A later clock update must not move the band or script out from under the selector.
   video.currentTime = 12.5;
@@ -914,10 +1207,7 @@ test('after a script seek the band, script, selector and request agree on the ne
   button(root, '자막 전체 설명').click();
   await vi.waitFor(() => expect(creates()).toHaveLength(2));
   expect(creates()[1].body).toMatchObject({ cue_seq: NEXT.seq, start_utf16: 0, end_utf16: NEXT.text_ko.length, subtitle_version_digest: DIGEST });
-  button(root, '영상으로 돌아가기').click();
-  await vi.waitFor(() => expect(text(band())).toBe(CUE.text_ko));
   expect(pause).toHaveBeenCalledTimes(1);
-  expect(play).toHaveBeenCalledTimes(1);
 });
 
 test.each([
@@ -927,8 +1217,8 @@ test.each([
   { playing: true, answered: false, change: 'play' },
   { playing: false, answered: true, change: 'play' },
   { playing: true, answered: true, change: 'play then pause' },
-])('selection after history respects the latest playback state (playing=$playing, answered=$answered, $change)', async ({ playing, answered, change }) => {
-  const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }]);
+])('Return after history resumes only an uninterrupted pause (playing=$playing, answered=$answered, $change)', async ({ playing, answered, change }) => {
+  const { root, video } = await ready(c => c.method === 'POST' ? [200, view()] : [200, { conversations: [] }], 384, 854);
   const { pause, play, setPlaying } = playback(video);
   setPlaying(playing);
   const tools = $(root, '[role="tablist"]')!;
@@ -940,19 +1230,24 @@ test.each([
   }
   button(tools, '기록').click();
   await vi.waitFor(() => expect($(root, '[role="dialog"][aria-label="설명 기록"]')).toBeTruthy());
-  if (change !== 'none') setPlaying(true);
-  if (change === 'play then pause') {
+  if (change !== 'none') {
+    // Playback restarted from the player controls: a new capture would be needed.
+    setPlaying(true);
     video.dispatchEvent(new Event('play'));
+  }
+  if (change === 'play then pause') {
     setPlaying(false);
     video.dispatchEvent(new Event('pause'));
     flushSync();
   }
   button(tools, '설명').click();
-  await vi.waitFor(() => expect($(root, '.vto-quote')?.textContent?.slice(1,-1)).toBe(CUE.text_ko));
-  expect(video.paused).toBe(true);
+  // The reader keeps what it showed: the picker or the conversation.
+  await vi.waitFor(() => expect(answered ? $(root, '#vto-follow-up') : $(root, '.vto-selection-preview')).toBeTruthy());
+  // A play restarted from the player is left alone; nothing pauses it again.
+  expect(video.paused).toBe(change !== 'play');
   expect(play).not.toHaveBeenCalled();
   button(root, '영상으로 돌아가기').click();
-  const shouldResume = change === 'none' ? playing : change === 'play';
+  const shouldResume = change === 'none' && playing;
   expect(play).toHaveBeenCalledTimes(shouldResume ? 1 : 0);
-  expect(pause).toHaveBeenCalledTimes(change === 'none' ? 1 : 2);
+  expect(pause).toHaveBeenCalledTimes(1);
 });

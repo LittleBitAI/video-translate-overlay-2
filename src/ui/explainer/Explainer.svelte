@@ -12,6 +12,7 @@
     type ExplainerHost, type PlayerSession, type Reply, type StreamEvent,
   } from './types';
 
+  type Content = 'select' | 'conversation';
   type Mode = 'select' | 'history' | 'conversation';
   type LiveItem =
     | { kind: 'prose'; block: number; text: string; open: boolean }
@@ -22,44 +23,71 @@
     host,
     terms = false,
     dock = 'overlay',
+    tab = 'explain',
+    ontab = () => {},
     onclosed = () => {},
     onstate = () => {},
   }: {
     host: ExplainerHost;
     terms?: boolean;
     dock?: 'overlay' | 'rail';
+    /** The rail tab this reader answers to; the desktop rail decides what it shows. */
+    tab?: 'summary' | 'explain' | 'history';
+    /** Asks the rail to show another tab, as opening a history entry does. */
+    ontab?: (tab: 'explain' | 'history') => void;
     onclosed?: () => void;
-    onstate?: (state: { open: boolean; mode: Mode; expanded: boolean }) => void;
+    onstate?: (state: { open: boolean; mode: Mode; expanded: boolean; zoomed: boolean }) => void;
   } = $props();
 
   let open = $state(false);
-  let mode = $state<Mode>('select');
-  /** The cue captured by the right-press (or keyboard action) and its selection. */
-  let selection = $state<CueSelection | null>(null);
+  /** What 설명 shows: the selection step or the active conversation. */
+  let content = $state<Content>('select');
+  /** The overlay dock's own screen; the rail's tabs decide theirs. */
+  let localScreen = $state<'explain' | 'history'>('explain');
+  /** The cue of the selection step (keyboard, touch and the token picker). */
   let keyboardCue = $state<Cue | null>(null);
+  /** The cue of the gesture in flight, from the right-press until its release. */
+  let dragCue = $state<Cue | null>(null);
+  /** A right-press is held and its release has not arrived yet. */
+  let pressed = $state(false);
+  /** The cue range submitted for the explanation now being created. */
+  let selection = $state<CueSelection | null>(null);
   let session: PlayerSession | null = null;
   /** The video and version the press captured: a report naming a replacement
    *  version must not change what a release of that gesture submits. */
   let pressedIdentity: { key: string; digest: string } | null = null;
   let view = $state<ConversationView | null>(null);
   let list = $state<ConversationSummary[] | null>(null);
+  let listBusy = $state(false);
+  let listError = $state<{ text: string } | null>(null);
   let busy = $state(false);
-  let error = $state<{ text: string; retry?: 'create' | 'turn' | 'list'; settings?: boolean; stale?: boolean } | null>(null);
+  let deleting = $state(false);
+  let confirmingDelete = $state(false);
+  let error = $state<{ text: string; retry?: 'create' | 'turn'; settings?: boolean; stale?: boolean } | null>(null);
   let follow = $state('');
   let sending = $state(false);
   /** The answer arriving now: streamed prose, inline diagram loaders and ready blocks. */
   let live = $state<{ question: string | null; items: LiveItem[] } | null>(null);
+  /** The topic title streamed before the blocks of a first answer. */
+  let liveTitle = $state<string | null>(null);
   let followError = $state<{ text: string; retry: boolean } | null>(null);
   let visualStates = $state<Record<string, unknown>>({});
   let visualNotice = $state('');
   let retired = $state(false);
   let generation = 0;
+  let listToken = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingVisual: { id: string; state: Record<string, unknown> } | null = null;
   let previousFocus: HTMLElement | null = null;
   let panel = $state<HTMLElement>();
   let closeButton = $state<HTMLButtonElement>();
   let sheetExpanded = $state(true);
+  /** The full-width reading view, explained by the 확대/축소 header control. */
+  let zoomed = $state(false);
+  /** Whether the conversation's original subtitle quote is shown under its heading. */
+  let quoteOpen = $state(false);
+  /** The history rows whose original subtitle quote is shown. */
+  let openedQuotes = $state<Record<string, boolean>>({});
   /** Touch selection: tapping one term explains it; phrase mode picks a range first. */
   let phraseMode = $state(false);
   let phraseAnchor = $state(-1);
@@ -111,8 +139,29 @@
     media.addEventListener('change', onMedia);
   }
 
+  /** The desktop rail keeps its own tab bar and drops the panel-only controls. */
+  const desktopRail = $derived(dock === 'rail' && wide);
+  /** What the reader shows now: the 설명 step or the 기록 list. */
+  const screen = $derived<'explain' | 'history'>(dock === 'rail' ? (tab === 'history' ? 'history' : 'explain') : localScreen);
+  const mode = $derived<Mode>(screen === 'history' ? 'history' : content);
+  /** The conversation's follow-up form is on screen. */
+  const showingConversation = $derived(screen === 'explain' && content === 'conversation' && !!view);
+  /** A gesture in flight, a paid answer streaming or the full-width view blocks a
+   *  new drag; a finished conversation left open on the desktop does not. */
+  const blocking = $derived(pressed || busy || sending || deleting || zoomed || (open && (dock === 'overlay' || !wide)));
+  const canStartNew = $derived(!!host.currentCue());
+
   $effect(() => {
-    onstate({ open, mode, expanded: sheetExpanded });
+    host.blockNewDrags(blocking);
+  });
+
+  // Switching away from 설명 restores the split view.
+  $effect(() => {
+    if (!desktopRail || tab !== 'explain') zoomed = false;
+  });
+
+  $effect(() => {
+    onstate({ open, mode, expanded: sheetExpanded, zoomed });
   });
 
   const conversationCostText = $derived.by(() => {
@@ -126,20 +175,41 @@
     return timestamp(host.cueStart(view.conversation.cue_seq));
   });
 
+  /** The conversation's heading is its topic title, falling back to the selected wording. */
+  const heading = $derived.by(() => {
+    if (screen === 'history') return '설명 기록';
+    if (view) return view.conversation.topic_title || view.conversation.selected_text;
+    return liveTitle || '자막 설명';
+  });
+
+  /** The quote of the selection step: the submitted range, else the pressed or picked cue. */
+  const selectionQuote = $derived.by(() => {
+    if (selection) {
+      return { text: selection.cue.text_ko.slice(selection.start, selection.end), time: timestamp(selection.cue.start_ms) };
+    }
+    const cue = dragCue ?? keyboardCue;
+    return cue ? { text: cue.text_ko, time: timestamp(cue.start_ms) } : null;
+  });
+
   /** Right-press: capture and pause the player and freeze this cue, before any panel shows. */
   export function press(cue: Cue): boolean {
     const key = host.videoKey();
     const digest = host.digest();
-    if (session || retired || !key || !digest) return false;
+    if (retired || !key || !digest || pressed) return false;
+    if (busy || sending || deleting || zoomed) return false;
+    // Only the desktop rail lets a new gesture start while a reader is shown.
+    if (open && (dock === 'overlay' || !wide)) return false;
     const next = host.begin();
     if (!next) return false;
+    session?.retire();
     next.pause();
     session = next;
     pressedIdentity = { key, digest };
     if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    keyboardCue = cue;
+    dragCue = cue;
     selection = null;
     resetPhrase();
+    pressed = true;
     return true;
   }
 
@@ -151,31 +221,40 @@
     pickedTokenIndices = [];
   }
 
-  function openReader(which: Mode): void {
-    flushVisual();
-    mode = which;
-    view = null;
-    list = which === 'history' ? null : list;
-    busy = which === 'history';
-    sending = false;
-    live = null;
-    error = null;
-    followError = null;
-    follow = '';
-    sheetExpanded = true;
-    resetPhrase();
+  function openShell(): void {
     open = true;
-    generation++;
-    host.expanded(true, which === 'select' && keyboardCue && session ? { cue: keyboardCue, session } : null);
+    sheetExpanded = true;
     tick().then(() => closeButton?.focus());
   }
 
-  /** The keyboard or touch action: the current cue, selectable inside the
-   *  reader. False when the host has no cue or no player to capture. */
+  /** Clears the active explanation step without closing the account or the tab. */
+  function clearStep(): void {
+    generation++;
+    content = 'select';
+    view = null;
+    live = null;
+    liveTitle = null;
+    error = null;
+    followError = null;
+    follow = '';
+    selection = null;
+    dragCue = null;
+    keyboardCue = null;
+    tokens = [];
+    tokenNotice = '';
+    resetPhrase();
+    visualStates = {};
+    visualNotice = '';
+    quoteOpen = false;
+    confirmingDelete = false;
+  }
+
+  /** The keyboard, + 새 대화 or open_select action: the current cue, selectable
+   *  inside the reader. The earlier conversation stays in 기록. */
   export function selectCurrent(): boolean {
-    if (open && mode !== 'history') return true;
+    if (retired || pressed || busy || sending || deleting || zoomed) return false;
     const cue = host.currentCue();
-    if (!cue || retired) return false;
+    if (!cue) return false;
     // Only an uninterrupted pause can carry its original Return behavior through history.
     if (session && (!session.alive() || session.playing())) {
       session.retire();
@@ -184,31 +263,41 @@
     }
     if (session) {
       if (!pressedIdentity || pressedIdentity.key !== host.videoKey() || pressedIdentity.digest !== host.digest()) return false;
-      keyboardCue = cue;
-      selection = null;
     } else if (!press(cue)) return false;
-    openReader('select');
+    if (!open) openShell();
+    flushVisual();
+    clearStep();
+    keyboardCue = cue;
+    pressed = false;
+    host.expanded(true, session ? { cue, session } : null);
+    ontab('explain');
     void loadTokens(cue);
     return true;
   }
 
+  /** The 기록 tab: show the stored conversations without touching the open explanation. */
   export function history(): boolean {
     if (retired || !host.videoKey()) return false;
-    if (open && mode === 'history') return true;
-    if (!open) previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    openReader('history');
-    loadList();
+    if (!open) {
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      open = true;
+      sheetExpanded = true;
+    }
+    if (dock !== 'rail') localScreen = 'history';
+    ontab('history');
+    void loadList();
     return true;
   }
 
-  /** A cancelled or empty drag: the person did not open the reader, so the player resumes. */
+  /** A cancelled or empty drag: the person did not select anything, so the player resumes. */
   export function abort(): void {
-    if (open) return;
+    pressed = false;
+    dragCue = null;
     if (session?.alive() && session.wasPlaying()) session.resume();
     session?.retire();
     session = null;
     pressedIdentity = null;
-    keyboardCue = null;
+    if (!open) keyboardCue = null;
   }
 
   /** Android Back: close the reader without resuming playback. */
@@ -225,33 +314,37 @@
     close(false, true);
   }
 
-  /** Close the reader without resuming playback (called by rail tabs or 닫기). */
+  /** Close the reader without resuming playback (called by 닫기). */
   export function closePanel(): void {
     if (open) close(false);
+  }
+
+  function clearReader(): void {
+    generation++;
+    session?.retire();
+    session = null;
+    pressedIdentity = null;
+    pressed = false;
+    open = false;
+    content = 'select';
+    localScreen = 'explain';
+    list = null;
+    listBusy = false;
+    listError = null;
+    busy = false;
+    sending = false;
+    deleting = false;
+    zoomed = false;
+    openedQuotes = {};
+    clearStep();
+    sheetExpanded = true;
   }
 
   function close(resume: boolean, silent = false): void {
     flushVisual();
     if (resume && session?.alive() && session.wasPlaying()) session.resume();
-    generation++;
-    session = null;
-    pressedIdentity = null;
     const wasOpen = open;
-    open = false;
-    mode = 'select';
-    view = null;
-    list = null;
-    busy = false;
-    sending = false;
-    live = null;
-    error = null;
-    followError = null;
-    selection = null;
-    keyboardCue = null;
-    tokens = [];
-    resetPhrase();
-    visualStates = {};
-    visualNotice = '';
+    clearReader();
     if (wasOpen) host.expanded(false, null);
     if (!silent) {
       const back = previousFocus;
@@ -261,13 +354,18 @@
     if (wasOpen) onclosed();
   }
 
-  /** A band selection: explain exactly this UTF-16 range of the frozen cue. */
+  /** A band selection: explain exactly this UTF-16 range of the frozen cue. A
+   *  conversation already open stays in 기록 while this one is made. */
   export function explain(cue: Cue, start: number, end: number): void {
-    if (busy) return;
+    if (busy || sending || deleting) return;
     if (!session && !press(cue)) return;
-    if (open && mode !== 'select') return;
-    if (!open) openReader('select');
+    if (!open) openShell();
+    flushVisual();
+    clearStep();
     selection = { cue, start, end };
+    pressed = false;
+    host.expanded(true, session ? { cue, session } : null);
+    ontab('explain');
     create();
   }
 
@@ -280,7 +378,8 @@
     const mine = ++generation;
     busy = true;
     error = null;
-    mode = 'select';
+    content = 'select';
+    liveTitle = null;
     const r = await streamInto(mine, 'POST', `/videos/${encodeURIComponent(key)}/explanations`, {
       subtitle_version_digest: digest,
       cue_seq: selection.cue.seq,
@@ -295,6 +394,7 @@
       return;
     }
     live = null;
+    liveTitle = null;
     failure(r, 'create');
   }
 
@@ -340,6 +440,11 @@
         item.text += text;
         break;
       }
+      case 'title': {
+        const title = typeof event.title === 'string' ? event.title.trim() : '';
+        if (title) liveTitle = title;
+        break;
+      }
       case 'prose_replace': {
         const item = openProse();
         item.text = text;
@@ -381,7 +486,7 @@
     return false;
   }
 
-  function failure(r: Reply, retry: 'create' | 'turn' | 'list'): void {
+  function failure(r: Reply, retry: 'create' | 'turn'): void {
     if (handleReply(r)) return;
     const code = r.body?.error ?? '';
     const message = r.body?.message as string | undefined;
@@ -402,37 +507,48 @@
     generation++;
     view = body;
     live = null;
-    mode = 'conversation';
+    liveTitle = null;
+    content = 'conversation';
     selection = null;
     keyboardCue = null;
+    dragCue = null;
+    pressed = false;
+    busy = false;
+    sending = false;
     error = null;
     followError = null;
+    quoteOpen = false;
+    confirmingDelete = false;
     visualStates = body.visual_state && typeof body.visual_state === 'object' && !Array.isArray(body.visual_state)
       ? { ...(body.visual_state as Record<string, unknown>) }
       : {};
     visualNotice = '';
+    ontab('explain');
   }
 
   async function loadList(): Promise<void> {
     const key = host.videoKey();
     if (!key) return;
-    const mine = ++generation;
-    busy = true;
-    error = null;
+    const mine = ++listToken;
+    listBusy = true;
+    listError = null;
     const r = await host.request('GET', `/videos/${encodeURIComponent(key)}/explanations`);
-    if (mine !== generation || retired) return;
-    busy = false;
+    if (mine !== listToken || retired) return;
+    listBusy = false;
     if (r.status === 200) {
       list = Array.isArray(r.body?.conversations) ? r.body.conversations : [];
       return;
     }
-    failure(r, 'list');
+    if (handleReply(r)) return;
+    listError = { text: r.body?.message ?? '저장된 설명 기록을 불러오지 못했습니다.' };
   }
 
   async function read(id: string): Promise<void> {
     const mine = ++generation;
     busy = true;
+    sending = false;
     error = null;
+    listError = null;
     const r = await host.request('GET', `/explanations/${id}`);
     if (mine !== generation || retired) return;
     busy = false;
@@ -441,14 +557,42 @@
       return;
     }
     if (handleReply(r)) return;
-    error = { text: r.body?.message ?? '저장된 설명을 읽지 못했습니다.', retry: undefined };
+    listError = { text: r.body?.message ?? '저장된 설명을 읽지 못했습니다.' };
   }
 
   function retry(): void {
     if (!error) return;
-    if (error.retry === 'list') loadList();
-    else if (error.retry === 'create') create();
+    if (error.retry === 'create') create();
     else if (error.retry === 'turn') send(follow);
+  }
+
+  /** Deletes the conversation shown on its inline confirmation. The list is
+   *  re-read so it never shows the deleted entry again. */
+  async function remove(): Promise<void> {
+    const id = view?.conversation.id;
+    if (!id || deleting) return;
+    const mine = ++generation;
+    deleting = true;
+    const r = await host.request('DELETE', `/explanations/${id}`);
+    if (mine !== generation || retired) {
+      deleting = false;
+      return;
+    }
+    deleting = false;
+    confirmingDelete = false;
+    if (r.status === 200 || r.status === 404) {
+      const wasOpen = open;
+      clearReader();
+      if (wasOpen) host.expanded(false, null);
+      void loadList();
+      return;
+    }
+    if (handleReply(r)) return;
+    error = { text: r.body?.message ?? '설명을 삭제하지 못했습니다. 다시 시도해 주세요.' };
+  }
+
+  function toggleQuote(id: string): void {
+    openedQuotes = { ...openedQuotes, [id]: !openedQuotes[id] };
   }
 
   async function send(message = follow): Promise<void> {
@@ -637,7 +781,7 @@
 
 {#snippet readerContent()}
   <header class="vto-reader-head">
-    {#if dock === 'rail' || !wide}
+    {#if !wide}
       <button
         type="button"
         class={dock === 'rail' ? 'vto-rail-toggle' : 'vto-sheet-handle'}
@@ -645,7 +789,7 @@
         aria-label={sheetExpanded ? '설명 접기' : '설명 펼치기'}
         onclick={toggleSheet}
       >
-        {#if dock === 'overlay' && !wide}
+        {#if dock === 'overlay'}
           <span class="vto-handle-bar" aria-hidden="true"></span>
         {/if}
         <svg class="vto-handle-chevron" class:rotated={!sheetExpanded} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -653,57 +797,98 @@
     {/if}
 
     <div class="min-w-0 flex-1">
-      <h2 class="vto-reader-title">{mode === 'history' ? '설명 기록' : '자막 설명'}</h2>
-      {#if mode === 'history'}
+      <div class="vto-head-line">
+        <h2 class="vto-reader-title" data-feature="explanation-title">{heading}</h2>
+        {#if screen === 'explain' && view}
+          <button
+            type="button"
+            class="vto-quote-chip"
+            data-feature="explanation-original"
+            aria-expanded={quoteOpen}
+            onclick={() => (quoteOpen = !quoteOpen)}
+          >{cueTime ? `${cueTime} · ` : ''}원문</button>
+        {/if}
+      </div>
+      {#if screen === 'history'}
         {#if list && (wide || sheetExpanded)}
           <p class="vto-count-meta">최근 설명 {list.length}개</p>
         {/if}
-      {:else if view && (wide || sheetExpanded)}
+      {:else if view}
+        {#if quoteOpen && (wide || sheetExpanded)}
+          <p class="vto-selected" data-feature="explanation-selection">
+            <span class="vto-quote">“{view.conversation.selected_text}”</span>
+            {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
+          </p>
+        {/if}
+      {:else if selectionQuote && (wide || sheetExpanded)}
         <p class="vto-selected" data-feature="explanation-selection">
-          <span class="vto-quote">“{view.conversation.selected_text}”</span>
-          {#if cueTime}<span class="vto-time">{cueTime}</span>{/if}
-        </p>
-      {:else if keyboardCue && (wide || sheetExpanded)}
-        <p class="vto-selected" data-feature="explanation-selection">
-          <span class="vto-quote">“{selection ? selection.cue.text_ko.slice(selection.start, selection.end) : keyboardCue.text_ko}”</span>
-          <span class="vto-time">{timestamp(keyboardCue.start_ms)}</span>
+          <span class="vto-quote">“{selectionQuote.text}”</span>
+          <span class="vto-time">{selectionQuote.time}</span>
         </p>
       {/if}
     </div>
-    <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
+
+    {#if desktopRail}
+      {#if screen === 'explain'}
+        <div class="vto-head-actions">
+          {#if confirmingDelete}
+            <span class="vto-confirm-text">이 설명을 지울까요?</span>
+            <button type="button" class="vto-head-btn danger" data-feature="explanation-delete-confirm" disabled={busy || deleting} onclick={remove}>{deleting ? '지우는 중' : '삭제'}</button>
+            <button type="button" class="vto-head-btn" onclick={() => (confirmingDelete = false)}>취소</button>
+          {:else}
+            <button type="button" class="vto-head-btn" data-feature="explanation-zoom" aria-pressed={zoomed} onclick={() => (zoomed = !zoomed)}>{zoomed ? '축소' : '확대'}</button>
+            {#if view}
+              <button type="button" class="vto-head-btn" data-feature="explanation-new" disabled={busy || sending || deleting || !canStartNew} onclick={() => selectCurrent()}>+ 새 대화</button>
+              <button type="button" class="vto-head-btn" data-feature="explanation-delete" disabled={busy || sending || deleting} onclick={() => (confirmingDelete = true)}>삭제</button>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+    {:else}
+      <button bind:this={closeButton} type="button" class="vto-close" aria-label="설명 닫기" onclick={() => close(false)}>닫기</button>
+    {/if}
   </header>
 
   {#if sheetExpanded || dock === 'rail'}
     <div class="vto-reader-body">
-      {#if mode === 'history'}
-        <div class="vto-row">
-          <button type="button" class="vto-btn vto-btn-ghost" onclick={() => close(false)}>← 자막으로</button>
-        </div>
-        {#if busy && !list}
+      {#if screen === 'history'}
+        {#if !desktopRail}
+          <div class="vto-row">
+            <button type="button" class="vto-btn vto-btn-ghost" onclick={() => close(false)}>← 자막으로</button>
+          </div>
+        {/if}
+        {#if listBusy && !list}
           <p role="status" class="vto-muted">저장된 설명을 불러오는 중입니다.</p>
-        {:else if error}
+        {:else if listError}
           <div role="alert" class="vto-error">
-            <p>{error.text}</p>
-            {#if error.retry}<button type="button" class="vto-action" onclick={retry}>다시 시도</button>{/if}
-            {#if error.settings}<button type="button" class="vto-action" data-feature="explanation-settings" onclick={() => host.openSettings()}>설정으로 가기</button>{/if}
+            <p>{listError.text}</p>
+            <button type="button" class="vto-action" onclick={() => loadList()}>다시 시도</button>
           </div>
         {:else if list && list.length === 0}
           <p class="vto-muted">이 영상에서 설명한 자막이 아직 없습니다. 자막을 끌어 선택하면 설명을 볼 수 있습니다.</p>
         {:else if list}
           <ul class="vto-history" aria-label="설명 기록">
             {#each list as item (item.id)}
-              <li>
+              <li class="vto-history-row">
                 <button type="button" class="vto-history-item" data-feature="explanation-history-entry" onclick={() => read(item.id)}>
-                  <span class="vto-history-text">“{item.selected_text}”</span>
-                  <span class="vto-history-meta">
-                    {timestamp(host.cueStart(item.cue_seq))} · 질문 {item.turns}개 · {won(item.cost_krw)}
-                  </span>
+                  <span class="vto-history-text">{item.topic_title || item.selected_text}</span>
+                  <span class="vto-history-meta">질문 {item.turns}개 · {won(item.cost_krw)}</span>
                 </button>
+                <button
+                  type="button"
+                  class="vto-quote-chip"
+                  data-feature="explanation-history-original"
+                  aria-expanded={!!openedQuotes[item.id]}
+                  onclick={() => toggleQuote(item.id)}
+                >{timestamp(host.cueStart(item.cue_seq))} · 원문</button>
+                {#if openedQuotes[item.id]}
+                  <p class="vto-history-quote" data-feature="explanation-history-quote">“{item.selected_text}”</p>
+                {/if}
               </li>
             {/each}
           </ul>
         {/if}
-      {:else if mode === 'select' && !selection}
+      {:else if content === 'select' && !selection}
         {#if tokenNotice}
           <p role="status" class="vto-muted">{tokenNotice}</p>
         {/if}
@@ -823,9 +1008,9 @@
     </div>
   {/if}
 
-  {#if dock === 'rail' || sheetExpanded}
+  {#if (dock === 'rail' || sheetExpanded) && (!desktopRail || showingConversation)}
     <div class="vto-reader-dock">
-      {#if mode === 'conversation' && view}
+      {#if showingConversation}
         <form
           class="vto-follow"
           onsubmit={(e) => {
@@ -859,18 +1044,21 @@
           </div>
         {/if}
       {/if}
-      <footer class="vto-reader-foot">
-        <button type="button" class="vto-btn vto-btn-primary w-full" data-feature="explanation-return" onclick={() => close(true)}>영상으로 돌아가기</button>
-      </footer>
+      {#if !desktopRail}
+        <footer class="vto-reader-foot">
+          <button type="button" class="vto-btn vto-btn-primary w-full" data-feature="explanation-return" onclick={() => close(true)}>영상으로 돌아가기</button>
+        </footer>
+      {/if}
     </div>
   {/if}
 {/snippet}
 
-{#if open}
+{#if open && !(dock === 'rail' && tab === 'summary')}
   {#if dock === 'rail'}
     <div
       class="vto-rail-shell"
       class:collapsed={!sheetExpanded}
+      class:zoomed
       role="dialog"
       aria-label={mode === 'history' ? '설명 기록' : '자막 설명'}
       data-feature="explanation-reader"
@@ -937,6 +1125,13 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  /* 확대: the reading column keeps a page-like width on the full-width rail. */
+  .vto-rail-shell.zoomed .vto-reader-head,
+  .vto-rail-shell.zoomed .vto-reader-body,
+  .vto-rail-shell.zoomed .vto-reader-dock {
+    width: min(100%, 920px);
+    margin-inline: auto;
   }
 
   /* Overlay / Companion host. */
@@ -1060,6 +1255,72 @@
     font-weight: 700;
     line-height: 1.35;
     letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
+  }
+  .vto-head-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .vto-quote-chip {
+    flex: none;
+    min-height: 30px;
+    padding: 2px 10px;
+    border: 1px solid var(--border, rgba(242, 244, 247, 0.13));
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-2, #c5cdd9);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .vto-quote-chip:hover {
+    background: var(--surface-2, #1d242e);
+    border-color: var(--border-strong, rgba(242, 244, 247, 0.24));
+  }
+  .vto-quote-chip[aria-expanded="true"] {
+    background: var(--primary-soft, rgba(79, 140, 255, 0.16));
+    border-color: var(--primary-border, rgba(79, 140, 255, 0.50));
+    color: var(--primary-text, #9ec0ff);
+  }
+  .vto-head-actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .vto-head-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong, rgba(242, 244, 247, 0.24));
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink, #f2f4f7);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .vto-head-btn:hover {
+    background: var(--surface-2, #1d242e);
+  }
+  .vto-head-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .vto-head-btn.danger {
+    border-color: var(--accent-border, rgba(255, 210, 74, 0.48));
+    color: var(--accent, #ffd24a);
+  }
+  .vto-confirm-text {
+    font-size: 13px;
+    color: var(--ink-2, #c5cdd9);
   }
   .vto-count-meta {
     margin-top: 2px;
@@ -1299,6 +1560,24 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .vto-history-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .vto-history-row .vto-history-item {
+    flex: 1 1 220px;
+    width: auto;
+  }
+  .vto-history-quote {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink-2, #c5cdd9);
+    overflow-wrap: anywhere;
   }
   .vto-history-item {
     display: flex;
