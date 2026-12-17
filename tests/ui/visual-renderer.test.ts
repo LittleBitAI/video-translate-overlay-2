@@ -80,12 +80,59 @@ test('diagrams wrap Korean, escape labels and restore bounded step overrides', a
   await wait(() => expect(textOf(open!.target)).toContain('준비'));
 });
 
-test('flow arrows fit between layers and labels keep separate line boxes', async () => {
-  const nodes = ['a','b','c'].map(id => ({ id, label: '정규화된 가중치 (소프트맥스)', tone: 'primary' as const }));
+// Geometry of one rendered diagram: SVG bounds, stage scroll overflow, and
+// whether any text is clipped by the SVG or overlaps another text box.
+function diagramGeometry(root: ParentNode) {
+  const svg = root.querySelector('svg')!;
+  const bounds = svg.getBoundingClientRect();
+  const stage = svg.parentElement!;
+  const texts = [...svg.querySelectorAll('text')].map((t) => t.getBoundingClientRect());
+  const boxes = [...svg.querySelectorAll('g rect')].map((r) => r.getBoundingClientRect());
+  return {
+    width: bounds.width,
+    height: bounds.height,
+    overflow: stage.scrollWidth - stage.clientWidth,
+    clipped: texts.some((r) => r.left < bounds.left - 1 || r.right > bounds.right + 1 || r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1),
+    overlap: texts.some((r, i) => texts.slice(i + 1).some((s) =>
+      r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom)),
+    boxes: boxes.map((b) => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom })),
+  };
+}
+
+const DIT: DiagramBlock = {
+  kind: 'diagram', id: 'dit', caption: '확산 변환기(DiT)의 조건부 블록 구조', layout: 'flow',
+  nodes: [
+    { id: 'latent', label: '입력 잠재 벡터', tone: 'neutral' },
+    { id: 'patch', label: '패치 임베딩', tone: 'primary' },
+    { id: 'cond', label: '타임스텝 조건', tone: 'accent' },
+    { id: 'block1', label: 'DiT 블록 LayerNorm', tone: 'primary' },
+    { id: 'block2', label: 'DiT 블록 2', tone: 'primary' },
+    { id: 'unpatch', label: '역패치화', tone: 'neutral' },
+    { id: 'output', label: '출력 이미지', tone: 'accent' },
+  ],
+  edges: [
+    { from: 'latent', to: 'patch', label: '패치 분할' },
+    { from: 'patch', to: 'block1', label: '토큰 임베딩' },
+    { from: 'cond', to: 'block1', label: 'AdaLN 변조' },
+    { from: 'cond', to: 'block2', label: 'AdaLN 변조' },
+    { from: 'block1', to: 'block2', label: '잔차 연결' },
+    { from: 'patch', to: 'block2', label: '원본 토큰' },
+    { from: 'block2', to: 'unpatch', label: '노이즈 예측' },
+    { from: 'unpatch', to: 'output', label: '역패치' },
+  ],
+  steps: [
+    { note: '조건 임베딩이 각 블록의 스케일과 편향을 정합니다.', active: ['cond', 'block1'] },
+    { note: '원본 토큰이 둘째 블록으로도 전달됩니다.', active: ['patch', 'block2'] },
+  ],
+};
+
+test('flow arrows fit between layers and labels keep separate line boxes at a wide width', async () => {
+  const nodes = ['a','b','c'].map(id => ({ id, label: '정규화된 가중치 (소프트맥스 스케일)', tone: 'primary' as const }));
   const edges = [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }];
   open = mountAnswer([{ kind: 'diagram', id: 'flow', caption: '가중치', layout: 'flow', nodes, edges }]);
   const root = open.target;
-  root.style.width = '400px';
+  root.style.width = '900px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(868));
   await wait(() => {
     const boxes = $$(root, 'g rect').map(r => r.getBoundingClientRect());
     expect(boxes[1].left).toBeGreaterThan(boxes[0].right);
@@ -97,21 +144,148 @@ test('flow arrows fit between layers and labels keep separate line boxes', async
     expect(lines.length).toBeGreaterThan(1);
     lines.slice(1).forEach((line,i) => expect(line.top).toBeGreaterThanOrEqual(lines[i].bottom));
   }
+  const geometry = diagramGeometry(root);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
 });
 
-test('flow keeps five layers in one row instead of collapsing into one vertical stack', async () => {
-  const nodes = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const }));
-  const edges = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id, ...(i === 1 ? { label: '전달' } : {}) }));
-  open = mountAnswer([{ kind: 'diagram', id: 'flow', caption: '여러 단계', layout: 'flow', nodes, edges }]);
+test('flow lays out left to right at a wide width and top to bottom at a narrow width', async () => {
+  const nodes = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const }));
+  const edges = nodes.slice(1).map((node, i) => ({ from: nodes[i].id, to: node.id, label: `전달 ${i + 1}` }));
+  open = mountAnswer([{ kind: 'diagram', id: 'chain', caption: '여섯 단계', layout: 'flow', nodes, edges }]);
+  const root = open.target;
+
+  root.style.width = '900px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(868));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right - 1);
+    expect(Math.max(...boxes.map((b) => b.top)) - Math.min(...boxes.map((b) => b.top))).toBeLessThan(2);
+  });
+  let geometry = diagramGeometry(root);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
+  expect(geometry.width).toBeLessThanOrEqual(868.5);
+  for (const box of geometry.boxes) expect(box.right - box.left).toBeGreaterThanOrEqual(119);
+
+  root.style.width = '360px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(328));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].top).toBeGreaterThanOrEqual(boxes[0].bottom - 1);
+    expect(Math.abs(boxes[5].left - boxes[0].left)).toBeLessThan(1);
+  });
+  geometry = diagramGeometry(root);
+  expect(geometry.width).toBeLessThanOrEqual(328.5);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
+});
+
+test('branching flow with skip edges fits its card top to bottom and keeps side lanes off the boxes', async () => {
+  open = mountAnswer([DIT]);
+  const root = open.target;
+  root.style.width = '400px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(368));
+  await wait(() => expect($$(root, 'g')).toHaveLength(7));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].top).toBeGreaterThanOrEqual(boxes[0].bottom - 1);
+  });
+  const geometry = diagramGeometry(root);
+  expect(geometry.boxes).toHaveLength(7);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
+  const [latent, patch, cond, block1, block2, unpatch, output] = geometry.boxes;
+  expect((patch.top + patch.bottom) / 2).toBeCloseTo((cond.top + cond.bottom) / 2, 0);
+  expect(cond.left).toBeGreaterThanOrEqual(patch.right - 1);
+  expect(block1.top).toBeGreaterThanOrEqual(patch.bottom - 1);
+  expect(block2.top).toBeGreaterThanOrEqual(block1.bottom - 1);
+  expect(unpatch.top).toBeGreaterThanOrEqual(block2.bottom - 1);
+  expect(output.top).toBeGreaterThanOrEqual(unpatch.bottom - 1);
+  expect(latent.top).toBeLessThan(patch.top);
+  // No route crosses the inside of a node box; the two skip edges use the side lane.
+  const inner = geometry.boxes.map((b) => ({ left: b.left + 1, right: b.right - 1, top: b.top + 1, bottom: b.bottom - 1 }));
+  for (const path of $$(root, 'path') as unknown as SVGPathElement[]) {
+    const length = path.getTotalLength();
+    const matrix = path.getScreenCTM()!;
+    for (let d = 0; d <= length; d += 2) {
+      const at = path.getPointAtLength(d);
+      const point = new DOMPoint(at.x, at.y).matrixTransform(matrix);
+      expect(inner.some((r) => point.x > r.left && point.x < r.right && point.y > r.top && point.y < r.bottom)).toBe(false);
+    }
+  }
+});
+
+test('flow keeps ASCII words whole when a label wraps', async () => {
+  const block: DiagramBlock = {
+    kind: 'diagram', id: 'tokens', caption: '정규화', layout: 'flow',
+    nodes: [
+      { id: 'in', label: '입력', tone: 'neutral' },
+      { id: 'norm', label: '정규화가중치벡터LayerNorm검사', tone: 'primary' },
+      { id: 'aux', label: '보조 경로', tone: 'neutral' },
+      { id: 'out', label: '출력', tone: 'neutral' },
+    ],
+    edges: [
+      { from: 'in', to: 'norm' }, { from: 'in', to: 'aux' },
+      { from: 'norm', to: 'out' }, { from: 'aux', to: 'out' },
+    ],
+  };
+  open = mountAnswer([block]);
   const root = open.target;
   root.style.width = '360px';
-  await wait(() => expect($$(root, 'g')).toHaveLength(5));
-  const boxes = $$(root, 'g').map((group) => group.querySelector('rect')!.getBoundingClientRect());
-  for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].right - 1);
-  }
-  expect(Math.max(...boxes.map((b) => b.top)) - Math.min(...boxes.map((b) => b.top))).toBeLessThan(4);
-  expect($$(root, 'path')).toHaveLength(8);
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(328));
+  await wait(() => expect($$(root, 'g')).toHaveLength(4));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect((boxes[1].top + boxes[1].bottom) / 2).toBeCloseTo((boxes[2].top + boxes[2].bottom) / 2, 0);
+    expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right - 1);
+    expect(boxes[3].top).toBeGreaterThanOrEqual(boxes[1].bottom - 1);
+  });
+  const lines = $$($$(root, 'g')[1], 'text').map((t) => t.textContent ?? '');
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.join('')).toContain('LayerNorm');
+  const token = 'LayerNorm';
+  const split = lines.some((line, i) => Array.from({ length: token.length - 1 }, (_, k) => k + 1)
+    .some((k) => line.endsWith(token.slice(0, k)) && (lines[i + 1] ?? '').startsWith(token.slice(k))));
+  expect(split).toBe(false);
+  const geometry = diagramGeometry(root);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
+});
+
+test('sequence stages run in a row at a wide width and stack top to bottom at a narrow width', async () => {
+  const nodes = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, label: `단계 ${i + 1}`, tone: 'neutral' as const }));
+  open = mountAnswer([{ kind: 'diagram', id: 'seq', caption: '순서', layout: 'sequence', nodes }]);
+  const root = open.target;
+  root.style.width = '900px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(868));
+  await wait(() => expect($$(root, 'g')).toHaveLength(4));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right - 1);
+    expect(Math.max(...boxes.map((b) => b.top)) - Math.min(...boxes.map((b) => b.top))).toBeLessThan(2);
+  });
+  let geometry = diagramGeometry(root);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
+
+  root.style.width = '360px';
+  await wait(() => expect(Number($(root, 'svg')!.getAttribute('width'))).toBe(328));
+  await wait(() => {
+    const boxes = $$(root, 'g rect').map((r) => r.getBoundingClientRect());
+    expect(boxes[1].top).toBeGreaterThanOrEqual(boxes[0].bottom - 1);
+    expect(Math.abs(boxes[1].left - boxes[0].left)).toBeLessThan(1);
+  });
+  geometry = diagramGeometry(root);
+  expect(geometry.overflow).toBe(0);
+  expect(geometry.clipped).toBe(false);
+  expect(geometry.overlap).toBe(false);
 });
 
 test('compare, matrix and plot layouts render their labels, cells and axes', async () => {

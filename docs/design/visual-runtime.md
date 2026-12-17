@@ -69,17 +69,25 @@ turns, a retired account or view) releases everything the visual owns.
 answer to six diagrams and visuals in all, each diagram 16 KiB with 2–12
 nodes, up to 16 forward edges and up to eight steps. The six layouts are
 `flow`, `sequence`, `bars`, `compare`, `matrix` and `plot`. The renderer
-computes positions and wraps Korean labels locally. Flow ranks run left to
-right from inputs to outputs in columns with one route per edge and separate
-routes for edges spanning layers, so a long chain stays one horizontal row; it
-never collapses into a single vertical stack. Sequence stages are numbered in
-array order in one row. Bars use one scale across all steps. Compare lays the
+computes positions and wraps labels locally: Korean may break between
+characters, while an ASCII/English word stays one token and moves to the next
+line whole unless it alone is wider than its box.
+
+Flow ranks run from inputs to outputs with one route per edge and separate
+routes for edges spanning layers. While every layer keeps at least 120 px of
+the available card width the ranks run left to right in columns; otherwise the
+same ranks switch to a top-to-bottom layered layout whose rows fit the
+available width, with edges spanning layers routed in side lanes beside the
+boxes. Sequence stages are numbered in array order and stay in one row while
+each stage keeps 120 px; otherwise they stack top to bottom. Flow and sequence
+layouts never exceed the available width in either orientation, so they do not
+scroll horizontally. Bars use one scale across all steps. Compare lays the
 alternatives across columns and the shared attributes down the rows. Matrix
 lays rows and columns as a grid with one cell per pair. Plot draws numeric
 points against its two labelled axes with grid lines, ticks and point labels.
-Wide graphs scroll inside their card. All labels and notes render as text. The
-host owns SVG elements, geometry, colors and buttons. Diagrams never consume
-the QuickJS activation slot.
+Bars, compare, matrix and plot scroll inside their card when wider than it.
+All labels and notes render as text. The host owns SVG elements, geometry,
+colors and buttons. Diagrams never consume the QuickJS activation slot.
 
 The host reports a zero-based `{step: index}` on each step change using the
 same turn-prefixed P26 map and 16 KiB conversation cap as executable visuals.
