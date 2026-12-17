@@ -1,8 +1,8 @@
 {
   "name": "windows",
   "engine": "159.0.4402.55",
-  "binary": "ef4c7c06efdd1ba5e978da440184863059531c7c3f7fb5f0ef9f66f637329fde",
-  "build": "efcd252c6427ee9d31e6d67443ead94f5e91580f",
+  "binary": "2d18aabd1bd6ec630e82268825ab4f07db8338d611792e682e93b6d287d9786f",
+  "build": "c2bac3829660d7e2005d3b53ce96d91b84484f05",
   "checks": [
     {
       "label": "mla:narrow:0",
@@ -103,9 +103,9 @@
     {
       "label": "dit:wide:0",
       "width": 903,
-      "height": 149,
+      "height": 150,
       "sceneWidth": 903,
-      "sceneHeight": 149,
+      "sceneHeight": 150,
       "stageWidth": 903,
       "overflow": 0,
       "clipped": false,
@@ -119,9 +119,9 @@
     {
       "label": "dit:wide:1",
       "width": 903,
-      "height": 149,
+      "height": 150,
       "sceneWidth": 903,
-      "sceneHeight": 149,
+      "sceneHeight": 150,
       "stageWidth": 903,
       "overflow": 0,
       "clipped": false,
@@ -133,7 +133,7 @@
       "routesOffBoxes": true
     }
   ],
-  "native": "efcd252c6427ee9d31e6d67443ead94f5e91580f",
+  "native": "c2bac3829660d7e2005d3b53ce96d91b84484f05",
   "logs": [],
   "unexpectedLogs": []
 }

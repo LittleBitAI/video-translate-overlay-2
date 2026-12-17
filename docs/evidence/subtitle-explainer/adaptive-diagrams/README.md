@@ -19,16 +19,26 @@ script and seeded into a disposable library; no model call is made.
 | Surface | Revision | Engine |
 | --- | --- | --- |
 | Before | `88bd75fdfdb9449b91f0b3b3f9503ebe7e946617` | Chromium 149.0.7827.55, WebView2 159.0.4402.55 |
-| After | `efcd252c6427ee9d31e6d67443ead94f5e91580f` | Chromium 149.0.7827.55, WebView2 159.0.4402.55 |
+| After | `c2bac3829660d7e2005d3b53ce96d91b84484f05` | Chromium 149.0.7827.55, WebView2 159.0.4402.55 |
 
 Both builds report their revision in `meta[name=wiki-build-head]`; the Windows
 host also reports `__WIKI_NATIVE_BUILD_HEAD__`. The after run asserted the
 served revision matches the commit; the before build ran with
 `src/ui/visual/diagram.ts` checked out from the commit before the change.
-Later commits on this branch change only the renderer test, this evidence and
-the capture script, so the application source of `efcd252` is the source under
-review. Environment: Windows 11 10.0.26200, Node 24.18.0, npm 11.16.0,
-Playwright 1.61.0, Vite 8.3.8, Svelte 5.57.3.
+Later commits on this branch change only this evidence, so the application
+source of `c2bac38` is the source under review. Environment: Windows 11
+10.0.26200, Node 24.18.0, npm 11.16.0, Playwright 1.61.0, Vite 8.3.8, Svelte
+5.57.3.
+
+The after capture was rerun after the review repair in `c2bac38`: a horizontal
+flow skip edge without a label now raises the scene height so its lane stays
+inside the viewBox, and a horizontal sequence row is centred on the available
+width so both outer box strokes stay inside it. Both are pinned offline in
+`tests/ui/visual-renderer.test.ts` (`skip lanes stay inside the SVG in both
+orientations and label choices`, `sequence stages run in a row at a wide width
+and stack top to bottom at a narrow width`). The rerun changed one bound by
+1 px — the DiT wide SVG is 150 px tall instead of 149 px — and left every
+other recorded bound identical.
 
 ```powershell
 # before the change
@@ -59,8 +69,8 @@ The script is `scripts/verification/explanation-adaptive-diagrams.mjs`.
 | mla-1 flow | Windows | 888 px | 1058×103 / 170 px | 888×82 / 0 px | left to right | 120 px |
 | DiT flow | Chromium | 379 px | 953×177 / 574 px | 379×580 / 0 px | top to bottom | 151.5 px |
 | DiT flow | Windows | 518 px | 953×177 / 420 px | 518×580 / 0 px | top to bottom | 221 px |
-| DiT flow | Chromium | 903 px | 953×177 / 50 px | 903×149 / 0 px | left to right | 120 px |
-| DiT flow | Windows | 903 px | 953×177 / 50 px | 903×149 / 0 px | left to right | 120 px |
+| DiT flow | Chromium | 903 px | 953×177 / 50 px | 903×150 / 0 px | left to right | 120 px |
+| DiT flow | Windows | 903 px | 953×177 / 50 px | 903×150 / 0 px | left to right | 120 px |
 
 Every measurement recorded `clipped: false` and `overlap: false` for the SVG
 text bounds, and every after measurement recorded `routesOffBoxes: true` (no

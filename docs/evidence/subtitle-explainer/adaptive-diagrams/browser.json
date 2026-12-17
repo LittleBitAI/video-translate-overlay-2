@@ -2,7 +2,7 @@
   "name": "browser",
   "engine": "149.0.7827.55",
   "binary": "75b5b644e26c13017c07aca71044355f9caa5688925f7e4f9c49e392778db4d4",
-  "build": "efcd252c6427ee9d31e6d67443ead94f5e91580f",
+  "build": "c2bac3829660d7e2005d3b53ce96d91b84484f05",
   "checks": [
     {
       "label": "mla:narrow:0",
@@ -103,9 +103,9 @@
     {
       "label": "dit:wide:0",
       "width": 903,
-      "height": 149,
+      "height": 150,
       "sceneWidth": 903,
-      "sceneHeight": 149,
+      "sceneHeight": 150,
       "stageWidth": 903,
       "overflow": 0,
       "clipped": false,
@@ -119,9 +119,9 @@
     {
       "label": "dit:wide:1",
       "width": 903,
-      "height": 149,
+      "height": 150,
       "sceneWidth": 903,
-      "sceneHeight": 149,
+      "sceneHeight": 150,
       "stageWidth": 903,
       "overflow": 0,
       "clipped": false,
