@@ -1,0 +1,38 @@
+Copyright (c) 2026 LittleBitAI. All Rights Reserved.
+
+영상 번역 오버레이 (Video Translate Overlay) 소프트웨어 이용 약관
+
+1. 사용 허가
+본 소프트웨어의 공식 배포본(설치 파일 및 실행 파일)은 제작자(LittleBitAI)가 공식 채널을 통해 무료로 제공하는 범위 내에서 누구나 다운로드하여 개인 학습 및 일반 참고 목적으로 무료로 설치·사용할 수 있습니다.
+
+2. 금지 행위
+제작자의 명시적인 사전 서면 허가 없이 다음 각 호의 행위를 엄격히 금지합니다.
+- 본 소프트웨어의 전체 또는 일부를 무단으로 복제, 재배포, 미러링, 스토어 대리 등록 또는 제3자에게 배포하는 행위
+- 본 소프트웨어를 이름 변경(리브랜딩), 수정, 재패키징하거나 유료 판매·구독·광고 수익화·유료 서비스 결합 등 일체의 상업적 수익 활동에 이용하는 행위
+- 본 소프트웨어의 바이너리, 번들, 리소스, 프롬프트 등을 역컴파일(decompile), 역어셈블(disassemble), 역공학(reverse engineering)하거나 파생 저작물을 제작하는 행위
+- 본 소프트웨어에 포함된 저작권 표시, 제작자 표기 및 이용 약관을 제거하거나 변조하는 행위
+
+3. 제3자 구성 요소 및 API 비용
+- 본 소프트웨어에 포함된 제3자 오픈소스 라이브러리 및 런타임은 각 원저작자의 라이선스 조건을 따릅니다.
+- 사용자가 입력한 개인 Gemini API 키로 발생하는 API 사용 요금은 사용자 본인에게 청구됩니다.
+
+4. 보증의 부인 및 책임 제한
+본 소프트웨어는 "있는 그대로(AS IS)" 제공되며, 상품성·특정 목적 적합성·무오류성에 대한 어떠한 명시적 또는 묵시적 보증도 하지 않습니다. 소프트웨어 사용으로 발생하는 직·간접적 손해에 대해 제작자는 법령이 허용하는 최대 범위 내에서 책임을 지지 않습니다.
+
+---
+
+English Summary (All Rights Reserved — Proprietary Software License)
+
+Copyright (c) 2026 LittleBitAI. All Rights Reserved.
+
+Permission is granted to download and use official compiled releases of Video Translate Overlay free of charge for personal or internal learning and reference use.
+
+Without prior written permission from the copyright holder, you may NOT:
+1. Redistribute, mirror, republish, repackage, or upload the software (in whole or in part) to any third-party site or app store;
+2. Sell, rent, lease, sublicense, bundle, or otherwise exploit the software for any commercial or revenue-generating purpose;
+3. Modify, adapt, create derivative works from, decompile, disassemble, or reverse engineer the software, its embedded assets, or its prompts;
+4. Remove or alter any copyright notices, branding, or license terms.
+
+Third-party open-source components bundled in official releases remain governed by their respective licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.

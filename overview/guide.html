@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>사용법 · 영상 번역 오버레이</title>
+<meta name="description" content="영상 번역 오버레이에서 자막 생성, AI 개념 설명과 그림, 강의 요약, 재생목록 추천, PC와 휴대폰 동기화를 쓰는 방법.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="../">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/>
+        <path d="M6.5 14.5h6.5M6.5 11.5h11"/>
+        <path d="M16 14.5h1.5"/>
+      </svg>
+      <span>영상 번역 오버레이</span>
+    </a>
+    <nav class="nav" aria-label="사이트">
+      <a href="../">소개</a>
+      <a href="guide.html" aria-current="page">사용법</a>
+      <a href="install.html">설치법</a>
+      <a href="../privacy.html">개인정보처리방침</a>
+    </nav>
+    <div class="bar-actions">
+      <a class="ver-pill" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-version>최신 릴리스</a>
+      <button type="button" class="theme-btn" data-theme-toggle aria-label="라이트 모드로 전환" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="sheet">
+
+  <section class="pagehead">
+    <h1>첫 자막부터 AI 개념 학습까지</h1>
+    <p class="lead">메뉴는 <span class="ui">영상</span>, <span class="ui">보관함</span>, <span class="ui">설정</span> 세 곳입니다. PC에서는 왼쪽 위 탭과 오른쪽 위 톱니바퀴에, 휴대폰에서는 아래쪽 막대에 있습니다. 아직 설치 전이라면 <a href="install.html">설치법</a>부터 확인하세요.</p>
+  </section>
+
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>첫 자막까지 네 단계</h2>
+    </div>
+    <div class="feature-split">
+      <ol class="steps1">
+        <li>
+          <h3>Gemini 개인키 저장</h3>
+          <p><span class="ui">설정</span>의 <span class="ui">Gemini 개인키</span> 칸에 본인 키(<span class="mono">AIza...</span> 또는 <span class="mono">AQ.</span>)를 붙여 넣고 <span class="ui">저장</span>을 누릅니다. 번역·요약·설명·추천 비용은 이 키의 주인에게 청구됩니다.</p>
+          <p class="cap">키는 Android Keystore 또는 Windows 자격 증명 관리자에 암호화 저장되며, 화면에는 끝 네 글자만 보입니다. 다른 기기로 옮기지 않습니다.</p>
+        </li>
+        <li>
+          <h3>유튜브 계정 연결 <span class="opt">필요할 때만</span></h3>
+          <p>로그인해야 보이는 강연이 있다면 <span class="ui">설정 → 유튜브 계정 연결</span>에서 한 번 로그인합니다. 일반 공개 영상은 로그인 없이 바로 열립니다.</p>
+          <p class="cap">휴대폰의 유튜브 앱이나 Chrome과는 분리된 세션이며, 앱은 Google 비밀번호를 받지도 저장하지도 않습니다.</p>
+        </li>
+        <li>
+          <h3>영상을 열고 영상감지</h3>
+          <p><span class="ui">영상</span>에서 주소를 붙여 넣어 열고, <span class="ui">영상감지</span>를 누릅니다. 처음 한 번은 음성 인식 모델을 내려받습니다(모바일 약 60MB). 진행 알림이 떠 있는 동안 앱을 내려 둬도 계속 처리합니다.</p>
+          <p class="cap">강연 전체의 용어표를 먼저 맞춰 전문용어 오인식을 바로잡고, 군말과 음악만 나오는 구간은 걸러 냅니다.</p>
+        </li>
+        <li>
+          <h3>알림을 눌러 자막으로 시청</h3>
+          <p>자막 준비 알림을 눌러 재생합니다. 일시 정지와 건너뛰기를 따라가고, 광고로 보이는 구간에서는 자막을 숨깁니다. <span class="ui">전체화면</span>을 누르면 영상 크기에 맞춰 자막도 함께 커집니다.</p>
+        </li>
+      </ol>
+
+      <figure>
+        <a class="zoom" href="img/settings-single-key.webp" data-title="개편된 PC 설정 화면">
+          <div class="shot-frame ratio-16x9">
+            <img src="img/settings-single-key.webp" width="1280" height="720" alt="가운데 한 열로 정리된 PC 설정 화면. Gemini 개인키, 유튜브 로그인, Google 앱 계정이 차례로 놓여 있다" loading="lazy">
+          </div>
+        </a>
+        <figcaption>PC <span class="ui">설정</span> 화면. 별도의 YouTube API 키 없이 Gemini 개인키 한 칸으로 모든 기능을 씁니다.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="chapter" data-reveal>
+    <div class="feature-split flip">
+      <figure>
+        <a class="zoom" href="img/workbench-explain-cls.webp" data-title="자막 AI 개념 설명과 구조 그림">
+          <div class="shot-frame ratio-16x9">
+            <img src="img/workbench-explain-cls.webp" width="1920" height="1017" alt="PC 학습 작업대 오른쪽 설명 패널에 CLS 토큰과 위치 인코딩 설명, 구조 그림, 확대·새 대화·삭제 버튼이 보이는 화면" loading="lazy">
+          </div>
+        </a>
+        <figcaption>PC 학습 작업대의 <span class="ui">설명</span> 패널. <span class="ui">확대</span>로 넓게 읽거나 <span class="ui">원문</span>으로 고른 자막 구절을 다시 확인할 수 있습니다.</figcaption>
+      </figure>
+
+      <div class="feature-copy">
+        <h2>시청 중 자막 AI 개념 설명 · 기록</h2>
+        <p class="lead">강연을 보다가 생소한 용어나 수식이 나오면, 영상을 끄거나 검색창을 열지 않고 자막 위에서 바로 질문하세요.</p>
+        <ul class="feature-list">
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span><strong>용어·구간 선택</strong>: 자막을 빠르게 두 번 탭하면 영상이 멈추고 설명 화면이 열립니다. 낱말을 누르면 조사가 자동으로 빠진 핵심 용어가 설명되고, <span class="ui">구간 선택</span>(PC는 오른쪽 버튼 드래그 가능)으로 긴 구절도 한 번에 묻습니다.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span><strong>그림·표·수식·단계 넘겨보기</strong>: 개념에 맞는 도표(구조 그림, 흐름도, 그래프, 비교표, 행렬, 직접 조작 시연 등)가 함께 생성됩니다. 단계가 있는 그림은 <span class="ui">이전</span>·<span class="ui">다음</span>으로 넘겨 보며 마지막 단계가 저장됩니다.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span><strong>이어 묻기와 기록 재열람</strong>: 답변 아래 입력란에서 계속 질문할 수 있고, 대화마다 자동 제목이 붙어 <span class="ui">기록</span>에 저장됩니다. 저장된 기록을 다시 열 때는 API 비용이 들지 않습니다.</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            <span><strong>자연스러운 복귀</strong>: 휴대폰에서 <span class="ui">닫기</span>나 뒤로가기를 누르면 영상이 멈춘 채 남고, <span class="ui">영상으로 돌아가기</span>를 누르면 설명을 열기 전에 보던 플레이어만 이어서 재생합니다.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>강의 요약과 재생목록 AI 추천</h2>
+    </div>
+    <div class="cols">
+      <div class="txt">
+        <h3>원클릭 강의 요약</h3>
+        <p>자막이 완성된 영상에서 <span class="ui">요약</span>을 누르면 영상 제목, 원문 자막, 용어표를 바탕으로 <strong>한 줄 요약, 핵심 내용, 다루는 주제, 난이도, 먼저 알면 좋은 것, 다음에 볼 주제</strong>를 정리합니다.</p>
+        <p>1시간 강연 기준 약 7원 수준이며, 저장된 요약은 다시 열어도 비용이 들지 않습니다. 새로 만들고 싶을 때만 <span class="ui">다시 요약</span>을 누르세요.</p>
+      </div>
+      <div class="txt">
+        <h3>재생목록 기반 AI 후속 강의 추천</h3>
+        <p><span class="ui">보관함</span>에서 강의 요약이 하나 이상 들어 있는 재생목록을 열고 <span class="ui">추천</span>을 누르면, 저장된 요약들을 분석해 실제 유튜브 공개 강연을 추천합니다.</p>
+        <p>추천 카드마다 A·B 등급, 기존 어떤 강의를 잇는지, 구체적 추천 이유와 근거 인용문, 연사 이력 출처가 표시됩니다. 마음에 드는 영상은 바로 보관함에 추가하고, 원치 않는 영상은 숨길 수 있습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>보관함 정리와 PC·휴대폰 동기화</h2>
+    </div>
+    <div class="cols">
+      <div class="txt">
+        <h3>보관함과 재생목록</h3>
+        <p><span class="ui">보관함</span>에서 <span class="ui">전체 영상</span>이나 재생목록을 고르면 썸네일 카드가 보입니다. <span class="ui">저장 자막 있음</span> 카드는 누르면 번역비 없이 바로 자막으로 열립니다.</p>
+        <p><span class="ui">추가</span>로 영상이나 링크를 넣고, <span class="ui">편집</span>에서 순서를 바꾸거나 재생목록에서 뺄 수 있습니다. 목록에서 빼도 자막은 남고, <span class="ui">영상 삭제</span>를 확인하면 해당 영상의 자막·용어표·작업 기록이 모든 목록에서 지워집니다.</p>
+      </div>
+      <div class="txt">
+        <h3>PC와 휴대폰 직접 동기화</h3>
+        <p>각 기기의 <span class="ui">설정 → Google 계정으로 로그인</span>에서 같은 계정으로 로그인하고, PC 앱을 켠 채 같은 네트워크(PC 유선 · 휴대폰 Wi-Fi 가능)에 두면 자막, 강의 요약과 비용, 재생목록, 보던 위치가 맞춰집니다.</p>
+        <p>로그인 전부터 있던 로컬 보관함은 <span class="ui">기존 보관함 가져오기</span>를 눌러 복사할 수 있습니다. 기기 로그인은 최대 30일 유지되며, Gemini 개인키와 유튜브 쿠키는 옮기지 않습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>이럴 땐 이렇게</h2>
+    </div>
+    <table class="plain">
+      <thead>
+        <tr>
+          <th>이럴 땐</th>
+          <th>이렇게 해결하세요</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>번역이나 설명 요청이 요청 한도로 잠시 멈췄다</td>
+          <td>Gemini API 분당 요청 한도에 닿으면 앱이 원인을 구분해 안내하고 한도에 맞춰 자동 재시도합니다. 개인키 오류(401/403)라면 <span class="ui">설정</span>에서 키와 결제 상태를 확인하세요.</td>
+        </tr>
+        <tr>
+          <td>재생목록에서 추천 버튼이 활성화되지 않는다</td>
+          <td>해당 재생목록 안의 영상 중 최소 1개 이상에 <span class="ui">요약</span>을 먼저 만들고, <span class="ui">설정</span>에 Gemini 개인키가 저장되어 있는지 확인하세요.</td>
+        </tr>
+        <tr>
+          <td>다른 기기에서 보관함이나 요약이 안 보인다</td>
+          <td>PC와 휴대폰이 같은 Google 계정으로 로그인했는지, PC 앱이 켜져 있고 같은 Wi-Fi/네트워크에 있는지 확인하세요. 휴대폰이 모바일 데이터에 있으면 PC에 닿지 않습니다.</td>
+        </tr>
+        <tr>
+          <td>Google이 앱 안 유튜브 로그인을 막는다</td>
+          <td>유튜브 로그인은 건너뛰어도 일반 공개 영상은 그대로 열고 번역할 수 있습니다.</td>
+        </tr>
+        <tr>
+          <td>닫은 새 버전 알림을 다시 보고 싶다</td>
+          <td><span class="ui">설정 → 업데이트 확인</span>을 누르면 최신 승인 버전을 즉시 다시 확인합니다.</td>
+        </tr>
+        <tr>
+          <td>앱을 강제 종료했는데 번역 중이었다</td>
+          <td>다시 열면 저장해 둔 지점부터 이어서 처리합니다.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <nav class="pager" aria-label="앞뒤 장">
+    <a href="../"><span>← 앞</span><b>소개</b></a>
+    <a class="next" href="install.html"><span>다음 →</span><b>설치법</b></a>
+  </nav>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <strong>Video Translate Overlay · 영상 번역 오버레이</strong>
+      <div class="foot-links">
+        <a href="../">소개</a>
+        <a href="install.html">설치법</a>
+        <a href="../privacy.html">개인정보처리방침 (Privacy Policy)</a>
+        <a href="https://github.com/LittleBitAI/video-translate-overlay-2/issues">문의 · 버그 제보</a>
+        <a href="mailto:cjday999@gmail.com">이메일 문의</a>
+      </div>
+    </div>
+    <p>© 2026 LittleBitAI. All Rights Reserved. 공식 배포본은 무료로 설치·사용할 수 있으나 무단 재배포, 리패키징, 유료 판매 및 상업적 활용은 금지됩니다.</p>
+  </footer>
+
+</main>
+
+<script src="site.js" defer></script>
+</body>
+</html>

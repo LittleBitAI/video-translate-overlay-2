@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>설치법 · 영상 번역 오버레이</title>
+<meta name="description" content="영상 번역 오버레이 공식 설치 파일(Windows · Android 정식 지원, Mac · iPhone 실험 버전) 내려받기 및 자동 업데이트 안내.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="../">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/>
+        <path d="M6.5 14.5h6.5M6.5 11.5h11"/>
+        <path d="M16 14.5h1.5"/>
+      </svg>
+      <span>영상 번역 오버레이</span>
+    </a>
+    <nav class="nav" aria-label="사이트">
+      <a href="../">소개</a>
+      <a href="guide.html">사용법</a>
+      <a href="install.html" aria-current="page">설치법</a>
+      <a href="../privacy.html">개인정보처리방침</a>
+    </nav>
+    <div class="bar-actions">
+      <a class="ver-pill" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-version>최신 릴리스</a>
+      <button type="button" class="theme-btn" data-theme-toggle aria-label="라이트 모드로 전환" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="sheet">
+
+  <section class="pagehead">
+    <h1>파일 하나 받아서 바로 설치</h1>
+    <p class="lead">공식 배포 창구에서 최신 승인 버전을 자동으로 연결합니다. 설치 뒤에는 본인 <strong>Gemini API 키</strong> 하나만 넣으면 바로 시작할 수 있습니다.</p>
+  </section>
+
+  <!-- 정식 지원: Windows · Android -->
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>정식 지원 (Windows · Android)</h2>
+      <p class="lead">자막, AI 개념 설명·시각화, 강의 요약, AI 후속 강의 추천, PC↔휴대폰 직접 동기화, 자동 업데이트 알림을 모두 지원합니다.</p>
+    </div>
+
+    <div class="platforms">
+      <article class="platform-box">
+        <h3>Windows (64비트)</h3>
+        <p class="cap">Windows x64 사용자별 설치 · 관리자 권한 불필요 · Vulkan GPU 가속 지원</p>
+        <a class="btn primary" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="windows">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+          <span>Windows 설치 파일 받기</span>
+          <span class="mono" data-asset-meta></span>
+        </a>
+        <ol class="steps1 tight">
+          <li><p>쓰던 Windows 사용자 계정에서 내려받은 <span class="mono">.exe</span> 파일을 실행합니다. 기존 설치 위에 덮어씌워지며 저장된 자막·설명 기록·개인키는 그대로 남습니다.</p></li>
+          <li><p>코드 서명이 없어 Windows가 “알 수 없는 게시자” 경고를 띄우면 <span class="ui">추가 정보 → 실행</span>을 선택합니다.</p></li>
+        </ol>
+      </article>
+
+      <article class="platform-box">
+        <h3>Android (ARM64)</h3>
+        <p class="cap">Android 7.0 이상 · 64비트(ARM64) 기기 (갤럭시 S21 시리즈 등)</p>
+        <a class="btn primary" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="android">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+          <span>Android APK 받기</span>
+          <span class="mono" data-asset-meta></span>
+        </a>
+        <ol class="steps1 tight">
+          <li><p>휴대폰에서 내려받은 <span class="mono">.apk</span> 파일을 열어 설치합니다. 처음이면 Android가 출처를 알 수 없는 앱 설치 허용을 묻습니다.</p></li>
+          <li><p>이미 앱이 설치되어 있다면 <strong>지우지 말고 그 위에 그대로 설치</strong>하세요.</p></li>
+        </ol>
+        <p class="warn">기존 Android 앱을 삭제하거나 앱 저장공간을 비우면 개인키, 저장된 자막, 설명 기록, 보관함이 모두 사라집니다.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 자동 업데이트 안내 -->
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>자동 업데이트 알림</h2>
+    </div>
+    <div class="cols">
+      <div class="txt">
+        <p>Windows, Android, Mac 앱은 실행할 때 공식 배포 창구에서 새 승인 버전을 자동으로 확인합니다. 새 버전이 나오면 기능 요약과 함께 내 기기에 맞는 다운로드 버튼이 뜹니다.</p>
+        <p>알림을 닫았다면 <span class="ui">설정 → 업데이트 확인</span>에서 언제든 다시 확인할 수 있습니다.</p>
+      </div>
+      <div class="txt">
+        <p>내려받은 새 설치 파일은 기존 앱을 삭제하지 말고 그대로 덮어 설치하세요. 저장된 자막, 설명 기록, 재생목록, 개인키가 그대로 유지됩니다.</p>
+        <p class="cap">버전별 상세 변경 이력과 파일 무결성 해시(<span class="mono">SHA256SUMS.txt</span>)는 <a href="https://github.com/LittleBitAI/video-translate-overlay-2/releases">공식 릴리스 목록</a>에서 확인할 수 있습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 실험 버전: Mac · iPhone (별도 하단 참고 섹션) -->
+  <section class="chapter" id="experimental" data-reveal>
+    <div class="chapter-head">
+      <h2>실험 버전 (macOS · iPhone)</h2>
+      <p class="lead">Apple 기기용 빌드는 실험 버전으로 제공합니다. Google 로그인과 PC↔휴대폰 동기화를 지원하지 않으며, 외부 영상 사이트의 별도 설명 창은 Windows·Android에서만 동작합니다.</p>
+    </div>
+
+    <div class="platforms">
+      <article class="platform-box experimental">
+        <h3>macOS (실험 버전)</h3>
+        <p class="cap">Apple Silicon(M 시리즈) 또는 Intel Mac · 공증 미적용</p>
+        <div class="go">
+          <a class="btn" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="macos-arm64">Apple Silicon (.dmg)</a>
+          <a class="btn" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="macos-x64">Intel (.dmg)</a>
+        </div>
+        <ol class="steps1 tight">
+          <li><p>DMG를 열고 앱을 <span class="ui">Applications</span> 폴더로 옮깁니다.</p></li>
+          <li><p>Apple 공증이 없어 첫 실행이 차단되면, 앱을 한 번 연 뒤 <span class="ui">시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기</span>에서 이 앱만 허용하세요. 시스템 전체 보안 설정은 끄지 않습니다.</p></li>
+        </ol>
+      </article>
+
+      <article class="platform-box experimental">
+        <h3>iPhone (실험 버전)</h3>
+        <p class="cap">미서명 IPA · App Store / TestFlight 미제공 · 실기기 장시간 검증 전</p>
+        <a class="btn" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="ios">iPhone IPA 받기</a>
+        <ol class="steps1 tight">
+          <li><p><span class="mono">ios-unsigned.ipa</span>는 다운로드만으로 설치되지 않습니다. Windows나 Mac에서 <a href="https://sideloadly.io/">Sideloadly</a> 또는 <a href="https://altstore.io/">AltStore Classic</a>으로 본인 무료 Apple ID를 사용해 서명·설치해야 합니다.</p></li>
+          <li><p>무료 서명은 보통 7일마다 갱신이 필요하며, 영상을 처리하는 동안 앱을 화면에 열어 두어야 합니다.</p></li>
+        </ol>
+      </article>
+    </div>
+  </section>
+
+  <nav class="pager" aria-label="앞뒤 장">
+    <a href="guide.html"><span>← 앞</span><b>사용법</b></a>
+    <a class="next" href="../"><span>처음으로 →</span><b>소개</b></a>
+  </nav>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <strong>Video Translate Overlay · 영상 번역 오버레이</strong>
+      <div class="foot-links">
+        <a href="../">소개</a>
+        <a href="guide.html">사용법</a>
+        <a href="../privacy.html">개인정보처리방침 (Privacy Policy)</a>
+        <a href="https://github.com/LittleBitAI/video-translate-overlay-2/issues">문의 · 버그 제보</a>
+        <a href="mailto:cjday999@gmail.com">이메일 문의</a>
+      </div>
+    </div>
+    <p>© 2026 LittleBitAI. All Rights Reserved. 공식 배포본은 무료로 설치·사용할 수 있으나 무단 재배포, 리패키징, 유료 판매 및 상업적 활용은 금지됩니다.</p>
+  </footer>
+
+</main>
+
+<script src="site.js" defer></script>
+</body>
+</html>
