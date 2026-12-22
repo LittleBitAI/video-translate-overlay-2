@@ -61,8 +61,8 @@
       </div>
       <div class="hero-meta">
         <span><span class="dot" aria-hidden="true"></span> Windows · Android 정식 지원</span>
+        <span>Gemini · OpenAI 키 선택 사용</span>
         <span>Mac · iPhone 실험판은 <a href="overview/install.html#experimental">설치법</a> 참고</span>
-        <span>본인 Gemini 개인키 사용 · 무료 배포</span>
       </div>
     </div>
 
@@ -121,7 +121,7 @@
     <ol class="flow" data-stagger>
       <li>
         <b>강연 특화 한국어 자막</b>
-        <span>음성은 기기 안에서 받아쓰고 글만 Gemini로 보냅니다. 강연 전체 용어표를 먼저 맞춰 <span class="mono">ReLU</span>·<span class="mono">bfloat16</span> 같은 오인식 전문용어를 바로잡고 군말·음악 구간은 걸러 냅니다.</span>
+        <span>음성은 기기 안에서 받아쓰고 글만 선택한 모델(Gemini 또는 OpenAI)로 보냅니다. 강연 전체 용어표를 먼저 맞춰 <span class="mono">ReLU</span>·<span class="mono">bfloat16</span> 같은 오인식 전문용어를 바로잡고 군말·음악 구간은 걸러 냅니다.</span>
       </li>
       <li>
         <b>자막 위 AI 개념 튜터</b>
@@ -225,7 +225,7 @@
           </a>
         </figure>
         <h3>원클릭 강의 요약</h3>
-        <p>자막 완성 후 <span class="ui">요약</span>을 누르면 한 줄 요약, 핵심 내용, 다루는 주제, 난이도(입문·중급·고급), 선수 지식, 다음에 볼 주제를 한눈에 정리합니다. 1시간 강연에 약 7원이며 저장된 요약은 PC와 휴대폰에 함께 동기화됩니다.</p>
+        <p>자막 완성 후 <span class="ui">요약</span>을 누르면 한 줄 요약, 핵심 내용, 다루는 주제, 난이도(입문·중급·고급), 선수 지식, 다음에 볼 주제를 한눈에 정리합니다. Gemini 기준 1시간 강연 약 7원이며 저장된 요약은 PC와 휴대폰에 함께 동기화됩니다.</p>
       </article>
 
       <article class="pair-card">
@@ -242,17 +242,51 @@
     </div>
   </section>
 
+  <!-- 핵심 기능 4: Gemini · OpenAI 멀티 모델 자유 조합 & 보던 자리에서 바로 설정 -->
+  <section class="chapter" data-reveal>
+    <div class="chapter-head">
+      <h2>Gemini와 OpenAI 중 있는 키로,<br>기능마다 원하는 모델을 골라 씁니다</h2>
+      <p class="lead">한 제공자에 묶이지 않습니다. Gemini 키나 OpenAI 키 중 하나만 넣어도 자동으로 동작하고, 둘 다 넣으면 번역은 가성비 모델·개념 설명은 고성능 모델처럼 5가지 기능을 원하는 대로 조합할 수 있습니다.</p>
+    </div>
+
+    <div class="pair-16x9">
+      <article class="pair-card">
+        <figure>
+          <a class="zoom" href="overview/img/settings-providers-modal.webp" data-title="PC 학습 화면 위 설정 모달 · Gemini와 OpenAI 개인키 관리">
+            <div class="shot-frame ratio-16x9">
+              <img src="overview/img/settings-providers-modal.webp" width="1280" height="720" alt="강연 영상과 자막이 열려 있는 PC 학습 화면 위에 설정 창이 떠 있고, Gemini 개인키와 OpenAI 개인키 입력란과 기능별 모델 선택이 보이는 16:9 화면" loading="lazy">
+            </div>
+          </a>
+        </figure>
+        <h3>보던 영상 그대로, 그 자리에서 설정 변경</h3>
+        <p>PC에서 오른쪽 위 톱니바퀴를 누르면 영상 재생이나 보관함 스크롤 위치를 잃지 않고 화면 위에 설정 창이 열립니다. 키나 모델을 바꾸고 닫으면 보던 강연으로 바로 돌아옵니다.</p>
+      </article>
+
+      <article class="pair-card">
+        <figure>
+          <a class="zoom" href="overview/img/settings-role-models.webp" data-title="5가지 기능별 AI 모델 자유 선택 및 모델 새로고침">
+            <div class="shot-frame ratio-16x9">
+              <img src="overview/img/settings-role-models.webp" width="1280" height="720" alt="자막 번역, 강의 요약, 자막 설명, 도표 유형 선택, 영상 추천 5가지 기능마다 자동·Gemini·OpenAI 제공자와 세부 모델을 고르는 16:9 설정 화면" loading="lazy">
+            </div>
+          </a>
+        </figure>
+        <h3>5가지 기능별 모델 선택 &amp; 모델 새로고침</h3>
+        <p>자막 번역·강의 요약·자막 설명·도표 유형 선택·영상 추천마다 제공자와 모델을 따로 지정할 수 있습니다. <span class="ui">모델 새로고침</span>을 누르면 내 키에서 사용 가능한 최신 Gemini·OpenAI 모델 목록을 바로 불러옵니다.</p>
+      </article>
+    </div>
+  </section>
+
   <!-- 실측 숫자로 보는 비용과 속도 -->
   <section class="chapter" data-reveal>
     <div class="chapter-head">
       <h2>숫자로 보는 비용과 속도</h2>
-      <p class="lead">소리는 기기 밖으로 보내지 않고 받아쓴 글만 Gemini로 보냅니다. 완성된 자막, 강의 요약, 설명 기록은 기기에 남아 다시 열 때 비용이 들지 않습니다.</p>
+      <p class="lead">소리는 기기 밖으로 보내지 않고 받아쓴 글만 선택한 AI 모델로 보냅니다. 완성된 자막, 강의 요약, 설명 기록은 기기에 남아 다시 열 때 비용이 들지 않습니다.</p>
     </div>
     <ul class="metrics" data-stagger>
       <li>
         <span class="num">300~400<small>원</small></span>
         <b>1시간 강연 번역비</b>
-        <span class="cap">강연 8개 실측 기준입니다. 앱이 토큰 사용량으로 추정 비용을 보여 주며, 비용 때문에 번역을 강제로 멈추지 않습니다.</span>
+        <span class="cap">Gemini(<span class="mono">3.1-flash-lite</span>) 기준 강연 8개 실측치입니다(<span class="mono">gpt-5.4-nano</span>도 유사한 저비용 구간). 비용 때문에 번역을 강제로 멈추지 않습니다.</span>
       </li>
       <li>
         <span class="num">약 7<small>원</small></span>
@@ -279,14 +313,14 @@
     <ol class="guide-steps">
       <li>
         <figure>
-          <a class="zoom" href="overview/img/settings-single-key.webp" data-title="개편된 PC 설정 화면 · Gemini 개인키 한 칸과 Google 계정">
+          <a class="zoom" href="overview/img/settings-providers-modal.webp" data-title="PC 설정 모달 · Gemini와 OpenAI 개인키 및 모델 선택">
             <div class="shot-frame ratio-16x9">
-              <img src="overview/img/settings-single-key.webp" width="1280" height="720" alt="오른쪽 위 톱니바퀴로 연 PC 설정 화면. 가운데 한 열에 Gemini 개인키 입력란과 저장 버튼, 유튜브 로그인, Google 앱 계정이 깔끔하게 정리되어 있다" loading="lazy">
+              <img src="overview/img/settings-providers-modal.webp" width="1280" height="720" alt="PC 학습 화면 위에 열린 설정 창. Gemini 개인키와 OpenAI 개인키 입력란, 기능별 모델 선택이 보인다" loading="lazy">
             </div>
           </a>
         </figure>
         <h4><span class="no">1</span>개인키 저장과 Google 계정 로그인</h4>
-        <p>오른쪽 위 톱니바퀴(<span class="ui">설정</span>)에서 Gemini 개인키(<span class="mono">AIza...</span> 또는 <span class="mono">AQ.</span>) 한 개만 넣고 <span class="ui">저장</span>한 뒤, 아래 <span class="ui">Google 계정으로 로그인</span>을 누릅니다.</p>
+        <p>오른쪽 위 톱니바퀴(<span class="ui">설정</span>)에서 Gemini(<span class="mono">AIza...</span> · <span class="mono">AQ.</span>) 또는 OpenAI 개인키 중 있는 키를 넣고 <span class="ui">저장</span>한 뒤, 아래 <span class="ui">Google 계정으로 로그인</span>을 누릅니다.</p>
       </li>
       <li>
         <figure>
@@ -345,7 +379,7 @@
       </li>
       <li>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-        <span><strong>기기에만 남는 항목</strong>: Gemini 개인키(Android Keystore · Windows 자격 증명 관리자 암호화), 유튜브 로그인 쿠키, 진행 중인 작업, 추천 결과</span>
+        <span><strong>기기에만 남는 항목</strong>: Gemini · OpenAI 개인키(Android Keystore · Windows 자격 증명 관리자 암호화), 기능별 모델 선택, 유튜브 로그인 쿠키, 진행 중인 작업, 추천 결과</span>
       </li>
       <li>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
@@ -390,7 +424,7 @@
   <section class="chapter" data-reveal>
     <div class="chapter-head">
       <h2>지금 바로 시작해 보세요</h2>
-      <p class="lead">공식 최신 버전을 내려받아 설치하고, 본인 Gemini 개인키만 입력하면 바로 첫 강연을 학습할 수 있습니다. 새 버전이 나오면 앱이 자동으로 알려 줍니다.</p>
+      <p class="lead">공식 최신 버전을 내려받아 설치하고, 본인 Gemini 또는 OpenAI 개인키만 입력하면 바로 첫 강연을 학습할 수 있습니다. 새 버전이 나오면 앱이 자동으로 알려 줍니다.</p>
     </div>
     <div class="go">
       <a class="btn primary" href="https://github.com/LittleBitAI/video-translate-overlay-2/releases/latest" data-release-asset="windows">
